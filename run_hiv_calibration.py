@@ -13,6 +13,7 @@ os.environ.update(
 )
 
 # %% Imports and settings
+import starsim as ss
 import sciris as sc
 import stisim as sti
 import pandas as pd
@@ -21,7 +22,7 @@ import numpy as np
 
 # Run settings
 debug = (
-    False  # If True, this will do smaller runs that can be run locally for debugging
+    True  # If True, this will do smaller runs that can be run locally for debugging
 )
 n_trials = [1, 2][debug]  # How many trials to run for calibration
 n_workers = [50, 1][debug]  # How many cores to use
@@ -44,12 +45,15 @@ def extract_nested(calib_pars, prefix, default_key, default_value):
     return nested
 
 def build_sim(sim, calib_pars, **kwargs):
-    hiv = sim.diseases.hiv
-    nw = sim.networks.structuredsexual
+    diseases = ss.ndict(sim.pars.diseases)
+    nets = ss.ndict(sim.pars.networks)
+    connectors = ss.ndict(sim.pars.connectors)
+    hiv = diseases.hiv
+    nw = nets.structuredsexual
 
-    if "vmb" in sim.diseases:
-        vmb = sim.diseases.vmb
-        hiv_simplebv = sim.connectors.hiv_simplebv
+    if "vmb" in diseases:
+        vmb = diseases.vmb
+        hiv_simplebv = connectors.hiv_simplebv
         default_cst1 = vmb.pars.p_cst_change.get("cst1", 0.1)
         new_vmb_p_cst_change = extract_nested(calib_pars, "vmb_p_cst_change_", "cst1", default_cst1)
         if new_vmb_p_cst_change:
