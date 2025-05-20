@@ -77,8 +77,8 @@ class calib_results(ss.Analyzer):
         self.results['cst4_prevalence_hiv_pos'][ti] = cond_prob(vmb.cst4, hiv.infected)
 
         # BV incidence/prevalence post MTZ
-        year = self.t.yearvec[ti]
-        if year.is_integer():
+        year = self.t.datevec[ti].year
+        if self.t.datevec[ti].is_year_start:
             treated = (vmb.ti_treated == ti) & people.female & ~hiv.infected
             self.treated_uids[year] = people.uids[treated]
             self.treated_ti[year] = ti

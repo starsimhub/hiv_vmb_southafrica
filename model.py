@@ -138,11 +138,11 @@ def make_sim_components(
     # Interventions and analyzers
     ####################################################################################################################
     intvs = []
-    calibration_results = calib_results(bv_enabled=bv_enabled)
-    analyzer = [calibration_results]
+    analyzer = []
 
     if bv_enabled:
         intvs = make_intvs(art_coverage=art_coverage, mtz_coverage=mtz_coverage)
+        analyzer = [calib_results()]
     else:
         intvs = hiv_intvs(art_coverage=art_coverage)
 
