@@ -78,7 +78,7 @@ class calib_results(ss.Analyzer):
 
         # BV incidence/prevalence post MTZ
         year = self.t.datevec[ti].year
-        if self.t.datevec[ti].is_year_start:
+        if self.t.datevec[ti].day_of_year < 30:
             treated = (vmb.ti_treated == ti) & people.female & ~hiv.infected
             self.treated_uids[year] = people.uids[treated]
             self.treated_ti[year] = ti
