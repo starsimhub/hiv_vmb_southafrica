@@ -64,7 +64,7 @@ class calib_results(ss.Analyzer):
         ti = self.ti
         people = self.sim.people
         hiv = self.sim.diseases.hiv
-        vmb = self.sim.diseases.vmb
+        vmb = self.sim.diseases.bv
         def cond_prob(num, denom):
             n_num = np.count_nonzero(num & denom)
             n_denom = np.count_nonzero(denom)
@@ -80,7 +80,7 @@ class calib_results(ss.Analyzer):
         year = self.t.datevec[ti].year
         if self.t.datevec[ti].day_of_year < 30:
             treated = (vmb.ti_treated == ti) & people.female & ~hiv.infected
-            self.treated_uids[year] = people.uids[treated]
+            self.treated_uids[year] = treated.uids
             self.treated_ti[year] = ti
 
         for followup, result_key in zip([3, 6], ['cst4_incidence_3m_hiv_neg', 'cst4_prevalence_6m_hiv_neg']):

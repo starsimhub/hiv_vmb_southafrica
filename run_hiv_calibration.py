@@ -50,10 +50,12 @@ def build_sim(sim, calib_pars, **kwargs):
     connectors = ss.ndict(sim.pars.connectors)
     hiv = diseases.hiv
     nw = nets.structuredsexual
+    hiv_simplebv = None
+    vmb = None
 
-    if "vmb" in diseases:
+    if "vmb" in diseases and "hiv_simplebv" in connectors:
         vmb = diseases.vmb
-        hiv_simplebv = connectors.hiv_simplebv
+        hiv_simplebv = connectors.hiv_bv
         default_cst1 = vmb.pars.p_cst_change.get("cst1", 0.1)
         new_vmb_p_cst_change = extract_nested(calib_pars, "vmb_p_cst_change_", "cst1", default_cst1)
         if new_vmb_p_cst_change:
@@ -71,18 +73,17 @@ def build_sim(sim, calib_pars, **kwargs):
                 nw.pars[k].set(v)
             else:
                 nw.pars[k] = v
-        elif "vmb_" in k:  # VMB parameters
-            k = k.replace("vmb_", "")  # As above
-            if "beta" in k:
-                if hasattr(vmb.pars[k], "set"):
-                    vmb.pars[k].set(v)
-                else:
-                    vmb.pars[k] = v
+        elif k.startswith("vmb_"):
+            if vmb is None:
+                continue  # or raise if you want it to fail loudly
+            k = k.replace("vmb_", "")
             if "stable_cst_distribution" in k:
                 vmb.pars[k] = v
-            else:
+            elif "beta" in k and hasattr(vmb.pars.get(k, None), "set"):
+                vmb.pars[k].set(v)
+            elif k in vmb.pars:
                 vmb.pars[k] = v
-        elif "hiv_simplebv_" in k:  # Connector parameters
+        elif "hiv_simplebv_" in k and hiv_simplebv is not None:  # Connector parameters
             k = k.replace("hiv_simplebv_", "")  # As above
             hiv_simplebv.pars[k] = v
         elif "hiv_" in k:  # HIV parameters
@@ -113,8 +114,8 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
         cst_dist = np.random.dirichlet([1,1,1])
         calib_pars = dict(
             hiv_beta=dict(low=0.001, high=0.1, guess=0.034), #hiv
-            hiv_simplebv_rr_sus=dict(low=1, high=10, guess=3), # vmb hiv connector
-            hiv_simplebv_rr_trans=dict(low=1, high=10, guess=3),
+            hiv_simplebv_rel_sus_hiv_bv=dict(low=1, high=10, guess=3), # vmb hiv connector
+            hiv_simplebv_rel_trans_hiv_bv=dict(low=1, high=10, guess=3),
             vmb_beta_m2f=dict(low=0.001, high=0.2, guess=0.05), 
             vmb_rel_beta_f2m=dict(low=1, high=5, guess=1.5),
             vmb_p_cst_change_cst3=dict(low=0.001, high=0.1, guess=0.05),
@@ -164,16 +165,11 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
     )
 
     calib.calibrate(load=True)
-    if do_shrink:
-        cal = calib.shrink()
-        sc.saveobj(f"results/kenya_calib.obj", cal)
-    else:
-        sc.saveobj(f"results/kenya_calib.obj", calib)
     print(f"Best pars are {calib.best_pars}")
     return sim, calib
 
 if __name__ == "__main__":
-    run_stage1_network = True
+    run_stage1_network = False
     if run_stage1_network:
         print(" Running Stage 1: HIV + sexual network calibration.")
         # Run the calibration for the network model
