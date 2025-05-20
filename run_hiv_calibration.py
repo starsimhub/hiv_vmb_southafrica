@@ -51,7 +51,7 @@ def build_sim(sim, calib_pars, **kwargs):
     hiv = diseases.hiv
     nw = nets.structuredsexual
 
-    if "vmb" in sim.pars.diseases:
+    if "vmb" in diseases:
         vmb = diseases.vmb
         hiv_simplebv = connectors.hiv_simplebv
         default_cst1 = vmb.pars.p_cst_change.get("cst1", 0.1)
