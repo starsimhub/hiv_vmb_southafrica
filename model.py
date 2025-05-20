@@ -53,7 +53,7 @@ def make_vmb(pars=None):
     return vmb
 
 def make_sim_components(
-    n_agents=2e4,
+    n_agents=50,
     start=1990,
     stop=2030,
     dt=1 / 12,
@@ -135,6 +135,14 @@ def make_sim_components(
         diseases.append(vmb)
 
     ####################################################################################################################
+    # Connectors
+    ####################################################################################################################
+    connectors = []
+    if bv_enabled:
+        connectors = [
+            sti.hiv_simplebv(hiv_module=hiv, bv_module=vmb),
+        ]
+    ####################################################################################################################
     # Interventions and analyzers
     ####################################################################################################################
     intvs = []
@@ -146,8 +154,7 @@ def make_sim_components(
     else:
         intvs = hiv_intvs(art_coverage=art_coverage)
 
-    return sim_args, demographics, ppl, networks, diseases, intvs, analyzer
-
+    return sim_args, demographics, ppl, networks, diseases, connectors, intvs, analyzer
 
 def make_sim(
     start=1990,
@@ -162,7 +169,7 @@ def make_sim(
     mtz_coverage=0.5,
 ):
     """Make the sim"""
-    sim_args, demographics, ppl, networks, diseases, intvs, analyzer = (
+    sim_args, demographics, ppl, networks, diseases, intvs, connectors, analyzer = (
         make_sim_components(
             start=start,
             stop=stop,
@@ -183,6 +190,7 @@ def make_sim(
         networks=networks,
         demographics=demographics,
         interventions=intvs,
+        connectors=connectors,
         analyzers=analyzer,
     )
     return sim
