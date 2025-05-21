@@ -9,7 +9,6 @@ import stisim as sti
 import pandas as pd
 import numpy as np
 
-from stisim.connectors.hiv_sti import hiv_simplebv
 from interventions import make_intvs
 from interventions import hiv_intvs
 from analyzers import calib_results
@@ -140,7 +139,7 @@ def make_sim_components(
     ####################################################################################################################
     connectors = []
     if bv_enabled:
-        hiv_bv = hiv_simplebv(hiv_module=hiv, bv_module=vmb)
+        hiv_bv = sti.hiv_simplebv(hiv_module=hiv, bv_module=vmb)
         connectors.append(hiv_bv)
     ####################################################################################################################
     # Interventions and analyzers
