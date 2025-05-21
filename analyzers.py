@@ -10,10 +10,9 @@ class calib_results(ss.Analyzer):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.define_states(
-            # define states we will need for calibration targets
+            ss.FloatArr("treated_ti", default=np.nan, label="Time of MTZ treatment"),
+            ss.BoolArr("treated", default=False, label="Agents treated with MTZ"),
         )
-        self.treated_uids = {}
-        self.treated_ti = {}
         return
 
     def init_results(self):
@@ -77,17 +76,15 @@ class calib_results(ss.Analyzer):
         self.results['cst4_prevalence_hiv_pos'][ti] = cond_prob(vmb.cst4, hiv.infected)
 
         # BV incidence/prevalence post MTZ
-        year = self.t.datevec[ti].year
         if self.t.datevec[ti].day_of_year < 30:
             treated = (vmb.ti_treated == ti) & people.female & ~hiv.infected
-            self.treated_uids[year] = treated.uids
-            self.treated_ti[year] = ti
+            self.treated[treated] = True
+            self.treated_ti[treated] = ti
 
         for followup, result_key in zip([3, 6], ['cst4_incidence_3m_hiv_neg', 'cst4_prevalence_6m_hiv_neg']):
-            if year in self.treated_ti and ti == self.treated_ti[year] + followup:
-                treated_uids = self.treated_uids[year]
-                prevalence = cond_prob(vmb.cst4, treated_uids)
-                self.results[result_key][ti] = prevalence
+            treated_then = (self.treated_ti == (ti - followup)) & self.treated
+            prevalence = cond_prob(vmb.cst4, treated_then)
+            self.results[result_key][ti] = prevalence
 
         # CST 4 incidence in HIV positive women on monthly basis
         at_risk = np.count_nonzero(people.female & hiv.infected & ~vmb.cst4)
