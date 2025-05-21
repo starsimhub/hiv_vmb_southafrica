@@ -12,7 +12,7 @@ from pregnancy import Pregnancy  # rel_sus_ptb patch for bug
 from connectors import hiv_bv # rel_sus rel_trans patch for bug
 from interventions import make_intvs
 from interventions import hiv_intvs
-from analyzers import calib_results
+from analyzers import calibresults
 import matplotlib.pyplot as plt
 
 
@@ -150,7 +150,7 @@ def make_sim_components(
 
     if bv_enabled:
         intvs = make_intvs(art_coverage=art_coverage, mtz_coverage=mtz_coverage)
-        resultanalyzer = calib_results()
+        resultanalyzer = calibresults()
         analyzer.append(resultanalyzer)
     else:
         intvs = hiv_intvs(art_coverage=art_coverage)

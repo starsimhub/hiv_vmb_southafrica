@@ -77,9 +77,7 @@ def build_sim(sim, calib_pars, **kwargs):
             if vmb is None:
                 continue  # or raise if you want it to fail loudly
             k = k.replace("vmb_", "")
-            if "stable_cst_distribution" in k:
-                vmb.pars[k] = v
-            elif "beta" in k and hasattr(vmb.pars.get(k, None), "set"):
+            if "beta" in k and hasattr(vmb.pars.get(k, None), "set"):
                 vmb.pars[k].set(v)
             elif k in vmb.pars:
                 vmb.pars[k] = v
@@ -91,6 +89,16 @@ def build_sim(sim, calib_pars, **kwargs):
             hiv.pars[k] = v
         else:
             raise NotImplementedError(f"Parameter {k} not recognized")
+        
+    dirichlet_keys = ["vmb_stable_cst_distribution_cst1",
+                "vmb_stable_cst_distribution_cst3",
+                "vmb_stable_cst_distribution_cst4"]
+
+    if all(k in calib_pars for k in dirichlet_keys):
+        exp_vals = [-np.log(calib_pars.pop(k)["value"]) for k in dirichlet_keys]
+        norm = sum(exp_vals)
+        dirichlet = [v / norm for v in exp_vals]
+        calib_pars["vmb_stable_cst_distribution"] = {"value": dirichlet}
 
     return sim
 
@@ -111,7 +119,6 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
             nw_p_pair_form=dict(low=0.4, high=0.9, guess=0.5), 
         )
     else:
-        cst_dist = np.random.dirichlet([1,1,1])
         calib_pars = dict(
             hiv_beta=dict(low=0.001, high=0.1, guess=0.034), #hiv
             hiv_bv_rel_sus_hiv_bv=dict(low=1, high=10, guess=3), # vmb hiv connector
@@ -120,8 +127,10 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
             vmb_rel_beta_f2m=dict(low=1, high=5, guess=1.5),
             vmb_p_cst_change_cst3=dict(low=0.001, high=0.1, guess=0.05),
             vmb_p_cst_change_cst1=dict(low=0.001, high=0.1, guess=0.05),
-            vmb_stable_cst_distribution={"value": cst_dist.tolist()},
-    )
+            vmb_stable_cst_distribution_cst1=dict(low=0.05, high=0.8),
+            vmb_stable_cst_distribution_cst3=dict(low=0.05, high=0.8),
+            vmb_stable_cst_distribution_cst4=dict(low=0.05, high=0.8),
+        )
 
     # Make the sim
     sim_kwargs = dict(
@@ -138,13 +147,13 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
     data = pd.read_csv("data/southafrica_calib_data.csv")
 
     if not bv_enabled:
-        data = data.drop(columns=["calib_results_cst1_prevalence_hiv_neg",
-                                  "calib_results_cst3_prevalence_hiv_neg",
-                                  "calib_results_cst4_prevalence_hiv_neg",
-                                  "calib_results_cst4_prevalence_hiv_pos",
-                                  "calib_results_cst4_incidence_hiv_pos",
-                                  "calib_results_cst4_incidence_3m_hiv_neg",
-                                  "calib_results_cst4_prevalence_6m_hiv_neg"])
+        data = data.drop(columns=["calibresults_cst1_prevalence_hiv_neg",
+                                  "calibresults_cst3_prevalence_hiv_neg",
+                                  "calibresults_cst4_prevalence_hiv_neg",
+                                  "calibresults_cst4_prevalence_hiv_pos",
+                                  "calibresults_cst4_incidence_hiv_pos",
+                                  "calibresults_cst4_incidence_3m_hiv_neg",
+                                  "calibresults_cst4_prevalence_6m_hiv_neg"])
     extra_results = ["hiv_n_diagnosed",
                      "hiv_n_on_art",
                      "n_alive"]

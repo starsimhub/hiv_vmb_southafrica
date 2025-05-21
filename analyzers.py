@@ -5,7 +5,7 @@ import starsim as ss
 import sciris as sc
 import matplotlib.pyplot as plt
 
-class calib_results(ss.Analyzer):
+class calibresults(ss.Analyzer):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
