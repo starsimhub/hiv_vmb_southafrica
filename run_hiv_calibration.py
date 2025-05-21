@@ -143,8 +143,8 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
                                   "calib_results_cst4_prevalence_hiv_neg",
                                   "calib_results_cst4_prevalence_hiv_pos",
                                   "calib_results_cst4_incidence_hiv_pos",
-                                  "cst4_incidence_3m_hiv_neg",
-                                  "cst4_prevalence_6m_hiv_neg"])
+                                  "calib_results_cst4_incidence_3m_hiv_neg",
+                                  "calib_results_cst4_prevalence_6m_hiv_neg"])
     extra_results = ["hiv_n_diagnosed",
                      "hiv_n_on_art",
                      "n_alive"]
