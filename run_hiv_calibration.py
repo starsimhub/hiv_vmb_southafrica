@@ -127,9 +127,9 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
             vmb_rel_beta_f2m=dict(low=1, high=5, guess=1.5),
             vmb_p_cst_change_cst3=dict(low=0.001, high=0.1, guess=0.05),
             vmb_p_cst_change_cst1=dict(low=0.001, high=0.1, guess=0.05),
-            vmb_stable_cst_distribution_cst1=dict(low=0.05, high=0.8),
-            vmb_stable_cst_distribution_cst3=dict(low=0.05, high=0.8),
-            vmb_stable_cst_distribution_cst4=dict(low=0.05, high=0.8),
+            vmb_stable_cst_distribution_cst1=dict(low=0.05, high=0.6),
+            vmb_stable_cst_distribution_cst3=dict(low=0.2, high=0.6),
+            vmb_stable_cst_distribution_cst4=dict(low=0.2, high=0.6),
         )
 
     # Make the sim
@@ -178,7 +178,7 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
     return sim, calib
 
 if __name__ == "__main__":
-    run_stage1_network = True
+    run_stage1_network = False
     if run_stage1_network:
         print(" Running Stage 1: HIV + sexual network calibration.")
         # Run the calibration for the network model
