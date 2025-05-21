@@ -22,7 +22,7 @@ import numpy as np
 
 # Run settings
 debug = (
-    True  # If True, this will do smaller runs that can be run locally for debugging
+    False  # If True, this will do smaller runs that can be run locally for debugging
 )
 n_trials = [5000, 2][debug]  # How many trials to run for calibration
 n_workers = [50, 1][debug]  # How many cores to use
