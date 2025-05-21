@@ -54,7 +54,7 @@ def make_vmb(pars=None):
     return vmb
 
 def make_sim_components(
-    n_agents=5000,
+    n_agents=2e4,
     start=1990,
     stop=2030,
     dt=1 / 12,

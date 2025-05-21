@@ -24,7 +24,7 @@ import numpy as np
 debug = (
     True  # If True, this will do smaller runs that can be run locally for debugging
 )
-n_trials = [1, 2][debug]  # How many trials to run for calibration
+n_trials = [5000, 2][debug]  # How many trials to run for calibration
 n_workers = [50, 1][debug]  # How many cores to use
 storage = None
 do_shrink = False  # Whether to shrink the calibration results
@@ -178,7 +178,7 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
     return sim, calib
 
 if __name__ == "__main__":
-    run_stage1_network = False
+    run_stage1_network = True
     if run_stage1_network:
         print(" Running Stage 1: HIV + sexual network calibration.")
         # Run the calibration for the network model
