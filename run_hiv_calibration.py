@@ -50,12 +50,12 @@ def build_sim(sim, calib_pars, **kwargs):
     connectors = ss.ndict(sim.pars.connectors)
     hiv = diseases.hiv
     nw = nets.structuredsexual
-    hiv_simplebv = None
+    hiv_bv = None
     vmb = None
 
-    if "vmb" in diseases and "hiv_simplebv" in connectors:
+    if "vmb" in diseases and "hiv_bv" in connectors:
         vmb = diseases.vmb
-        hiv_simplebv = connectors.hiv_bv
+        hiv_bv = connectors.hiv_bv
         default_cst1 = vmb.pars.p_cst_change.get("cst1", 0.1)
         new_vmb_p_cst_change = extract_nested(calib_pars, "vmb_p_cst_change_", "cst1", default_cst1)
         if new_vmb_p_cst_change:
@@ -83,9 +83,9 @@ def build_sim(sim, calib_pars, **kwargs):
                 vmb.pars[k].set(v)
             elif k in vmb.pars:
                 vmb.pars[k] = v
-        elif "hiv_simplebv_" in k and hiv_simplebv is not None:  # Connector parameters
-            k = k.replace("hiv_simplebv_", "")  # As above
-            hiv_simplebv.pars[k] = v
+        elif "hiv_bv_" in k and hiv_bv is not None:  # Connector parameters
+            k = k.replace("hiv_bv_", "")  # As above
+            hiv_bv.pars[k] = v
         elif "hiv_" in k:  # HIV parameters
             k = k.replace("hiv_", "")  # Strip off indentifying part of parameter name
             hiv.pars[k] = v
@@ -114,8 +114,8 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
         cst_dist = np.random.dirichlet([1,1,1])
         calib_pars = dict(
             hiv_beta=dict(low=0.001, high=0.1, guess=0.034), #hiv
-            hiv_simplebv_rel_sus_hiv_bv=dict(low=1, high=10, guess=3), # vmb hiv connector
-            hiv_simplebv_rel_trans_hiv_bv=dict(low=1, high=10, guess=3),
+            hiv_bv_rel_sus_hiv_bv=dict(low=1, high=10, guess=3), # vmb hiv connector
+            hiv_bv_rel_trans_hiv_bv=dict(low=1, high=10, guess=3),
             vmb_beta_m2f=dict(low=0.001, high=0.2, guess=0.05), 
             vmb_rel_beta_f2m=dict(low=1, high=5, guess=1.5),
             vmb_p_cst_change_cst3=dict(low=0.001, high=0.1, guess=0.05),

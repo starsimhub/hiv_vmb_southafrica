@@ -8,8 +8,8 @@ import starsim as ss
 import stisim as sti
 import pandas as pd
 import numpy as np
-
-from stisim.connectors.hiv_sti import hiv_simplebv
+from pregnancy import Pregnancy  # rel_sus_ptb patch for bug
+from connectors import hiv_bv # rel_sus rel_trans patch for bug
 from interventions import make_intvs
 from interventions import hiv_intvs
 from analyzers import calib_results
@@ -87,7 +87,7 @@ def make_sim_components(
     # Demographic modules
     ####################################################################################################################
     fertility_data = pd.read_csv(f"data/asfr.csv")
-    pregnancy = ss.Pregnancy(fertility_rate=fertility_data, unit="month")
+    pregnancy = Pregnancy(fertility_rate=fertility_data, unit="month")
     death_data = pd.read_csv(f"data/deaths.csv")
     death = ss.Deaths(death_rate=death_data, rate_units=1)
     demographics = [pregnancy, death]
@@ -140,8 +140,8 @@ def make_sim_components(
     ####################################################################################################################
     connectors = []
     if bv_enabled:
-        hiv_bv = hiv_simplebv(hiv_module=hiv, bv_module=vmb)
-        connectors.append(hiv_bv)
+        connector = hiv_bv(hiv_module=hiv, bv_module=vmb)
+        connectors.append(connector)
     ####################################################################################################################
     # Interventions and analyzers
     ####################################################################################################################
