@@ -150,7 +150,8 @@ def make_sim_components(
 
     if bv_enabled:
         intvs = make_intvs(art_coverage=art_coverage, mtz_coverage=mtz_coverage)
-        analyzer = [calib_results()]
+        resultanalyzer = calib_results()
+        analyzer.append(resultanalyzer)
     else:
         intvs = hiv_intvs(art_coverage=art_coverage)
 
