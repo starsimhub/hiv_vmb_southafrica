@@ -24,7 +24,7 @@ import numpy as np
 debug = (
     False  # If True, this will do smaller runs that can be run locally for debugging
 )
-n_trials = [5000, 2][debug]  # How many trials to run for calibration
+n_trials = [10000, 2][debug]  # How many trials to run for calibration
 n_workers = [50, 1][debug]  # How many cores to use
 storage = None
 do_shrink = False  # Whether to shrink the calibration results
@@ -89,17 +89,14 @@ def build_sim(sim, calib_pars, **kwargs):
             hiv.pars[k] = v
         else:
             raise NotImplementedError(f"Parameter {k} not recognized")
-        
-    dirichlet_keys = ["vmb_stable_cst_distribution_cst1",
-                "vmb_stable_cst_distribution_cst3",
-                "vmb_stable_cst_distribution_cst4"]
-
-    if all(k in calib_pars for k in dirichlet_keys):
-        exp_vals = [-np.log(calib_pars.pop(k)["value"]) for k in dirichlet_keys]
-        norm = sum(exp_vals)
-        dirichlet = [v / norm for v in exp_vals]
-        calib_pars["vmb_stable_cst_distribution"] = {"value": dirichlet}
-
+    
+    # Calculate CST III and CST IV stable distributions
+    if "vmb_stable_cst_distribution_cst1" in calib_pars:
+        cst1 = calib_pars.pop("vmb_stable_cst_distribution_cst1")["value"]
+        cst3 = 0.7 * (1 - cst1)
+        cst4 = (1 - cst1 - cst3)
+        calib_pars["vmb_stable_cst_distribution"] = {"value": [cst1, cst3, cst4]}
+    
     return sim
 
 def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=False, nw_pars=None):
@@ -127,9 +124,7 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
             vmb_rel_beta_f2m=dict(low=1, high=5, guess=1.5),
             vmb_p_cst_change_cst3=dict(low=0.001, high=0.1, guess=0.05),
             vmb_p_cst_change_cst1=dict(low=0.001, high=0.1, guess=0.05),
-            vmb_stable_cst_distribution_cst1=dict(low=0.05, high=0.6),
-            vmb_stable_cst_distribution_cst3=dict(low=0.2, high=0.6),
-            vmb_stable_cst_distribution_cst4=dict(low=0.2, high=0.6),
+            vmb_stable_cst_distribution_cst1=dict(low=0.05, high=0.5),
         )
 
     # Make the sim
