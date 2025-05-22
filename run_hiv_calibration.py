@@ -118,12 +118,12 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
     else:
         calib_pars = dict(
             hiv_beta=dict(low=0.001, high=0.1, guess=0.034), #hiv
-            hiv_bv_rel_sus_hiv_bv=dict(low=1, high=10, guess=3), # vmb hiv connector
-            hiv_bv_rel_trans_hiv_bv=dict(low=1, high=10, guess=3),
-            vmb_beta_m2f=dict(low=0.001, high=0.2, guess=0.05), 
+            hiv_bv_rel_sus_hiv_bv=dict(low=1, high=5, guess=3), # vmb hiv connector
+            hiv_bv_rel_trans_hiv_bv=dict(low=1, high=5, guess=3),
+            vmb_beta_m2f=dict(low=0.01, high=0.2, guess=0.05), 
             vmb_rel_beta_f2m=dict(low=1, high=5, guess=1.5),
-            vmb_p_cst_change_cst3=dict(low=0.001, high=0.1, guess=0.05),
-            vmb_p_cst_change_cst1=dict(low=0.001, high=0.1, guess=0.05),
+            vmb_p_cst_change_cst3=dict(low=0.01, high=0.1, guess=0.05),
+            vmb_p_cst_change_cst1=dict(low=0.01, high=0.1, guess=0.05),
             vmb_stable_cst_distribution_cst1=dict(low=0.05, high=0.6, guess=0.2),
         )
 
@@ -173,14 +173,13 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
     return sim, calib
 
 if __name__ == "__main__":
-    run_stage1_network = False
+    run_stage1_network = True
     if run_stage1_network:
         print(" Running Stage 1: HIV + sexual network calibration.")
-        # Run the calibration for the network model
         sim1, calib1 = run_calibration(n_trials=n_trials, n_workers=n_workers, bv_enabled=False)
         cal = calib1.shrink()
         sc.saveobj("results/southafrica_calib_network_may20.obj", cal)
-    else:
+    #else:
         print("Running Stage 2: BV calibration using Stage 1 network parameters.")
         network_calibration = sc.loadobj("results/southafrica_calib_network_may20.obj")
         nw_pars = network_calibration.df.iloc[0].to_dict()

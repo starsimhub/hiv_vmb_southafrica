@@ -38,6 +38,10 @@ def make_vmb(pars=None):
     vmb_pars = sc.mergedicts(
         dict(
             sexual_transmission=True,
+            beta_m2c=0,
+            rel_beta_f2m=2,
+            beta_m2f=ss.beta(0.15, "month"),
+            rr_concurrency=1,
             beta=dict(structuredsexual=[1, 1], maternal=[0, 0]),
             p_douching=ss.bernoulli(
                 p=0.35
@@ -48,9 +52,7 @@ def make_vmb(pars=None):
             p_circumcised=ss.bernoulli(
                 p=0.45
             ),  # https://pophealthmetrics.biomedcentral.com/articles/10.1186/s12963-016-0073-5/tables/1
-            beta_m2c=0,
-            beta_f2m=2,
-            rr_concurrency=1,
+
         ),
         pars,
     )
