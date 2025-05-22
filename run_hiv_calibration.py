@@ -105,15 +105,15 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
     # HIV calibration parameters
         calib_pars = dict(
             hiv_beta=dict(low=0.001, high=0.1, guess=0.035),
-            nw_prop_f0=dict(low=0.55, high=0.9, guess=0.85),
+            nw_prop_f0=dict(low=0.55, high=0.9, guess=0.8),
             nw_prop_f2=dict(low=0.01, high=0.5, guess=0.05), 
-            nw_prop_m0=dict(low=0.5, high=0.9, guess=0.81),
+            nw_prop_m0=dict(low=0.5, high=0.9, guess=0.65),
             nw_prop_m2=dict(low=0.01, high=0.2, guess=0.01),
-            nw_f1_conc=dict(low=0.01, high=0.2, guess=0.01), 
-            nw_m1_conc=dict(low=0.01, high=0.2, guess=0.01), 
+            nw_f1_conc=dict(low=0.01, high=0.2, guess=0.05), 
+            nw_m1_conc=dict(low=0.01, high=0.2, guess=0.15), 
             nw_f2_conc=dict(low=0.01, high=0.9, guess=0.25),
             nw_m2_conc=dict(low=0.01, high=0.9, guess=0.3),
-            nw_p_pair_form=dict(low=0.4, high=0.9, guess=0.5), 
+            nw_p_pair_form=dict(low=0.4, high=0.9, guess=0.6), 
         )
     else:
         calib_pars = dict(
@@ -124,7 +124,7 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
             vmb_rel_beta_f2m=dict(low=1, high=5, guess=1.5),
             vmb_p_cst_change_cst3=dict(low=0.001, high=0.1, guess=0.05),
             vmb_p_cst_change_cst1=dict(low=0.001, high=0.1, guess=0.05),
-            vmb_stable_cst_distribution_cst1=dict(low=0.05, high=0.5),
+            vmb_stable_cst_distribution_cst1=dict(low=0.05, high=0.6, guess=0.2),
         )
 
     # Make the sim

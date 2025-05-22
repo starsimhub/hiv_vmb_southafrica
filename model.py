@@ -20,8 +20,9 @@ def make_hiv(hiv_pars=None):
     """Make HIV arguments for sim"""
     hiv_pars = sc.mergedicts(
         dict(
+            beta_m2f = 0.035,
             eff_condom=0.95,
-            rel_init_prev=14.0,
+            rel_init_prev=5.0,
         ),
         hiv_pars,
     )
@@ -47,6 +48,9 @@ def make_vmb(pars=None):
             p_circumcised=ss.bernoulli(
                 p=0.45
             ),  # https://pophealthmetrics.biomedcentral.com/articles/10.1186/s12963-016-0073-5/tables/1
+            beta_m2c=0,
+            beta_f2m=2,
+            rr_concurrency=1,
         ),
         pars,
     )
