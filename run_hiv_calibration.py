@@ -27,7 +27,6 @@ debug = (
 n_trials = [10000, 2][debug]  # How many trials to run for calibration
 n_workers = [50, 1][debug]  # How many cores to use
 storage = None
-do_shrink = False  # Whether to shrink the calibration results
 
 def extract_nested(calib_pars, prefix, default_key, default_value):
     """
@@ -169,6 +168,12 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
     )
 
     calib.calibrate(load=True)
+    if do_shrink:
+        cal = calib.shrink()
+        sc.saveobj(filename, cal)
+    else:
+        sc.saveobj(filename, calib)
+
     print(f"Best pars are {calib.best_pars}")
     return sim, calib
 
@@ -176,12 +181,14 @@ if __name__ == "__main__":
     run_stage1_network = True
     if run_stage1_network:
         print(" Running Stage 1: HIV + sexual network calibration.")
+        do_shrink = True
+        filename = "results/southafrica_calib_network_may20.obj"
         sim1, calib1 = run_calibration(n_trials=n_trials, n_workers=n_workers, bv_enabled=False)
-        cal = calib1.shrink()
-        sc.saveobj("results/southafrica_calib_network_may20.obj", cal)
     #else:
         print("Running Stage 2: BV calibration using Stage 1 network parameters.")
         network_calibration = sc.loadobj("results/southafrica_calib_network_may20.obj")
+        do_shrink = False
+        filename = "results/southafrica_calib_BV_may20.obj"
         nw_pars = network_calibration.df.iloc[0].to_dict()
         sim2, calib2 = run_calibration(
             n_trials=n_trials,
@@ -189,4 +196,3 @@ if __name__ == "__main__":
             bv_enabled=True,
             nw_pars=nw_pars,
         )
-        sc.saveobj("results/southafrica_calib_BV_may20.obj", calib2)
