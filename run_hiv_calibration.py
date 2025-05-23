@@ -24,7 +24,7 @@ import numpy as np
 debug = (
     False  # If True, this will do smaller runs that can be run locally for debugging
 )
-n_trials = [10000, 2][debug]  # How many trials to run for calibration
+n_trials = [5000, 2][debug]  # How many trials to run for calibration
 n_workers = [50, 1][debug]  # How many cores to use
 storage = None
 
@@ -164,6 +164,7 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
         die=True,
         reseed=False,
         storage=storage,
+        save_results=do_save,
     )
 
     calib.calibrate(load=True)
