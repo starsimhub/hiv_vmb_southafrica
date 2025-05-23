@@ -13,6 +13,8 @@ from connectors import hiv_bv # rel_sus rel_trans patch for bug
 from interventions import make_intvs
 from interventions import hiv_intvs
 from analyzers import calibresults
+import matplotlib
+matplotlib.use("Agg") 
 import matplotlib.pyplot as plt
 
 
@@ -201,3 +203,63 @@ def make_sim(
         analyzers=analyzer,
     )
     return sim
+
+def load_calib_pars(calib, i=0):
+    raw_calib_pars = calib.df.iloc[i].to_dict()
+    calib_pars = sc.objdict()
+
+    # HIV
+    raw_hiv = {p.strip("hiv_"): v for p, v in raw_calib_pars.items() if "hiv_" in p}
+    calib_pars["hiv_pars"] = raw_hiv
+
+    # Network
+    raw_nw = {p.strip("nw_"): v for p, v in raw_calib_pars.items() if "nw_" in p}
+    calib_pars["nw_pars"] = raw_nw
+
+    return calib_pars
+
+def extract_hiv_results(sim):
+    df = pd.DataFrame({'time': sim.results.timevec})
+
+    # Add n_alive
+    if 'n_alive' in sim.results:
+        df['n_alive'] = sim.results['n_alive']
+
+    # Properly extract from Result objects
+    for key, val in sim.results.hiv.items():
+        if isinstance(val, ss.Result):
+            df[f"hiv_{key}"] = val.values
+        elif isinstance(val, (np.ndarray, list)):
+            df[f"hiv_{key}"] = val
+
+    return df
+
+if __name__ == "__main__":
+
+    # SETTINGS
+    seed = 1
+    to_run = [
+        "run_single",
+        "plot_single",
+    ]
+    do_save = True
+    use_calib = True
+
+    if "run_single" in to_run:
+        if use_calib:
+            calib = sc.loadobj("results/southafrica_calib_network_may22.obj")
+            calib_pars = load_calib_pars(calib)
+        sim = make_sim(seed=seed, start=1990, stop=2030, **calib_pars)
+        sim.run()
+        df = extract_hiv_results(sim)
+        if do_save:
+            sc.saveobj("results/hiv_bv_sim.df", df)
+
+    if "plot_single" in to_run:
+        df = sc.loadobj("results/hiv_bv_sim.df")
+        from plot_sims import plot_hiv_sims
+
+        plot_hiv_sims(
+            df, start_year=1990, end_year=2030, which="single", title="hiv_bv"
+        )
+        print("Done.")
