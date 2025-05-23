@@ -22,7 +22,7 @@ def make_hiv(hiv_pars=None):
         dict(
             beta_m2f = 0.035,
             eff_condom=0.95,
-            rel_init_prev=5.0,
+            rel_init_prev=1.0,
         ),
         hiv_pars,
     )
