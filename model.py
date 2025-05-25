@@ -22,8 +22,8 @@ def make_hiv(hiv_pars=None):
     """Make HIV arguments for sim"""
     hiv_pars = sc.mergedicts(
         dict(
-            beta_m2f = 0.035,
-            eff_condom=0.95,
+            beta_m2f = 0.027,
+            eff_condom=0.8,
             rel_init_prev=1.0,
         ),
         hiv_pars,
@@ -33,7 +33,6 @@ def make_hiv(hiv_pars=None):
         init_prev_data=pd.read_csv("data/init_prev_hiv.csv"),
     )
     return hiv
-
 
 def make_vmb(pars=None):
     """Make VMB arguments for sim"""
@@ -62,7 +61,7 @@ def make_vmb(pars=None):
     return vmb
 
 def make_sim_components(
-    n_agents=2e4,
+    n_agents=1e4,
     start=1990,
     stop=2030,
     dt=1 / 12,
@@ -116,14 +115,14 @@ def make_sim_components(
 
     nw_pars = sc.mergedicts(
         dict(
-            prop_f0=0.78,
-            prop_f2=0.05,
-            prop_m0=0.72,
-            f1_conc=0.09,
-            f2_conc=0.25,
-            m1_conc=0.07,
-            m2_conc=0.3,
-            p_pair_form=0.6,
+            prop_f0=0.8,  
+            prop_f2=0.05,  
+            prop_m0=0.8,  
+            f1_conc=0.07, 
+            f2_conc=0.3, 
+            m1_conc=0.07, 
+            m2_conc=0.4, 
+            p_pair_form=0.5, 
         ),
         nw_pars_clean,
     )
@@ -243,14 +242,18 @@ if __name__ == "__main__":
         "plot_single",
     ]
     do_save = True
-    use_calib = True
+    use_calib = False
 
     if "run_single" in to_run:
         if use_calib:
             calib = sc.loadobj("results/southafrica_calib_network_may22.obj")
             calib_pars = load_calib_pars(calib)
-        sim = make_sim(seed=seed, start=1990, stop=2030, **calib_pars)
+            sim = make_sim(seed=seed, start=1990, stop=2030, **calib_pars)
+        else:
+            sim = make_sim(seed=seed, start=1990, stop=2030)
         sim.run()
+        print("Susceptible remaining:", sim.results.hiv['n_susceptible'][-1])
+        print("Prevalence at end:", sim.results.hiv['prevalence_15_49'][-1])
         df = extract_hiv_results(sim)
         if do_save:
             sc.saveobj("results/hiv_bv_sim.df", df)
