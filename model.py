@@ -38,7 +38,7 @@ def make_hiv(hiv_pars=None, time_units=None):
     )
     return hiv
 
-def make_vmb(pars=None):
+def make_vmb(pars=None, time_units=None):
     """Make VMB arguments for sim"""
     vmb_pars = sc.mergedicts(
         dict(
@@ -234,7 +234,7 @@ if __name__ == "__main__":
 
     if "run_single" in to_run:
         if use_calib:
-            calib = sc.loadobj("results/southafrica_calib_network_may22.obj")
+            calib = sc.loadobj("results/southafrica_calib_network_may27.obj")
             calib_pars = load_calib_pars(calib)
             sim = make_sim(seed=seed, start=1990, stop=2030, **calib_pars)
         else:
