@@ -242,7 +242,7 @@ if __name__ == "__main__":
         sim.run()
         print("Susceptible remaining:", sim.results.hiv['n_susceptible'][-1])
         print("Prevalence at end:", sim.results.hiv['prevalence_15_49'][-1])
-        df = sim.to_df(resample='year', use_years=True, sep='_')  # Use dots to separate columns
+        df = sim.to_df(resample='year', use_years=True, sep='_')  # Export results aggregated annually for comparability with data
         if do_save:
             sc.saveobj("results/hiv_bv_sim.df", df)
 
