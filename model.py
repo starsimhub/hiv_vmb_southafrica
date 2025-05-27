@@ -26,7 +26,7 @@ def make_hiv(hiv_pars=None, time_units=None):
             beta_m2f=0.04,
             beta_m2c=0.2,
             eff_condom=0.95,
-            rel_init_prev=0.02,#2.0,
+            rel_init_prev=0.02, 
             dur_on_art=ss.lognorm_ex(ss.years(8), ss.years(5)),
             **time_units
         ),
@@ -74,7 +74,7 @@ def make_sim_components(
     hiv_pars=None,
     nw_pars=None,
     bv_enabled=False,
-    art_coverage=0.97,
+    art_coverage=0.8,
     mtz_coverage=0.5,
 ):
 
@@ -230,7 +230,7 @@ if __name__ == "__main__":
         "plot_single",
     ]
     do_save = True
-    use_calib = False
+    use_calib = True
 
     if "run_single" in to_run:
         if use_calib:

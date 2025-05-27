@@ -103,16 +103,16 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
     if not bv_enabled:
     # HIV calibration parameters
         calib_pars = dict(
-            hiv_beta=dict(low=0.001, high=0.035, guess=0.01),
-            nw_prop_f0=dict(low=0.7, high=0.95, guess=0.8),
-            nw_prop_f2=dict(low=0.01, high=0.06, guess=0.02), 
-            nw_prop_m0=dict(low=0.85, high=0.95, guess=0.88),
-            nw_prop_m2=dict(low=0.01, high=0.06, guess=0.03),
-            nw_f1_conc=dict(low=0.01, high=0.4, guess=0.15), 
-            nw_m1_conc=dict(low=0.01, high=0.15, guess=0.02), 
-            nw_f2_conc=dict(low=0.01, high=0.4, guess=0.2),
-            nw_m2_conc=dict(low=0.01, high=0.2, guess=0.05),
-            nw_p_pair_form=dict(low=0.2, high=0.6, guess=0.3), 
+            hiv_beta=dict(low=0.001, high=0.05, guess=0.035),
+            nw_prop_f0=dict(low=0.55, high=0.9, guess=0.8),
+            nw_prop_f2=dict(low=0.01, high=0.2, guess=0.05), 
+            nw_prop_m0=dict(low=0.5, high=0.9, guess=0.81,
+            nw_prop_m2=dict(low=0.01, high=0.3, guess=0.01),
+            nw_f1_conc=dict(low=0.01, high=0.3, guess=0.01), 
+            nw_m1_conc=dict(low=0.01, high=0.3, guess=0.02), 
+            nw_f2_conc=dict(low=0.01, high=0.9, guess=0.25), 
+            nw_m2_conc=dict(low=0.01, high=0.9, guess=0.3), 
+            nw_p_pair_form=dict(low=0.2, high=0.9, guess=0.5), 
         )
     else:
         calib_pars = dict(
@@ -182,11 +182,11 @@ if __name__ == "__main__":
     if run_stage1_network:
         print(" Running Stage 1: HIV + sexual network calibration.")
         do_shrink = True
-        filename = "results/southafrica_calib_network_may22.obj"
+        filename = "results/southafrica_calib_network_may27.obj"
         sim1, calib1 = run_calibration(n_trials=n_trials, n_workers=n_workers, bv_enabled=False)
     else:
         print("Running Stage 2: BV calibration using Stage 1 network parameters.")
-        network_calibration = sc.loadobj("results/southafrica_calib_network_may22.obj")
+        network_calibration = sc.loadobj("results/southafrica_calib_network_may27.obj")
         do_shrink = False
         filename = "results/southafrica_calib_BV_may22.obj"
         nw_pars = network_calibration.df.iloc[0].to_dict()
