@@ -178,7 +178,7 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
     return sim, calib
 
 if __name__ == "__main__":
-    run_stage1_network = True
+    run_stage1_network = False
     if run_stage1_network:
         print(" Running Stage 1: HIV + sexual network calibration.")
         do_shrink = True
@@ -188,7 +188,7 @@ if __name__ == "__main__":
         print("Running Stage 2: BV calibration using Stage 1 network parameters.")
         network_calibration = sc.loadobj("results/southafrica_calib_network_may27.obj")
         do_shrink = False
-        filename = "results/southafrica_calib_BV_may22.obj"
+        filename = "results/southafrica_calib_BV_may27.obj"
         nw_pars = network_calibration.df.iloc[0].to_dict()
         sim2, calib2 = run_calibration(
             n_trials=n_trials,
