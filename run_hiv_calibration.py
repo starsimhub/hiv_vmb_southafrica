@@ -106,7 +106,7 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
             hiv_beta=dict(low=0.001, high=0.05, guess=0.035),
             nw_prop_f0=dict(low=0.55, high=0.9, guess=0.8),
             nw_prop_f2=dict(low=0.01, high=0.2, guess=0.05), 
-            nw_prop_m0=dict(low=0.5, high=0.9, guess=0.81,
+            nw_prop_m0=dict(low=0.5, high=0.9, guess=0.81),
             nw_prop_m2=dict(low=0.01, high=0.3, guess=0.01),
             nw_f1_conc=dict(low=0.01, high=0.3, guess=0.01), 
             nw_m1_conc=dict(low=0.01, high=0.3, guess=0.02), 
