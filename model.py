@@ -16,14 +16,19 @@ from analyzers import calibresults
 import matplotlib
 matplotlib.use("Agg") 
 import matplotlib.pyplot as plt
+time_units = dict(unit='month', dt=1)
 
 
-def make_hiv(hiv_pars=None):
+def make_hiv(hiv_pars=None, time_units=None):
     """Make HIV arguments for sim"""
     hiv_pars = sc.mergedicts(
         dict(
+            beta_m2f=0.02,
+            beta_m2c=0.2,
             eff_condom=0.95,
-            rel_init_prev=5.0,
+            rel_init_prev=2.0,
+            dur_on_art=ss.lognorm_ex(ss.years(8), ss.years(5)),
+            **time_units
         ),
         hiv_pars,
     )
@@ -52,7 +57,7 @@ def make_vmb(pars=None):
             p_circumcised=ss.bernoulli(
                 p=0.45
             ),  # https://pophealthmetrics.biomedcentral.com/articles/10.1186/s12963-016-0073-5/tables/1
-
+            **time_units
         ),
         pars,
     )
@@ -63,7 +68,6 @@ def make_sim_components(
     n_agents=1e4,
     start=1990,
     stop=2030,
-    dt=1 / 12,
     verbose=1 / 12,
     seed=1,
     vmb_pars=None,
@@ -82,9 +86,9 @@ def make_sim_components(
     }[start]
     sim_args = dict(
         total_pop=total_pop,
-        start=start,
-        stop=stop,
-        dt=dt,
+        start=ss.date(start),
+        stop=ss.date(stop),
+        **time_units,
         verbose=verbose,
         rand_seed=seed,
     )
@@ -93,9 +97,9 @@ def make_sim_components(
     # Demographic modules
     ####################################################################################################################
     fertility_data = pd.read_csv(f"data/asfr.csv")
-    pregnancy = Pregnancy(fertility_rate=fertility_data, unit="month")
+    pregnancy = Pregnancy(fertility_rate=fertility_data, **time_units)
     death_data = pd.read_csv(f"data/deaths.csv")
-    death = ss.Deaths(death_rate=death_data, rate_units=1)
+    death = ss.Deaths(death_rate=death_data, rate_units=1, **time_units)
     demographics = [pregnancy, death]
 
     ####################################################################################################################
@@ -125,20 +129,21 @@ def make_sim_components(
         ),
         nw_pars_clean,
     )
-    sexual = sti.FastStructuredSexual(
+    sexual = sti.StructuredSexual(
         pars=nw_pars,
         condom_data=pd.read_csv(f"data/condom_use.csv"),
+        **time_units
     )
-    maternal = ss.MaternalNet(unit="month")
+    maternal = ss.MaternalNet( **time_units)
     networks = [sexual, maternal]
 
     ####################################################################################################################
     # Diseases
     ####################################################################################################################
-    hiv = make_hiv(hiv_pars)
+    hiv = make_hiv(hiv_pars, time_units)
     diseases = [hiv]
     if bv_enabled:
-        vmb = make_vmb(vmb_pars)
+        vmb = make_vmb(vmb_pars, time_units)
         diseases.append(vmb)
 
     ####################################################################################################################
@@ -146,22 +151,21 @@ def make_sim_components(
     ####################################################################################################################
     connectors = []
     if bv_enabled:
-        connector = hiv_bv(hiv_module=hiv, bv_module=vmb)
+        connector = hiv_bv(hiv_module=hiv, bv_module=vmb, **time_units)
         connectors.append(connector)
     ####################################################################################################################
     # Interventions and analyzers
     ####################################################################################################################
-    intvs = []
     analyzer = []
 
     if bv_enabled:
-        intvs = make_intvs(art_coverage=art_coverage, mtz_coverage=mtz_coverage)
+        intvs = make_intvs(art_coverage=art_coverage, mtz_coverage=mtz_coverage, time_units=time_units)
         resultanalyzer = calibresults()
         analyzer.append(resultanalyzer)
     else:
-        intvs = hiv_intvs(art_coverage=art_coverage)
+        intvs = hiv_intvs(art_coverage=art_coverage, time_units=time_units)
 
-    return sim_args, demographics, ppl, networks, diseases, connectors, intvs, analyzer
+    return sim_args, demographics, ppl, networks, diseases, intvs, connectors, analyzer
 
 def make_sim(
     start=1990,
@@ -191,7 +195,7 @@ def make_sim(
         )
     )
     sim = ss.Sim(
-        **sim_args, 
+        **sim_args,
         people=ppl,
         diseases=diseases,
         networks=networks,
@@ -216,21 +220,6 @@ def load_calib_pars(calib, i=0):
 
     return calib_pars
 
-def extract_hiv_results(sim):
-    df = pd.DataFrame({'time': sim.results.timevec})
-
-    # Add n_alive
-    if 'n_alive' in sim.results:
-        df['n_alive'] = sim.results['n_alive']
-
-    # Properly extract from Result objects
-    for key, val in sim.results.hiv.items():
-        if isinstance(val, ss.Result):
-            df[f"hiv_{key}"] = val.values
-        elif isinstance(val, (np.ndarray, list)):
-            df[f"hiv_{key}"] = val
-
-    return df
 
 if __name__ == "__main__":
 
@@ -253,7 +242,7 @@ if __name__ == "__main__":
         sim.run()
         print("Susceptible remaining:", sim.results.hiv['n_susceptible'][-1])
         print("Prevalence at end:", sim.results.hiv['prevalence_15_49'][-1])
-        df = extract_hiv_results(sim)
+        df = sim.to_df(resample='year', use_years=True, sep='_')  # Use dots to separate columns
         if do_save:
             sc.saveobj("results/hiv_bv_sim.df", df)
 
