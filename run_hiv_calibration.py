@@ -103,16 +103,16 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
     if not bv_enabled:
     # HIV calibration parameters
         calib_pars = dict(
-            hiv_beta=dict(low=0.001, high=0.05, guess=0.035),
-            nw_prop_f0=dict(low=0.55, high=0.9, guess=0.8),
-            nw_prop_f2=dict(low=0.01, high=0.2, guess=0.05), 
-            nw_prop_m0=dict(low=0.5, high=0.9, guess=0.81),
-            nw_prop_m2=dict(low=0.01, high=0.3, guess=0.01),
-            nw_f1_conc=dict(low=0.01, high=0.3, guess=0.01), 
-            nw_m1_conc=dict(low=0.01, high=0.3, guess=0.02), 
-            nw_f2_conc=dict(low=0.01, high=0.9, guess=0.25), 
-            nw_m2_conc=dict(low=0.01, high=0.9, guess=0.3), 
-            nw_p_pair_form=dict(low=0.2, high=0.9, guess=0.5), 
+            hiv_beta=dict(low=0.01, high=0.1, guess=0.046),
+            nw_prop_f0=dict(low=0.7, high=0.95, guess=0.87),
+            nw_prop_f2=dict(low=0.01, high=0.1, guess=0.05), 
+            nw_prop_m0=dict(low=0.7, high=0.95, guess=0.88),
+            nw_prop_m2=dict(low=0.01, high=0.1, guess=0.01),
+            nw_f1_conc=dict(low=0.01, high=0.3, guess=0.12), 
+            nw_m1_conc=dict(low=0.01, high=0.3, guess=0.03), 
+            nw_f2_conc=dict(low=0.01, high=0.8, guess=0.2), 
+            nw_m2_conc=dict(low=0.2, high=0.9, guess=0.43), 
+            nw_p_pair_form=dict(low=0.1, high=0.9, guess=0.22), 
         )
     else:
         calib_pars = dict(
@@ -169,7 +169,7 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
 
     calib.calibrate(load=True)
     if do_shrink:
-        cal = calib.shrink(n_results=1000)
+        cal = calib.shrink(n_results=5000)
         sc.saveobj(filename, cal)
     else:
         sc.saveobj(filename, calib)
