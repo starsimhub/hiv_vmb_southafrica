@@ -22,9 +22,8 @@ def make_hiv(hiv_pars=None):
     """Make HIV arguments for sim"""
     hiv_pars = sc.mergedicts(
         dict(
-            beta_m2f = 0.027,
-            eff_condom=0.8,
-            rel_init_prev=1.0,
+            eff_condom=0.95,
+            rel_init_prev=5.0,
         ),
         hiv_pars,
     )
@@ -41,7 +40,7 @@ def make_vmb(pars=None):
             sexual_transmission=True,
             beta_m2c=0,
             rel_beta_f2m=2,
-            beta_m2f=ss.beta(0.15, "month"),
+            beta_m2f=ss.beta(0.19,"month"),
             rr_concurrency=1,
             beta=dict(structuredsexual=[1, 1], maternal=[0, 0]),
             p_douching=ss.bernoulli(
