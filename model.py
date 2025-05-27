@@ -207,19 +207,22 @@ def make_sim(
     return sim
 
 def load_calib_pars(calib, i=0):
-    raw_calib_pars = calib.df.iloc[i].to_dict()
-    calib_pars = sc.objdict()
+    row = calib.df.iloc[i].to_dict()
+    hiv_pars = {}
+    nw_pars = {}
+    vmb_pars = {}
 
-    # HIV
-    raw_hiv = {p.strip("hiv_"): v for p, v in raw_calib_pars.items() if "hiv_" in p}
-    calib_pars["hiv_pars"] = raw_hiv
+    for k, v in row.items():
+        if k == "hiv_beta":
+            hiv_pars["beta_m2f"] = v 
+        elif k.startswith("hiv_"):
+            hiv_pars[k.replace("hiv_", "")] = v
+        elif k.startswith("nw_"):
+            nw_pars[k.replace("nw_", "")] = v
+        elif k.startswith("vmb_"):
+            vmb_pars[k.replace("vmb_", "")] = v
 
-    # Network
-    raw_nw = {p.strip("nw_"): v for p, v in raw_calib_pars.items() if "nw_" in p}
-    calib_pars["nw_pars"] = raw_nw
-
-    return calib_pars
-
+    return dict(hiv_pars=hiv_pars, nw_pars=nw_pars, vmb_pars=vmb_pars)
 
 if __name__ == "__main__":
 
@@ -249,7 +252,6 @@ if __name__ == "__main__":
     if "plot_single" in to_run:
         df = sc.loadobj("results/hiv_bv_sim.df")
         from plot_sims import plot_hiv_sims
-
         plot_hiv_sims(
             df, start_year=1990, end_year=2030, which="single", title="hiv_bv"
         )
