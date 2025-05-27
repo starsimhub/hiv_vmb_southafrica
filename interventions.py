@@ -95,7 +95,7 @@ def make_intvs(art_coverage=None, mtz_coverage=None, time_units=None):
         pars=dict(p_seek_care=ss.bernoulli(p=mtz_coverage))
         **time_units
     )
-    interventions = hiv_intvs + [mtz]
+    interventions = hiv + [mtz]
     return interventions
 
 
