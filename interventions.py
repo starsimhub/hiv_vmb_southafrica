@@ -12,7 +12,7 @@ import numpy as np
 
 
 # %% Interventions
-def hiv_testing():
+def hiv_testing(time_units=None):
     """
     Define HIV products and testing interventions
     """
@@ -43,6 +43,7 @@ def hiv_testing():
         name="fsw_testing",
         eligibility=fsw_eligibility,
         label="fsw_testing",
+        **time_units,
     )
 
     # Non-FSW agents who haven't been diagnosed or treated yet
@@ -59,6 +60,7 @@ def hiv_testing():
         name="other_testing",
         eligibility=other_eligibility,
         label="other_testing",
+        **time_units,
     )
 
     # Agents whose CD4 count is below 200.
@@ -71,33 +73,29 @@ def hiv_testing():
         name="low_cd4_testing",
         eligibility=low_cd4_eligibility,
         label="low_cd4_testing",
+        **time_units,
     )
 
     return fsw_testing, other_testing, low_cd4_testing
 
-def hiv_intvs(art_coverage=0.97):
+def hiv_intvs(art_coverage=0.97, time_units=None):
     n_art = pd.read_csv(f"data/n_art.csv").set_index("year")
     n_vmmc = pd.read_csv(f"data/n_vmmc.csv").set_index("year")
-    fsw_testing, other_testing, low_cd4_testing = hiv_testing()
-    art = sti.ART(coverage_data=n_art, future_coverage={'year': 2024, 'prop': art_coverage})
-    vmmc = sti.VMMC(coverage_data=n_vmmc)
-    prep = sti.Prep()
+    fsw_testing, other_testing, low_cd4_testing = hiv_testing(time_units)
+    art = sti.ART(coverage_data=n_art, future_coverage={'year': 2024, 'prop': art_coverage}, **time_units)
+    vmmc = sti.VMMC(coverage_data=n_vmmc, **time_units)
+    prep = sti.Prep(**time_units)
     interventions = [fsw_testing, other_testing, low_cd4_testing, art, prep, vmmc]
 
     return interventions
 
-def make_intvs(art_coverage=None, mtz_coverage=None):
-    n_art = pd.read_csv(f"data/n_art.csv").set_index("year")
-    n_vmmc = pd.read_csv(f"data/n_vmmc.csv").set_index("year")
-    fsw_testing, other_testing, low_cd4_testing = hiv_testing()
-    art = sti.ART(coverage_data=n_art, future_coverage={'year': 2024, 'prop': art_coverage})
-    vmmc = sti.VMMC(coverage_data=n_vmmc)
-    prep = sti.Prep()
+def make_intvs(art_coverage=None, mtz_coverage=None, time_units=None):
+    hiv = hiv_intvs(art_coverage=art_coverage, time_units=time_units)
     mtz = sti.treat_BV(
         pars=dict(p_seek_care=ss.bernoulli(p=mtz_coverage))
+        **time_units
     )
-    interventions = [fsw_testing, other_testing, low_cd4_testing, art, prep, mtz, vmmc]
-
+    interventions = hiv + [mtz]
     return interventions
 
 

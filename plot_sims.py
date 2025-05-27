@@ -23,8 +23,8 @@ def plot_hiv_sims(df, start_year=2000, end_year=2025, which='single', percentile
     hiv_data = pd.read_csv(f'data/{location}_calib_data.csv')
     hiv_data = hiv_data.loc[(hiv_data.time >= start_year) & (hiv_data.time <= end_year)]
 
-    dfplot = df[(df['time'] >= start_year) & (df['time'] <= end_year)]
-    x = dfplot['time']
+    dfplot = df[(df['timevec'] >= start_year) & (df['timevec'] <= end_year)]
+    x = dfplot['timevec']
     pn = 0
 
     # Population size
@@ -64,7 +64,6 @@ def plot_hiv_sims(df, start_year=2000, end_year=2025, which='single', percentile
     ax = axes[pn]
     resname = 'hiv_prevalence_15_49'
     ax.scatter(hiv_data.time, hiv_data[resname] * 100, label='Data', color='k')
-    x = dfplot['time']
     y = get_y(dfplot, which, resname)
     line, = ax.plot(x, y*100, label='Prevalence')
     if which == 'multi':
@@ -80,7 +79,6 @@ def plot_hiv_sims(df, start_year=2000, end_year=2025, which='single', percentile
     ax = axes[pn]
     resname = 'hiv_new_infections'
     ax.scatter(hiv_data.time, hiv_data[resname], label='UNAIDS', color='k')
-    x = dfplot['time']
     y = get_y(dfplot, which, resname)
     line, = ax.plot(x, y, label='HIV infections')
     if which == 'multi':
@@ -97,7 +95,6 @@ def plot_hiv_sims(df, start_year=2000, end_year=2025, which='single', percentile
     ax = axes[pn]
     resname = 'hiv_new_deaths'
     ax.scatter(hiv_data.time, hiv_data[resname], label='UNAIDS', color='k')
-    x = dfplot['time']
     y = get_y(dfplot, which, resname)
     line, = ax.plot(x, y, label='HIV deaths')
     if which == 'multi':
@@ -115,7 +112,6 @@ def plot_hiv_sims(df, start_year=2000, end_year=2025, which='single', percentile
     ax.scatter(hiv_data.time, hiv_data['hiv_n_infected'], color='k')  # label='UNAIDS',
     resnames = {'PLHIV': 'hiv_n_infected', 'Dx': 'hiv_n_diagnosed', 'Treated': 'hiv_n_on_art'}
     for rlabel, rname in resnames.items():
-        x = dfplot['time']
         y = get_y(dfplot, which, rname)
         ax.plot(x, y, label=rlabel)
     ax.set_title('Diagnosed and treated')
