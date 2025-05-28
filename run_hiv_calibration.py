@@ -50,12 +50,12 @@ def build_sim(sim, calib_pars, **kwargs):
     hiv = diseases.hiv
     nw = nets.structuredsexual
     hiv_bv = None
-    vmb = None
+    bv = None
 
-    if "vmb" in diseases and "hiv_bv" in connectors:
-        vmb = diseases.vmb
+    if "bv" in diseases and "hiv_bv" in connectors:
+        bv = diseases.bv
         hiv_bv = connectors.hiv_bv
-        default_cst1 = vmb.pars.p_cst_change.get("cst1", 0.1)
+        default_cst1 = bv.pars.p_cst_change.get("cst1", 0.1)
         new_vmb_p_cst_change = extract_nested(calib_pars, "vmb_p_cst_change_", "cst1", default_cst1)
         if new_vmb_p_cst_change:
             calib_pars["vmb_p_cst_change"] = {'value': new_vmb_p_cst_change}
@@ -73,13 +73,13 @@ def build_sim(sim, calib_pars, **kwargs):
             else:
                 nw.pars[k] = v
         elif k.startswith("vmb_"):
-            if vmb is None:
+            if bv is None:
                 continue  # or raise if you want it to fail loudly
             k = k.replace("vmb_", "")
-            if "beta" in k and hasattr(vmb.pars.get(k, None), "set"):
-                vmb.pars[k].set(v)
-            elif k in vmb.pars:
-                vmb.pars[k] = v
+            if "beta" in k and hasattr(bv.pars.get(k, None), "set"):
+                bv.pars[k].set(v)
+            elif k in bv.pars:
+                bv.pars[k] = v
         elif "hiv_bv_" in k and hiv_bv is not None:  # Connector parameters
             k = k.replace("hiv_bv_", "")  # As above
             hiv_bv.pars[k] = v
