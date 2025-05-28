@@ -34,11 +34,11 @@ class calibresults(ss.Analyzer):
                 label='CST4 prevalence in HIV negative',
                 scale=False
             ),
-            ss.Result(
-                'cst4_prevalence_hiv_pos',
-                label='CST 4 prevalence in HIV negative',
-                scale=False
-            ),
+            # ss.Result(
+            #     'cst4_prevalence_hiv_pos',
+            #     label='CST 4 prevalence in HIV negative',
+            #     scale=False
+            # ),
             ss.Result(
                 'cst4_incidence_hiv_pos', 
                 label='CST 4 incidence in HIV positive women each month',
@@ -46,12 +46,12 @@ class calibresults(ss.Analyzer):
             ),
             ss.Result(
                 'cst4_incidence_3m_hiv_neg', 
-                label='CST 4 incidence at 3m post MTZ in HIV negative',
+                label='CST 4 incidence at 3m post MTZ in HIV negative CST 3/4',
                 scale=False
             ),
             ss.Result(
                 'cst4_prevalence_6m_hiv_neg', 
-                label='CST 4 prevalence at 6m post MTZ in HIV negative',
+                label='CST 4 prevalence at 6m post MTZ in HIV negative CST 3/4',
                 scale=False
             ),
             ]
@@ -74,11 +74,11 @@ class calibresults(ss.Analyzer):
         self.results['cst1_prevalence_hiv_neg'][ti] = cond_prob(vmb.cst1, (people.female & ~hiv.infected & age_group_15_49))
         self.results['cst3_prevalence_hiv_neg'][ti] = cond_prob(vmb.cst3, (people.female & ~hiv.infected & age_group_15_49))
         self.results['cst4_prevalence_hiv_neg'][ti] = cond_prob(vmb.cst4, (people.female & ~hiv.infected & age_group_15_49))
-        self.results['cst4_prevalence_hiv_pos'][ti] = cond_prob(vmb.cst4, (people.female & hiv.infected & age_group_15_49))
+        #self.results['cst4_prevalence_hiv_pos'][ti] = cond_prob(vmb.cst4, (people.female & hiv.infected & age_group_15_49))
 
-        # BV incidence/prevalence post MTZ
+        # BV incidence/prevalence post MTZ HIV negative
         if self.t.datevec[ti].day_of_year < 30:
-            treated = (vmb.ti_treated == ti) & people.female & ~hiv.infected
+            treated = (vmb.ti_treated == ti) & people.female & ~hiv.infected & (vmb.stable_cst4 | vmb.stable_cst3) & age_group_15_49
             self.treated[treated] = True
             self.treated_ti[treated] = ti
 
