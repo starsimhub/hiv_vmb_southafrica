@@ -231,7 +231,7 @@ def bv_cases_scenarios(use_calib=True):
 
     # Create sim base
     sim_args = make_sim_components(
-        n_agents=200,
+        n_agents=1000,
         start=1990,
         stop=2030,
         vmb_pars=vmb_pars,
@@ -294,12 +294,13 @@ def pregnancy_prenatal_scenario(use_calib=True):
                 name="LBP Pre-natal Treatment",
             )
     mtz_syndromic = sti.treat_BV(
-                pars=sc.objdict(start_year=2024),
+                pars=sc.objdict(start_year=2024, p_seek_care=ss.bernoulli(p=0.5)),
                 name="MTZ Syndromic Treatment",
             )
     lbp_syndromic = sti.treat_BV(
             pars=sc.objdict(start_year=2024,
-                            durable_cst1_change=True),
+                            durable_cst1_change=True,
+                            p_seek_care=ss.bernoulli(p=0.5)),
             name="LBP Syndromic Treatment",
         )
 
@@ -311,7 +312,7 @@ def pregnancy_prenatal_scenario(use_calib=True):
 
     # Create sim base
     sim_args = make_sim_components(
-        n_agents=2e4,
+        n_agents=1e4,
         start=1990,
         stop=2030,
         vmb_pars=vmb_pars,
@@ -418,7 +419,7 @@ def hiv_scenario(use_calib=True):
                     simulations[("MTZ", eligibility_type, art, None)] = sim
     return simulations
 
-def plot_ptb_averted_scenarios(do_run=True, do_save=True):
+def plot_ptbs(do_run=True, do_save=True, start_year=2025, end_year=2026):
     if do_run:
         sims = pregnancy_prenatal_scenario()
         if do_save:
@@ -426,102 +427,98 @@ def plot_ptb_averted_scenarios(do_run=True, do_save=True):
     else:
         sims = sc.loadobj("results/pretermbirth_sims.obj")
 
-    # Extract PTB data
     rows = []
-    for key, sim in sims.items():
-        cluster, intv, cov, dur = key
-        intv_name = intv if isinstance(intv, str) else intv.name
+
+    for (intv_name, preg, dur), sim in sims.items():
         yearvec = sim.diseases.bv.t.yearvec
-        t_2025 = sc.findfirst(yearvec, 2025)
-        ptbs = np.sum(sim.results.pregnancy.ptbs.values[t_2025:])
+        t_start = sc.findfirst(yearvec, start_year)
+        t_end = sc.findlast(yearvec, end_year)
+        ptbs = np.sum(sim.results.pregnancy.ptbs.values[t_start:t_end + 1])
+        print(f"PTBs for {intv_name} ({preg}, {dur}): {ptbs}")
+        
         rows.append(dict(
-            cluster=cluster,
+            eligibility=preg,
             intervention=intv_name,
-            coverage=cov,
             duration=dur,
             ptbs=ptbs,
         ))
 
     df = pd.DataFrame(rows)
 
-    # Get baseline PTBs and compute averted
-    baselines = df[df["intervention"] == "MTZ_baseline"].set_index("cluster")["ptbs"].to_dict()
-    df["baseline_ptbs"] = df["cluster"].map(baselines)
-    df["ptbs_averted"] = df["baseline_ptbs"] - df["ptbs"]
-    df = df[df["intervention"] != "MTZ_baseline"].copy()
-
-    # Classify treatment and duration
-    def classify_treatment(name):
-        if "LBP" in name:
-            return "LBP"
-        elif "MTZ" in name:
-            return "MTZ"
-        else:
-            return name
-
-    df["treatment"] = df["intervention"].apply(classify_treatment)
-    df["treatment_full"] = df.apply(
-        lambda row: "LBP 3m" if row["treatment"] == "LBP" and row["duration"] == 3 else
-                    "LBP 12m" if row["treatment"] == "LBP" and row["duration"] == 12 else
-                    "MTZ",
+     # Label for color
+    df["label"] = df.apply(
+        lambda row: f"{row['intervention'].replace('Syndromic Treatment', '').strip()} {int(row['duration'])}m"
+        if pd.notnull(row['duration'])
+        else row['intervention'].replace('Syndromic Treatment', '').strip(),
         axis=1
     )
 
-    treatment_palette = {
-        "MTZ": "skyblue",
-        "LBP 3m": "salmon",
-        "LBP 12m": "seagreen"
-    }
+    # Rename eligibility categories for x-axis
+    df["eligibility"] = df["eligibility"].map({
+        "not_pregnant": "Syndromic",
+        "pregnant": "Prenatal"
+    })
 
-    # Plot per cluster
-    for cluster, cluster_df in df.groupby("cluster"):
-        plt.figure(figsize=(10, 6))
-        ax = plt.gca()
+    # Plot
+    plt.figure(figsize=(10, 6))
+    sns.barplot(data=df, x="eligibility", y="ptbs", hue="label", palette="Set2")
+    plt.ylabel("Preterm Births (2025–2026)")
+    plt.xlabel(None)
+    plt.legend(title="Treatment", bbox_to_anchor=(1.05, 1), loc="upper left")
+    plt.tight_layout()
 
-        cluster_df = cluster_df.sort_values(by=["coverage", "treatment_full"])
-        sns.barplot(
-            data=cluster_df,
-            x="coverage",
-            y="ptbs_averted",
-            hue="treatment_full",
-            hue_order=["MTZ", "LBP 3m", "LBP 12m"],
-            palette=treatment_palette,
-            ax=ax
-        )
-
-        # Extract and match bar patches to data - still not matching need to fix
-        patch_data = []
-        hue_order = ["MTZ", "LBP 3m", "LBP 12m"]
-        x_order = sorted(cluster_df["coverage"].unique())
-        bar_tuples = [(x, h) for x in x_order for h in hue_order]
-
-        for bar, (coverage, treatment_full) in zip(ax.patches, bar_tuples):
-            y = bar.get_height()
-            x = bar.get_x() + bar.get_width() / 2
-
-            # Find the matching row in cluster_df
-            match = cluster_df[
-                (np.isclose(cluster_df['coverage'], coverage)) &
-                (cluster_df['treatment_full'] == treatment_full)
-            ]
-            if not match.empty:
-                ptbs_averted = int(match['ptbs_averted'].values[0])
-                ax.text(x, y + 0.02 * ax.get_ylim()[1],
-                        f"{ptbs_averted:,}",
-                        ha="center", va="bottom", fontsize=9, fontweight="bold")
-
-        ax.set_title(f"Cluster {cluster} — PTBs Averted by Coverage")
-        ax.set_xlabel("Coverage Level")
-        ax.set_ylabel("PTBs Averted (2025–2030)")
-        ax.set_ylim(0, cluster_df["ptbs_averted"].max() * 1.3)
-        ax.set_xticklabels([f"{int(float(x.get_text()) * 100)}%" for x in ax.get_xticklabels()])
-        ax.legend(title="Treatment Type & Duration")
-
-        plt.tight_layout()
+    if do_save:
+        plt.savefig("figures/ptbs.png", dpi=150)
+    
+def plot_bv_cases(do_run=True, do_save=True, start_year=2025, end_year=2026):
+    if do_run:
+        sims = bv_cases_scenarios()
         if do_save:
-            plt.savefig(f"figures/ptbs_averted_cluster{cluster}.png", dpi=150)
+            sc.saveobj("results/bv_cases_sims.obj", sims)
+    else:
+        sims = sc.loadobj("results/bv_cases_sims.obj")
 
-def plot_hiv_scenarios(do_run=True, do_save=True, start_year=2023, end_year=2030):
+    rows = []
+
+    for (intv_name, elig, dur), sim in sims.items():
+        yearvec = sim.diseases.bv.t.yearvec
+        t_start = sc.findfirst(yearvec, start_year)
+        t_end = sc.findlast(yearvec, end_year)
+        bv_cases = np.sum(sim.results.bv.new_symptomatic[t_start:t_end + 1])
+        print(f"BV cases for {intv_name} ({elig}, {dur}): {bv_cases}")
+        rows.append(dict(
+            eligibility=elig,
+            intervention=intv_name,
+            duration=dur,
+            bv_cases=bv_cases,
+        ))
+
+    df = pd.DataFrame(rows)
+
+    df["label"] = df.apply(
+        lambda row: f"{row['intervention'].replace('Treatment', '').strip()} {int(row['duration'])}m"
+        if pd.notnull(row['duration'])
+        else row['intervention'].replace('Treatment', '').strip(),
+        axis=1
+    )
+
+    df["eligibility"] = df["eligibility"].map({
+        "syndromic": "Syndromic",
+        "asymptomatic": "Syndromic + Asymptomatic"
+    })
+
+    # Plot
+    plt.figure(figsize=(10, 6))
+    sns.barplot(data=df, x="eligibility", y="bv_cases", hue="label", palette="Set2")
+    plt.ylabel("New BV Cases (2025–2026)")
+    plt.xlabel(None)
+    plt.legend(title="Treatment", bbox_to_anchor=(1.05, 1), loc="upper left")
+    plt.tight_layout()
+
+    if do_save:
+        plt.savefig("figures/bv_cases.png", dpi=150)
+
+def plot_hiv_scenarios(do_run=True, do_save=True, start_year=2025, end_year=2026):
     if do_run:
         sims = hiv_scenario()
         if do_save:
@@ -529,49 +526,50 @@ def plot_hiv_scenarios(do_run=True, do_save=True, start_year=2023, end_year=2030
     else:
         sims = sc.loadobj("results/hiv_scenarios.obj")
 
-    treatment_colors = {
-        "MTZ Treatment": "blue",
-        "LBP Treatment": "red",
-    }
+    rows = []
+    for (intv, eligibility, art, dur), sim in sims.items():
+        yearvec = sim.diseases.hiv.t.yearvec
+        t_start = sc.findfirst(yearvec, start_year)
+        t_end = sc.findlast(yearvec, end_year)
+        infections = np.sum(sim.results.hiv.new_infections[t_start:t_end + 1])
 
-    # Group all simulations by cluster
-    clustered_sims = {}
-    for (cluster, art, intv_name), sim in sims.items():
-        clustered_sims.setdefault(cluster, []).append((intv_name, art, sim))
+        rows.append(dict(
+            art_coverage=art,
+            intervention=intv,
+            eligibility=eligibility,
+            duration=dur,
+            new_infections=infections
+        ))
 
-    for cluster, sim_list in clustered_sims.items():
-        plt.figure(figsize=(10, 6))
+    df = pd.DataFrame(rows)
 
-        for intv_name, art, sim in sim_list:
-            color = treatment_colors.get(intv_name, "black")
-            years = sim.diseases.hiv.t.yearvec
-            values = sim.diseases.hiv.results["new_infections"]
-            t_start = sc.findfirst(years, start_year)
-            t_end = sc.findlast(years, end_year)
-            sub_years = years[t_start:t_end + 1]
-            sub_values = values[t_start:t_end + 1]
+    # Format labels for hue
+    df["label"] = df.apply(
+        lambda row: f"{row['intervention'].replace('Treatment', '').strip()} {row['eligibility']}" +
+                    (f" {int(row['duration'])}m" if pd.notnull(row['duration']) else ""),
+        axis=1
+    )
 
-            label = f"{intv_name}, ART {int(art * 100)}%"
-            plt.plot(sub_years, sub_values, label=label, color=color, alpha=0.8)
+    # Convert ART coverage to readable %
+    df["ART Coverage"] = df["art_coverage"].map({0.0: "0%", 0.95: "95%"})
 
-        handles = []
-        for (intv_name, art, _) in sim_list:
-            label = f"{intv_name}, ART {int(art * 100)}%"
-            color = treatment_colors.get(intv_name, "black")
-            line_style = '-' if art == 0 else '--'
-            handles.append(mlines.Line2D([], [], color=color, label=label, linewidth=2, linestyle=line_style))
+    # Plot
+    plt.figure(figsize=(10, 6))
+    sns.barplot(data=df, x="ART Coverage", y="new_infections", hue="label", palette="Set2")
 
-        plt.title(f"Cluster {cluster} — New HIV Infections (2023–2030)")
-        plt.xlabel("Year")
-        plt.ylabel("New HIV Infections")
-        plt.legend(handles=handles, loc="upper right", fontsize=9)
-        plt.tight_layout()
+    plt.title("New HIV Infections (2025–2026) by ART Coverage")
+    plt.ylabel("New HIV Infections")
+    plt.xlabel("ART Coverage")
+    plt.legend(title="Treatment + Eligibility", bbox_to_anchor=(1.05, 1), loc="upper left")
+    plt.tight_layout()
 
-        if do_save:
-            plt.savefig(f"figures/hiv_new_infections_cluster{cluster}.png", dpi=150)
+    if do_save:
+        plt.savefig("figures/hiv_new_infections_by_art.png", dpi=150)
+
+    plt.show()
+
 
 if __name__ == "__main__":
-    # plot_ptb_averted_scenarios(do_run=True)
-    # plot_hiv_scenarios(do_run=False, start_year=2023, end_year=2030)
-    # bv_cases_scenarios(use_calib=True)
-    hiv_scenario(use_calib=True)
+    # plot_ptbs(do_run=True)
+    # plot_bv_cases(do_run=False)
+    plot_hiv_scenarios(do_run=True)
