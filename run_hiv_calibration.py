@@ -88,14 +88,13 @@ def build_sim(sim, calib_pars, **kwargs):
             hiv.pars[k] = v
         else:
             raise NotImplementedError(f"Parameter {k} not recognized")
-    
+        
     # Calculate CST III and CST IV stable distributions
     if "vmb_stable_cst_distribution_cst1" in calib_pars:
         cst1 = calib_pars.pop("vmb_stable_cst_distribution_cst1")["value"]
         cst3 = 0.7 * (1 - cst1)
         cst4 = (1 - cst1 - cst3)
-        calib_pars["vmb_stable_cst_distribution"] = {"value": [cst1, cst3, cst4]}
-    
+        calib_pars["vmb_stable_cst_distribution"] = {"value": [cst1, cst3, cst4]}    
     return sim
 
 def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=False, nw_pars=None):
@@ -116,10 +115,10 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
         )
     else:
         calib_pars = dict(
-            hiv_beta=dict(low=0.001, high=0.1, guess=0.034), #hiv
+            hiv_beta=dict(low=0.01, high=0.1, guess=0.034), #hiv
             hiv_bv_rel_sus_hiv_bv=dict(low=1, high=5, guess=3), # vmb hiv connector
             hiv_bv_rel_trans_hiv_bv=dict(low=1, high=5, guess=3),
-            vmb_beta_m2f=dict(low=0.01, high=0.2, guess=0.05), 
+            vmb_beta_m2f=dict(low=0.01, high=0.1, guess=0.05), 
             vmb_rel_beta_f2m=dict(low=1, high=5, guess=1.5),
             vmb_p_cst_change_cst3=dict(low=0.01, high=0.1, guess=0.05),
             vmb_p_cst_change_cst1=dict(low=0.01, high=0.1, guess=0.05),
