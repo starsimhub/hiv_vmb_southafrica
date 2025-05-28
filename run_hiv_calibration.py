@@ -123,7 +123,7 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
             vmb_p_cst_change_cst3=dict(low=0.01, high=0.25, guess=0.05),
             vmb_p_cst_change_cst1=dict(low=0.01, high=0.25, guess=0.1),
             vmb_stable_cst_distribution_cst1=dict(low=0.05, high=0.35, guess=0.2),
-            vmb_rr_stable_cst1=dict(low=0.1, high=0.9, guess=0.2),  # Relative risk of transition for stable CST 1
+            vmb_rr_stable_cst1=dict(low=0.1, high=0.5, guess=0.2),  # Relative risk of transition for stable CST 1
             vmb_rr_stable_cst4=dict(low=1.5, high=3, guess=2),  # Relative risk for transition stable CST 4
         )
 
