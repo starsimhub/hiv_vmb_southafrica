@@ -64,16 +64,17 @@ class calibresults(ss.Analyzer):
         people = self.sim.people
         hiv = self.sim.diseases.hiv
         vmb = self.sim.diseases.bv
+        age_group_15_49 = (people.age >= 15) & (people.age <= 49)
         def cond_prob(num, denom):
             n_num = np.count_nonzero(num & denom)
             n_denom = np.count_nonzero(denom)
             return sc.safedivide(n_num, n_denom)
         
         # CST prevalence in HIV negative & positive women
-        self.results['cst1_prevalence_hiv_neg'][ti] = cond_prob(vmb.cst1, ~hiv.infected)
-        self.results['cst3_prevalence_hiv_neg'][ti] = cond_prob(vmb.cst3, ~hiv.infected)
-        self.results['cst4_prevalence_hiv_neg'][ti] = cond_prob(vmb.cst4, ~hiv.infected)
-        self.results['cst4_prevalence_hiv_pos'][ti] = cond_prob(vmb.cst4, hiv.infected)
+        self.results['cst1_prevalence_hiv_neg'][ti] = cond_prob(vmb.cst1, (people.female & ~hiv.infected & age_group_15_49))
+        self.results['cst3_prevalence_hiv_neg'][ti] = cond_prob(vmb.cst3, (people.female & ~hiv.infected & age_group_15_49))
+        self.results['cst4_prevalence_hiv_neg'][ti] = cond_prob(vmb.cst4, (people.female & ~hiv.infected & age_group_15_49))
+        self.results['cst4_prevalence_hiv_pos'][ti] = cond_prob(vmb.cst4, (people.female & hiv.infected & age_group_15_49))
 
         # BV incidence/prevalence post MTZ
         if self.t.datevec[ti].day_of_year < 30:
@@ -87,8 +88,8 @@ class calibresults(ss.Analyzer):
             self.results[result_key][ti] = prevalence
 
         # CST 4 incidence in HIV positive women on monthly basis
-        at_risk = np.count_nonzero(people.female & hiv.infected & ~vmb.cst4)
-        new_cases = np.count_nonzero((vmb.ti_cst_change == ti) & people.female & hiv.infected)
+        at_risk = np.count_nonzero(people.female & hiv.infected & ~vmb.cst4 & age_group_15_49)
+        new_cases = np.count_nonzero((vmb.ti_infected == ti) & people.female & hiv.infected & age_group_15_49)
         self.results['cst4_incidence_hiv_pos'][ti] = sc.safedivide(new_cases, at_risk)
         return
     

@@ -24,7 +24,7 @@ import numpy as np
 debug = (
     False  # If True, this will do smaller runs that can be run locally for debugging
 )
-n_trials = [5000, 2][debug]  # How many trials to run for calibration
+n_trials = [1000, 2][debug]  # How many trials to run for calibration
 n_workers = [50, 1][debug]  # How many cores to use
 storage = None
 
@@ -116,8 +116,8 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
     else:
         calib_pars = dict(
             hiv_beta=dict(low=0.01, high=0.1, guess=0.034), #hiv
-            hiv_bv_rel_sus_hiv_bv=dict(low=1, high=5, guess=3), # vmb hiv connector
-            hiv_bv_rel_trans_hiv_bv=dict(low=1, high=5, guess=3),
+            hiv_bv_rel_sus_hiv_bv=dict(low=1.5, high=5, guess=3), # vmb hiv connector
+            hiv_bv_rel_trans_hiv_bv=dict(low=1.5, high=5, guess=3),
             vmb_beta_m2f=dict(low=0.01, high=0.1, guess=0.05), 
             vmb_rel_beta_f2m=dict(low=1, high=5, guess=1.5),
             vmb_p_cst_change_cst3=dict(low=0.01, high=0.1, guess=0.05),
@@ -147,6 +147,7 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
                                   "calibresults_cst4_incidence_hiv_pos",
                                   "calibresults_cst4_incidence_3m_hiv_neg",
                                   "calibresults_cst4_prevalence_6m_hiv_neg"])
+        
     extra_results = ["hiv_n_diagnosed",
                      "hiv_n_on_art",
                      "n_alive"]
