@@ -14,37 +14,47 @@ from collections import defaultdict
 import seaborn as sns
 import matplotlib.lines as mlines
 import matplotlib.patches as mpatches
+time_units = dict(unit='month', dt=1)
 
-def make_hiv(hiv_pars=None):
+def make_hiv(hiv_pars=None, time_units=None):
     """Make HIV arguments for sim"""
     hiv_pars = sc.mergedicts(
         dict(
+            beta_m2f=0.045,
+            beta_m2c=0.2,
             eff_condom=0.95,
-            rel_init_prev=5.0,
+            rel_init_prev=0.02, 
+            dur_on_art=ss.lognorm_ex(ss.years(8), ss.years(5)),
+            **time_units
         ),
         hiv_pars,
     )
     hiv = sti.HIV(
         pars=hiv_pars,
-        init_prev_data=pd.read_csv("kenya_data/init_prev_hiv.csv"),
+        init_prev_data=pd.read_csv("data/init_prev_hiv.csv"),
     )
     return hiv
 
-def make_cst(pars=None):
-    """Make CST arguments for sim"""
-
+def make_vmb(pars=None, time_units=None):
+    """Make VMB arguments for sim"""
     vmb_pars = sc.mergedicts(
         dict(
             sexual_transmission=True,
             beta_m2c=0,
-            rel_beta_f2m=2,
-            beta_m2f=ss.beta(0.019, "month"),
+            rel_beta_f2m=3.5,
+            beta_m2f=ss.beta(0.011,"month"),
             rr_concurrency=1,
             beta=dict(structuredsexual=[1, 1], maternal=[0, 0]),
-            stable_cst_distribution=ss.choice([1, 3, 4], p=[0.3, 0.6, 0.1]),
-            p_douching=ss.bernoulli(p=0.35), #https://pmc.ncbi.nlm.nih.gov/articles/PMC9635115/#:~:text=Results%3A
-            p_poor_menstrual_hygiene=ss.bernoulli(p=0.25), #https://pubmed.ncbi.nlm.nih.gov/26296186/#:~:text=Results%3A%20%20Overall%2C%2075,pad%20users%20received%20them%20from
-            p_circumcised=ss.bernoulli(p=0.91), #https://pmc.ncbi.nlm.nih.gov/articles/PMC4794989/#:~:text=Overall%2C%2091.2%25%20of%20men%20(,%3D%2020)%20had%20missing%20data.
+            p_douching=ss.bernoulli(
+                p=0.35
+            ),  # https://pmc.ncbi.nlm.nih.gov/articles/PMC9635115/#:~:text=Results%3A
+            p_poor_menstrual_hygiene=ss.bernoulli(
+                p=0.32
+            ),  # https://pmc.ncbi.nlm.nih.gov/articles/PMC7158143/
+            p_circumcised=ss.bernoulli(
+                p=0.45
+            ),  # https://pophealthmetrics.biomedcentral.com/articles/10.1186/s12963-016-0073-5/tables/1
+            **time_units
         ),
         pars,
     )
@@ -63,19 +73,20 @@ def make_sim_components(
     nw_pars=None,
     hiv_enabled=False,
     art_coverage=None,
-    rr_sus=None,
-    rr_trans=None,
+    connector_pars=None,
 ):
 
     total_pop = {
-        1990: 22771593,
-        2000: 30397514,
+        1990: 40746267,
+        2000: 47159718,
+        2010: 52344051,
+        2020: 60562381,
     }[start]
     sim_args = dict(
         total_pop=total_pop,
-        start=start,
-        stop=stop,
-        dt=dt,
+        start=ss.date(start),
+        stop=ss.date(stop),
+        **time_units,
         verbose=verbose,
         rand_seed=seed,
     )
@@ -83,10 +94,10 @@ def make_sim_components(
     ####################################################################################################################
     # Demographic modules
     ####################################################################################################################
-    fertility_data = pd.read_csv(f"kenya_data/asfr.csv")
-    pregnancy = Pregnancy(fertility_rate=fertility_data, unit="month")
-    death_data = pd.read_csv(f"kenya_data/deaths.csv")
-    death = ss.Deaths(death_rate=death_data, rate_units=1)
+    fertility_data = pd.read_csv(f"data/asfr.csv")
+    pregnancy = Pregnancy(fertility_rate=fertility_data, **time_units)
+    death_data = pd.read_csv(f"data/deaths.csv")
+    death = ss.Deaths(death_rate=death_data, rate_units=1, **time_units)
     demographics = [pregnancy, death]
 
     ####################################################################################################################
@@ -94,28 +105,30 @@ def make_sim_components(
     ####################################################################################################################
     ppl = ss.People(
         n_agents,
-        age_data=pd.read_csv(f"kenya_data/age_dist_{start}.csv", index_col="age")["value"],
+        age_data=pd.read_csv(f"data/age_dist_{start}.csv", index_col="age")["value"],
     )
 
     if nw_pars is None:
-        network_calibration = sc.loadobj("results/kenya_calib_network.obj")
+        network_calibration = sc.loadobj("results/southafrica_calib_network_may27.obj")
         nw_pars = network_calibration.df.iloc[0].to_dict()
-        nw_pars_clean = {k.replace("nw_", ""): v for k, v in nw_pars.items() if k.startswith("nw_")}
+    
+    nw_pars_clean = {k.replace("nw_", ""): v for k, v in nw_pars.items() if k.startswith("nw_")}
 
-    sexual = sti.FastStructuredSexual(
+    sexual = sti.StructuredSexual(
         pars=nw_pars_clean,
-        condom_data=pd.read_csv(f"kenya_data/condom_use.csv"),
+        condom_data=pd.read_csv(f"data/condom_use.csv"),
+        **time_units
     )
-    maternal = ss.MaternalNet(unit="month")
+    maternal = ss.MaternalNet( **time_units)
     networks = [sexual, maternal]
 
     ####################################################################################################################
     # Diseases
     ####################################################################################################################
-    vmb = make_cst(vmb_pars)
+    vmb = make_vmb(vmb_pars, time_units)
     diseases = [vmb]
     if hiv_enabled:
-        hiv = make_hiv(hiv_pars)
+        hiv = make_hiv(hiv_pars, time_units)
         diseases.append(hiv)
 
     ####################################################################################################################
@@ -123,17 +136,17 @@ def make_sim_components(
     ####################################################################################################################
     connectors = []
     if hiv_enabled:
-        connector = hiv_bv(hiv_module=hiv, bv_module=vmb)
+        connector = hiv_bv(hiv_module=hiv, bv_module=vmb, pars=connector_pars, **time_units)
         connectors.append(connector)
 
     ####################################################################################################################
     # Interventions and analyzers
     ####################################################################################################################
     if hiv_enabled:
-        intvs = make_intvs(art_coverage=art_coverage)
+        intvs = make_intvs(art_coverage=art_coverage, time_units=time_units)
     else:
         intvs = [sti.treat_BV(name="Default_Treatment", 
-                         pars=dict(p_seek_care=ss.bernoulli(p=0.5), stop_year=2024))]
+                         pars=dict(stop_year=2024))]
         
     analyzer = []
 
@@ -148,10 +161,120 @@ def make_sim_components(
     ))
     return sim_args
 
-def pregnancy_prenatal_scenario():
-    df = pd.read_csv("results/modal_parameters_bv.csv")
-    vmb_cols = [col for col in df.columns if col.startswith("vmb_")]
-    vmb_df = df[["cluster"] + vmb_cols]
+def load_calib_pars(calib, i=0):
+    row = calib.df.iloc[i].to_dict()
+    hiv_pars = {}
+    nw_pars = {}
+    vmb_pars = {}
+    connector_pars = {}
+
+    p_cst_change = {}
+
+    cst1_val = None
+    for k, v in row.items():
+        if k == "hiv_beta":
+            hiv_pars["beta_m2f"] = v
+        elif k.startswith("hiv_bv_"):
+            connector_pars[k.replace("hiv_bv_", "")] = v
+        elif k.startswith("hiv_"):
+            hiv_pars[k.replace("hiv_", "")] = v
+        elif k.startswith("nw_"):
+            nw_pars[k.replace("nw_", "")] = v
+        elif k.startswith("vmb_"):
+            key = k.replace("vmb_", "")
+            if key.startswith("p_cst_change_"):
+                cst = key.replace("p_cst_change_", "")
+                p_cst_change[cst] = v
+            elif key == "stable_cst_distribution_cst1":
+                cst1 = v
+            else:
+                vmb_pars[key] = v
+
+    if p_cst_change:
+        vmb_pars["p_cst_change"] = p_cst_change
+
+    if cst1 is not None:
+        cst3 = 0.7 * (1 - cst1)
+        cst4 = 1 - cst1 - cst3
+        vmb_pars["stable_cst_distribution"] = ss.choice([cst1, cst3, cst4])
+
+    return dict(hiv_pars=hiv_pars, nw_pars=nw_pars, vmb_pars=vmb_pars, connector_pars=connector_pars)
+
+def bv_cases_scenarios(use_calib=True):
+    if use_calib:
+        calib = sc.loadobj("results/southafrica_calib_BV_may27.obj")
+        calib_pars = load_calib_pars(calib, i=0)
+        vmb_pars = calib_pars["vmb_pars"]
+        nw_pars = calib_pars["nw_pars"]
+    else:
+        vmb_pars = None
+
+    # Define eligibility criteria
+    asymptomatic_eligibility = lambda sim: (
+        ~sim.diseases.bv.on_tx & sim.diseases.bv.cst4
+    ).uids
+
+    # Define interventions
+    mtz = sti.treat_BV(
+        pars=sc.objdict(start_year=2024),
+        name="MTZ Treatment",
+    )
+    lbp = sti.treat_BV(
+        pars=sc.objdict(start_year=2024, durable_cst1_change=True),
+        name="LBP Treatment",
+    )
+
+    duration = [3, 12]  # Only used for LBP
+    interventions = [mtz, lbp]
+    eligibility_types = ["syndromic", "asymptomatic"]
+    simulations = {}
+
+    # Create sim base
+    sim_args = make_sim_components(
+        n_agents=200,
+        start=1990,
+        stop=2030,
+        vmb_pars=vmb_pars,
+        nw_pars=nw_pars,
+        hiv_enabled=False,
+    )
+
+    for intv in interventions:
+        for eligibility_type in eligibility_types:
+            intv_copy = sc.dcp(intv)
+
+            # Update eligibility if asymptomatic
+            if eligibility_type == "asymptomatic":
+                intv_copy.eligibility = asymptomatic_eligibility
+
+            if "LBP" in intv.name:
+                for dur in duration:
+                    intv_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+                    sim_args_copy = sc.dcp(sim_args)
+                    sim_args_copy["interventions"] = [intv_copy]
+                    sim = ss.Sim(**sim_args_copy)
+                    sim.label = f"{intv.name} - {eligibility_type} - Duration {dur}"
+                    sim.run()
+                    simulations[(intv.name, eligibility_type, dur)] = sim
+            else:
+                # No duration loop for MTZ
+                sim_args_copy = sc.dcp(sim_args)
+                sim_args_copy["interventions"] = [intv_copy]
+                sim = ss.Sim(**sim_args_copy)
+                sim.label = f"{intv.name} - {eligibility_type}"
+                sim.run()
+                simulations[(intv.name, eligibility_type, None)] = sim
+
+    return simulations
+
+def pregnancy_prenatal_scenario(use_calib=True):
+    if use_calib:
+        calib = sc.loadobj("results/southafrica_calib_BV_may27.obj")
+        calib_pars = load_calib_pars(calib, i=0)
+        vmb_pars = calib_pars["vmb_pars"]
+        nw_pars = calib_pars["nw_pars"]
+    else:
+        vmb_pars = None
 
     # Define eligibility criteria
     pregnancy_eligibility = lambda sim: (
@@ -159,132 +282,140 @@ def pregnancy_prenatal_scenario():
         ).uids
 
     # treatments
-    mtz_treatment= sti.treat_BV(
+    mtz_prenatal= sti.treat_BV(
                 pars=sc.objdict(start_year=2024),
                 eligibility= pregnancy_eligibility,
                 name="MTZ Pre-natal Treatment",
             )
-    lbp_treatment = sti.treat_BV(
+    lbp_prenatal = sti.treat_BV(
                 pars=sc.objdict(start_year=2024,
                                 durable_cst1_change=True),
                 eligibility= pregnancy_eligibility,
                 name="LBP Pre-natal Treatment",
             )
     mtz_syndromic = sti.treat_BV(
-                pars=sc.objdict(start_year=2024,
-                                p_seek_care=ss.bernoulli(p=0.5)),
+                pars=sc.objdict(start_year=2024),
                 name="MTZ Syndromic Treatment",
             )
-    
-    # Define clusters, coverage, and duration
-    clusters = [3,4]
-    coverage = [0.5, 0.9]
-    duration = [3, 12]  # months for LBP treatment
-    interventions = [mtz_treatment, lbp_treatment]
-
-    # Create simulations for each cluster, coverage, intervention, and duration
-    simulations = {}
-    for cluster in clusters:
-        cluster_row = vmb_df[vmb_df["cluster"] == cluster].iloc[0]  # Get the first row for that cluster
-        vmb_pars = {k.replace("vmb_", ""): cluster_row[k] for k in vmb_cols}
-        if "p_cst_change_cst3" in vmb_pars:
-            value = vmb_pars.pop("p_cst_change_cst3")
-            vmb_pars["p_cst_change"] = {"cst3": value}
-        if "cst1" not in vmb_pars["p_cst_change"]:
-            vmb_pars["p_cst_change"]["cst1"] = 0.1
-        # Create a simulation using these CST parameters from the clusters
-        sim_args = make_sim_components(
-            n_agents=2e4,
-            start=1990,
-            stop=2030,
-            vmb_pars=vmb_pars,
-            hiv_enabled=False,
+    lbp_syndromic = sti.treat_BV(
+            pars=sc.objdict(start_year=2024,
+                            durable_cst1_change=True),
+            name="LBP Syndromic Treatment",
         )
-        # run baseline simulation of MTZ Syndromic treatment 50% coverage
-        syndromic_copy = sc.dcp(mtz_syndromic)
-        sim_args_copy = sc.dcp(sim_args)
-        sim_args_copy['interventions'] = [syndromic_copy]
-        sim = ss.Sim(**sim_args_copy)
-        sim.label = f"Cluster {cluster} - MTZ Syndromic Only"
-        sim.run()
-        simulations[(cluster, "MTZ_baseline", None, None)] = sim
 
-        for intv in interventions:
-            for cov in coverage:
+    # Define clusters, coverage, and duration
+    duration = [3, 12]  # months for LBP treatment
+    interventions = [mtz_syndromic, lbp_syndromic]
+    pregnancy = ["not_pregnant", "pregnant"]
+    simulations = {}
+
+    # Create sim base
+    sim_args = make_sim_components(
+        n_agents=2e4,
+        start=1990,
+        stop=2030,
+        vmb_pars=vmb_pars,
+        hiv_enabled=False,
+        nw_pars=nw_pars,
+    )
+
+    for intv in interventions:
+        for preg in pregnancy:
+            if "LBP" in intv.name:
                 for dur in duration:
-                    intv_copy = sc.dcp(intv)  # Make a copy per scenario
-                    intv_copy.pars['p_seek_care'] = ss.bernoulli(p=cov)
-                    intv_copy.pars['baseline_dur_stable_cst_change'] = ss.dur(dur, "month")
-                    syndromic_copy = sc.dcp(mtz_syndromic) # continue syndromic treatment in the intervention
-                    sim_args_copy = sc.dcp(sim_args)
-                    sim_args_copy['interventions'] = [intv_copy, syndromic_copy]
+                    intv.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+                    intvs = [intv]
+                    if preg == "pregnant":
+                        lbp_prenatal_copy = sc.dcp(lbp_prenatal)  # We mutate its .pars
+                        lbp_prenatal_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+                        intvs.append(lbp_prenatal_copy)
+
+                    sim_args_copy = sc.dcp(sim_args)  # Always safe to copy this for interventions
+                    sim_args_copy["interventions"] = intvs
                     sim = ss.Sim(**sim_args_copy)
-                    sim.label = f"Simulation for Cluster {cluster} - {intv_copy.name} - Coverage {cov} - Duration {dur}"
+                    sim.label = f"{intv.name} - {preg} - Duration {dur}"
                     sim.run()
-                    simulations[(cluster, intv, cov, dur)] = sim
+                    simulations[(intv.name, preg, dur)] = sim
+            else:
+                intvs = [intv]
+                if preg == "pregnant":
+                    mtz_prenatal_copy = sc.dcp(mtz_prenatal)  # Mutating .pars here is common
+                    intvs.append(mtz_prenatal_copy)
+
+                sim_args_copy = sc.dcp(sim_args)
+                sim_args_copy["interventions"] = intvs
+                sim = ss.Sim(**sim_args_copy)
+                sim.label = f"{intv.name} - {preg}"
+                sim.run()
+                simulations[(intv.name, preg, None)] = sim
     return simulations
 
-def hiv_scenario():
+def hiv_scenario(use_calib=True):
     """Run a scenario for HIV interventions"""
-    df = pd.read_csv("results/modal_parameters_bv.csv")
-    vmb_cols = [col for col in df.columns if col.startswith("vmb_")]
+    if use_calib:
+        calib = sc.loadobj("results/southafrica_calib_BV_may27.obj")
+        calib_pars = load_calib_pars(calib, i=0)
+        vmb_pars = calib_pars["vmb_pars"]
+        hiv_pars = calib_pars["hiv_pars"]
+        nw_pars = calib_pars["nw_pars"]
+        connector_pars = calib_pars["connector_pars"]
+    else:
+        vmb_pars, hiv_pars, nw_pars, connector_pars = None, None, None, None
 
     # Define eligibility criteria
-    cst4_eligibility = lambda sim: (sim.diseases.bv.cst4 & (~sim.diseases.bv.on_tx)
+    asymptomatic_eligibility = lambda sim: (sim.diseases.bv.cst4 & (~sim.diseases.bv.on_tx)
                                     ).uids
-    mtz_treatment= sti.treat_BV(
+    mtz = sti.treat_BV(
                 pars=sc.objdict(start_year=2024),
                 name="MTZ Treatment"
             )
-    lbp_treatment = sti.treat_BV(
+    lbp = sti.treat_BV(
                 pars=sc.objdict(start_year=2024,
-                                p_seek_care=ss.bernoulli(p=0.9),
-                                durable_cst1_change=True,
-                                baseline_dur_stable_cst_change=ss.dur(12, "month")),
-                eligibility=cst4_eligibility,
+                                durable_cst1_change=True),
                 name="LBP Treatment",
             )
     
-    clusters = [3,4]
     art_coverage = [0.0, 0.95]
-    interventions = [mtz_treatment, lbp_treatment]
+    interventions = [mtz, lbp]
+    durations = [3, 12]  # Only used for LBP
+    eligibility_types = ['syndromic', 'cst4']
 
     simulations = {}
-
-    # loop through and add the parameters to the simulation
-    for cluster in clusters:
-        cluster_row = df[df["cluster"] == cluster].iloc[0]  # Get the first row for that cluster
-        vmb_pars = {k.replace("vmb_", ""): cluster_row[k] for k in vmb_cols}
-        hiv_pars = dict(beta_m2f=cluster_row["hiv_beta"])
-        rr_sus= cluster_row["cst_hiv_rr_sus"]
-        rr_trans = cluster_row['cst_hiv_rr_trans']
-        if "p_cst_change_cst3" in vmb_pars:
-            value = vmb_pars.pop("p_cst_change_cst3")
-            vmb_pars["p_cst_change"] = {"cst3": value}
-        if "cst1" not in vmb_pars["p_cst_change"]:
-            vmb_pars["p_cst_change"]["cst1"] = 0.1
-            # loop through ART coverage
-        for art in art_coverage:
-        # Create a simulation using these CST parameters from the clusters
-            sim_args = make_sim_components(
-                n_agents=2e4,
-                start=1990,
-                stop=2030,
-                vmb_pars=vmb_pars,
-                hiv_pars=hiv_pars,
-                hiv_enabled=True,
-                art_coverage=art,
-                rr_sus=rr_sus,
-                rr_trans=rr_trans,
-            )
-            for intv in interventions:
+    for art in art_coverage:
+        sim_args = make_sim_components(
+            n_agents=200,
+            start=1990,
+            stop=2030,
+            vmb_pars=vmb_pars,
+            hiv_pars=hiv_pars,
+            nw_pars=nw_pars,
+            connector_pars=connector_pars,
+            hiv_enabled=True,
+            art_coverage=art,
+        )
+        for intv in interventions:
+            for eligibility_type in eligibility_types:
                 intv_copy = sc.dcp(intv)
-                sim_args_copy = sc.dcp(sim_args)
-                sim_args_copy['interventions'] = [intv_copy]
-                sim = ss.Sim(**sim_args_copy)
-                sim.label = f"Cluster {cluster} - ART Coverage {art} - Treatment {intv_copy.name}"
-                sim.run()
-                simulations[(cluster, art, intv_copy.name)] = sim
+                # Update eligibility if asymptomatic
+                if eligibility_type == "asymptomatic":
+                    intv_copy.eligibility = asymptomatic_eligibility
+            if "LBP" in intv.name:
+                for dur in durations:
+                    intv_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+                    sim_args_copy = sc.dcp(sim_args)
+                    sim_args_copy["interventions"] = [intv_copy]
+                    sim = ss.Sim(**sim_args_copy)
+                    sim.label = f"ART {art} - LBP - {eligibility_type} - Dur {dur}m"
+                    sim.run()
+                    simulations[("LBP", eligibility_type, art, dur)] = sim
+                else:
+                    # MTZ gets no duration loop
+                    sim_args_copy = sc.dcp(sim_args)
+                    sim_args_copy["interventions"] = [intv_copy]
+                    sim = ss.Sim(**sim_args_copy)
+                    sim.label = f"ART {art} - MTZ - {eligibility_type}"
+                    sim.run()
+                    simulations[("MTZ", eligibility_type, art, None)] = sim
     return simulations
 
 def plot_ptb_averted_scenarios(do_run=True, do_save=True):
@@ -440,5 +571,7 @@ def plot_hiv_scenarios(do_run=True, do_save=True, start_year=2023, end_year=2030
             plt.savefig(f"figures/hiv_new_infections_cluster{cluster}.png", dpi=150)
 
 if __name__ == "__main__":
-    #plot_ptb_averted_scenarios(do_run=True)
-    plot_hiv_scenarios(do_run=False, start_year=2023, end_year=2030)
+    # plot_ptb_averted_scenarios(do_run=True)
+    # plot_hiv_scenarios(do_run=False, start_year=2023, end_year=2030)
+    # bv_cases_scenarios(use_calib=True)
+    hiv_scenario(use_calib=True)
