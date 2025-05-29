@@ -135,7 +135,8 @@ def plot_parameter_histograms(calib):
     Plot histograms for each calibration parameter (excluding 'index' and 'mismatch')
     using only the top 100 trials with the lowest mismatch (i.e., best GOF).
     """
-    df_top = calib.df.sort_values(by="mismatch").head(1000)
+    df_top = calib.df.sort_values(by="mismatch").head(100)
+    # filtered_df = calib.df[calib.df["mismatch"] < mismatch_cutoff]
 
     param_cols = [col for col in df_top.columns if col not in ["index", "mismatch"]]
     n_params = len(param_cols)
@@ -240,9 +241,10 @@ def plot_calibration_spaghetti(calib, start_year=1990, end_year=2025):
 # %% Run as a script
 if __name__ == "__main__":
 
-    calib = sc.loadobj("results/southafrica_calib_BV_may27.obj")
+    calib = sc.loadobj("results/southafrica_calib_BV_may29.obj")
+    plot_parameter_histograms(calib)
     plot_calibration(calib, mismatch_cutoff=300)
-    # plot_goodness_of_fit(calib)
-    # plot_parameter_histograms(calib)
+    plot_goodness_of_fit(calib)
+    
     # plot_calibration_spaghetti(calib)
     print("Done.")
