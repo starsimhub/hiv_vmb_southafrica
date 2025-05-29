@@ -238,6 +238,7 @@ def bv_cases_scenarios(use_calib=True):
         hiv_enabled=False,
     )
 
+    sims = sc.autolist()
     for intv in interventions:
         for eligibility_type in eligibility_types:
             intv_copy = sc.dcp(intv)
@@ -253,17 +254,25 @@ def bv_cases_scenarios(use_calib=True):
                     sim_args_copy["interventions"] = [intv_copy]
                     sim = ss.Sim(**sim_args_copy)
                     sim.label = f"{intv.name} - {eligibility_type} - Duration {dur}"
-                    sim.run()
-                    simulations[(intv.name, eligibility_type, dur)] = sim
+                    sims.append(sim)
+                    # sim.run()
+                    # simulations[(intv.name, eligibility_type, dur)] = sim
             else:
                 # No duration loop for MTZ
                 sim_args_copy = sc.dcp(sim_args)
                 sim_args_copy["interventions"] = [intv_copy]
                 sim = ss.Sim(**sim_args_copy)
                 sim.label = f"{intv.name} - {eligibility_type}"
-                sim.run()
-                simulations[(intv.name, eligibility_type, None)] = sim
-
+                sims.append(sim)
+                # sim.run()
+                # simulations[(intv.name, eligibility_type, None)] = sim
+    ss.parallel(sims)
+    for sim in sims:
+        label_parts = sim.label.split(" - ")
+        intv_name = label_parts[0]
+        eligibility = label_parts[1]
+        dur = label_parts[2] if len(label_parts) > 2 else None
+        simulations[(intv_name, eligibility, dur)] = sim
     return simulations
 
 def pregnancy_prenatal_scenario(use_calib=True):
@@ -318,7 +327,7 @@ def pregnancy_prenatal_scenario(use_calib=True):
         hiv_enabled=False,
         nw_pars=nw_pars,
     )
-
+    sims = sc.autolist()
     for intv in interventions:
         for preg in pregnancy:
             if "LBP" in intv.name:
@@ -334,8 +343,9 @@ def pregnancy_prenatal_scenario(use_calib=True):
                     sim_args_copy["interventions"] = intvs
                     sim = ss.Sim(**sim_args_copy)
                     sim.label = f"{intv.name} - {preg} - Duration {dur}"
-                    sim.run()
-                    simulations[(intv.name, preg, dur)] = sim
+                    sims.append(sim)
+                    # sim.run()
+                    # simulations[(intv.name, preg, dur)] = sim
             else:
                 intvs = [intv]
                 if preg == "pregnant":
@@ -346,8 +356,14 @@ def pregnancy_prenatal_scenario(use_calib=True):
                 sim_args_copy["interventions"] = intvs
                 sim = ss.Sim(**sim_args_copy)
                 sim.label = f"{intv.name} - {preg}"
-                sim.run()
-                simulations[(intv.name, preg, None)] = sim
+                sims.append(sim)
+                # sim.run()
+                # simulations[(intv.name, preg, None)] = sim
+    
+    ss.parallel(sims)
+    for sim in sims:
+        simulations[(sim.label.split(" - ")[0], sim.label.split(" - ")[1], sim.label.split(" - ")[2] if len(sim.label.split(" - ")) > 2 else None)] = sim
+    
     return simulations
 
 def hiv_scenario(use_calib=True):
@@ -438,7 +454,7 @@ def plot_ptbs(do_run=True, do_save=True, start_year=2025, end_year=2026):
         rows.append(dict(
             eligibility=preg,
             intervention=intv_name,
-            duration=dur,
+            duration=dur.replace("Duration ", "") if dur else None,
             ptbs=ptbs,
         ))
 
@@ -569,5 +585,5 @@ def plot_hiv_scenarios(do_run=True, do_save=True, start_year=2025, end_year=2026
 
 
 if __name__ == "__main__":
-    plot_ptbs(do_run=True)
+    plot_ptbs(do_run=False)
     # plot_bv_cases(do_run=False)
