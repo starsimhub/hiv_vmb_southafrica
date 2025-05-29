@@ -65,7 +65,6 @@ def make_sim_components(
     n_agents=2e4,
     start=1990,
     stop=2030,
-    dt=1 / 12,
     verbose=1 / 12,
     seed=1,
     vmb_pars=None,
@@ -170,7 +169,7 @@ def load_calib_pars(calib, i=0):
 
     p_cst_change = {}
 
-    cst1_val = None
+    cst1 = None
     for k, v in row.items():
         if k == "hiv_beta":
             hiv_pars["beta_m2f"] = v
@@ -196,7 +195,7 @@ def load_calib_pars(calib, i=0):
     if cst1 is not None:
         cst3 = 0.7 * (1 - cst1)
         cst4 = 1 - cst1 - cst3
-        vmb_pars["stable_cst_distribution"] = ss.choice([cst1, cst3, cst4])
+        vmb_pars["stable_cst_distribution"] = ss.choice( [1, 3, 4], p=[cst1, cst3, cst4])
 
     return dict(hiv_pars=hiv_pars, nw_pars=nw_pars, vmb_pars=vmb_pars, connector_pars=connector_pars)
 
@@ -570,6 +569,6 @@ def plot_hiv_scenarios(do_run=True, do_save=True, start_year=2025, end_year=2026
 
 
 if __name__ == "__main__":
-    # plot_ptbs(do_run=True)
+    plot_ptbs(do_run=True)
     # plot_bv_cases(do_run=False)
     plot_hiv_scenarios(do_run=True)
