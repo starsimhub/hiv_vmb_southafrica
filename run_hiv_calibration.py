@@ -76,7 +76,7 @@ def build_sim(sim, calib_pars, **kwargs):
             if vmb is None:
                 continue  # or raise if you want it to fail loudly
             k = k.replace("vmb_", "")
-            if "beta" in k and hasattr(vmb.pars.get(k, None), "set"):
+            if k == "beta_m2f":
                 vmb.pars[k].set(v)
             elif k in vmb.pars:
                 vmb.pars[k] = v
