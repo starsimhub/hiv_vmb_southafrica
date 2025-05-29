@@ -163,7 +163,7 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
                      "n_alive",
                      "calibresults_hiv_incidence_bv_pos",
                      "calibresults_hiv_incidence_bv_neg",
-                     "calibresults_cst4_prevalence_hiv_pos",
+                    #  "calibresults_cst4_prevalence_hiv_pos",
                      ]
 
     # Make the calibration
