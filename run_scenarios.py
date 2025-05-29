@@ -454,7 +454,7 @@ def plot_ptbs(do_run=True, do_save=True, start_year=2025, end_year=2026):
         rows.append(dict(
             eligibility=preg,
             intervention=intv_name,
-            duration=dur,
+            duration=dur.replace("Duration ", "") if dur else None,
             ptbs=ptbs,
         ))
 
@@ -585,5 +585,5 @@ def plot_hiv_scenarios(do_run=True, do_save=True, start_year=2025, end_year=2026
 
 
 if __name__ == "__main__":
-    plot_ptbs(do_run=True)
+    plot_ptbs(do_run=False)
     # plot_bv_cases(do_run=False)
