@@ -23,8 +23,8 @@ def make_hiv(hiv_pars=None, time_units=None):
     """Make HIV arguments for sim"""
     hiv_pars = sc.mergedicts(
         dict(
-            beta_m2f=0.04,
-            beta_m2c=0.2,
+            beta_m2f=ss.beta(0.04,"month"),
+            beta_m2c=ss.beta(0.2, "month"),
             eff_condom=0.95,
             rel_init_prev=0.02, 
             dur_on_art=ss.lognorm_ex(ss.years(8), ss.years(5)),
@@ -233,19 +233,21 @@ if __name__ == "__main__":
         "plot_single",
     ]
     do_save = True
-    use_calib = True
+    use_calib = False
 
     if "run_single" in to_run:
         if use_calib:
-            calib = sc.loadobj("results/southafrica_calib_network_may27.obj")
+            calib = sc.loadobj("results/southafrica_calib_BV_may27.obj")
             calib_pars = load_calib_pars(calib)
             sim = make_sim(seed=seed, start=1990, stop=2030, **calib_pars)
         else:
-            sim = make_sim(seed=seed, start=1990, stop=2030)
+            sim = make_sim(seed=seed, start=1990, stop=2030, bv_enabled=True)
         sim.run()
         print("Susceptible remaining:", sim.results.hiv['n_susceptible'][-1])
         print("Prevalence at end:", sim.results.hiv['prevalence_15_49'][-1])
         df = sim.to_df(resample='year', use_years=True, sep='_')  # Export results aggregated annually for comparability with data
+        
+        rr_bv = df['calibresults_hiv_incidence_bv_pos']/df['calibresults_hiv_incidence_bv_neg']
         if do_save:
             sc.saveobj("results/hiv_bv_sim.df", df)
 
