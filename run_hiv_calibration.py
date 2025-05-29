@@ -85,8 +85,8 @@ def build_sim(sim, calib_pars, **kwargs):
             hiv_bv.pars[k] = v
         elif "hiv_" in k:  # HIV parameters
             k = k.replace("hiv_", "")  # Strip off indentifying part of parameter name
-            if "beta" in k and hasattr(hiv.pars.get(k, None), "set"):
-                hiv.pars[k].set(v)
+            if k == "beta":
+                hiv.pars['beta_m2f'].set(v)
             elif k in hiv.pars:
                 hiv.pars[k] = v
             hiv.pars[k] = v
