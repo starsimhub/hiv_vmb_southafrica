@@ -122,11 +122,11 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
             hiv_beta=dict(low=0.01, high=0.05, guess=0.025), #hiv
             hiv_bv_rel_sus_hiv_bv=dict(low=1.5, high=5, guess=3), # vmb hiv connector
             hiv_bv_rel_trans_hiv_bv=dict(low=1.5, high=3, guess=2),
-            vmb_beta_m2f=dict(low=0.01, high=0.1, guess=0.05), 
+            vmb_beta_m2f=dict(low=0.005, high=0.1, guess=0.05), 
             vmb_rel_beta_f2m=dict(low=1, high=2, guess=1.5),
-            vmb_p_cst_change_cst3=dict(low=0.1, high=0.5, guess=0.2),
-            vmb_p_cst_change_cst1=dict(low=0.01, high=0.2, guess=0.1),
-            vmb_stable_cst_distribution_cst1=dict(low=0.1, high=0.35, guess=0.2),
+            vmb_p_cst_change_cst3=dict(low=0.05, high=0.3, guess=0.1),
+            vmb_p_cst_change_cst1=dict(low=0.01, high=0.2, guess=0.05),
+            vmb_stable_cst_distribution_cst1=dict(low=0.1, high=0.5, guess=0.2),
         )
 
     # Make the sim
