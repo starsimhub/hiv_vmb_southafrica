@@ -3,7 +3,7 @@ import starsim as ss
 import stisim as sti
 import pandas as pd
 import numpy as np
-from interventions import make_intvs
+from interventions import make_intvs, treat_BV
 from pregnancy import Pregnancy  # rel_sus_ptb patch for bug
 from connectors import hiv_bv # rel_sus rel_trans patch for bug
 import matplotlib
@@ -144,7 +144,7 @@ def make_sim_components(
     if hiv_enabled:
         intvs = make_intvs(art_coverage=art_coverage, mtz_coverage=0.5, time_units=time_units)
     else:
-        intvs = [sti.treat_BV(name="Default_Treatment", 
+        intvs = [treat_BV(name="Default_Treatment", 
                          pars=dict(stop_year=2024,
                                    p_seek_care=ss.bernoulli(p=0.5)), **time_units)]
         
@@ -217,11 +217,11 @@ def bv_cases_scenarios(use_calib=True):
     ).uids
 
     # Define interventions
-    mtz = sti.treat_BV(
+    mtz = treat_BV(
         pars=sc.objdict(start_year=2024),
         name="MTZ Treatment",
     )
-    lbp = sti.treat_BV(
+    lbp = treat_BV(
         pars=sc.objdict(start_year=2024, durable_cst1_change=True),
         name="LBP Treatment",
     )
@@ -254,7 +254,7 @@ def bv_cases_scenarios(use_calib=True):
                 for dur in duration:
                     intv_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
                     sim_args_copy = sc.dcp(sim_args)
-                    sim_args_copy["interventions"] = [intv_copy]
+                    sim_args_copy["interventions"] += [intv_copy]
                     sim = ss.Sim(**sim_args_copy)
                     sim.label = f"{intv.name} - {eligibility_type} - Duration {dur}"
                     sims.append(sim)
@@ -263,7 +263,7 @@ def bv_cases_scenarios(use_calib=True):
             else:
                 # No duration loop for MTZ
                 sim_args_copy = sc.dcp(sim_args)
-                sim_args_copy["interventions"] = [intv_copy]
+                sim_args_copy["interventions"] += [intv_copy]
                 sim = ss.Sim(**sim_args_copy)
                 sim.label = f"{intv.name} - {eligibility_type}"
                 sims.append(sim)
@@ -294,22 +294,22 @@ def pregnancy_prenatal_scenario(use_calib=True):
         ).uids
 
     # treatments
-    mtz_prenatal= sti.treat_BV(
+    mtz_prenatal= treat_BV(
                 pars=sc.objdict(start_year=2024),
                 eligibility= pregnancy_eligibility,
                 name="MTZ Pre-natal Treatment",
             )
-    lbp_prenatal = sti.treat_BV(
+    lbp_prenatal = treat_BV(
                 pars=sc.objdict(start_year=2024,
                                 durable_cst1_change=True),
                 eligibility= pregnancy_eligibility,
                 name="LBP Pre-natal Treatment",
             )
-    mtz_syndromic = sti.treat_BV(
+    mtz_syndromic = treat_BV(
                 pars=sc.objdict(start_year=2024, p_seek_care=ss.bernoulli(p=0.5)),
                 name="MTZ Syndromic Treatment",
             )
-    lbp_syndromic = sti.treat_BV(
+    lbp_syndromic = treat_BV(
             pars=sc.objdict(start_year=2024,
                             durable_cst1_change=True,
                             p_seek_care=ss.bernoulli(p=0.5)),
@@ -344,11 +344,11 @@ def pregnancy_prenatal_scenario(use_calib=True):
                         intvs.append(lbp_prenatal_copy)
 
                     sim_args_copy = sc.dcp(sim_args)  # Always safe to copy this for interventions
-                    sim_args_copy["interventions"] = intvs
+                    sim_args_copy["interventions"] += intvs
                     sim = ss.Sim(**sim_args_copy)
                     sim.label = f"{intv.name} - {preg} - Duration {dur}"
                     sims.append(sim)
-                    # sim.run()
+                    sim.run()
                     # simulations[(intv.name, preg, dur)] = sim
             else:
                 intvs = [intv]
@@ -357,11 +357,11 @@ def pregnancy_prenatal_scenario(use_calib=True):
                     intvs.append(mtz_prenatal_copy)
 
                 sim_args_copy = sc.dcp(sim_args)
-                sim_args_copy["interventions"] = intvs
+                sim_args_copy["interventions"] += intvs
                 sim = ss.Sim(**sim_args_copy)
                 sim.label = f"{intv.name} - {preg}"
                 sims.append(sim)
-                # sim.run()
+                sim.run()
                 # simulations[(intv.name, preg, None)] = sim
     
     ss.parallel(sims)
@@ -385,11 +385,11 @@ def hiv_scenario(use_calib=True):
     # Define eligibility criteria
     asymptomatic_eligibility = lambda sim: (sim.diseases.bv.cst4 & (~sim.diseases.bv.on_tx)
                                     ).uids
-    mtz = sti.treat_BV(
+    mtz = treat_BV(
                 pars=sc.objdict(start_year=2024),
                 name="MTZ Treatment"
             )
-    lbp = sti.treat_BV(
+    lbp = treat_BV(
                 pars=sc.objdict(start_year=2024,
                                 durable_cst1_change=True),
                 name="LBP Treatment",
@@ -604,6 +604,6 @@ def plot_hiv_scenarios(do_run=True, do_save=True, start_year=2025, end_year=2030
 
 
 if __name__ == "__main__":
-    # plot_ptbs(do_run=True)
+    plot_ptbs(do_run=True)
     # plot_bv_cases(do_run=False)
-    plot_hiv_scenarios(do_run=True)
+    # plot_hiv_scenarios(do_run=True)
