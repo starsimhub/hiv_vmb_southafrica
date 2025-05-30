@@ -428,7 +428,7 @@ def hiv_scenario(use_calib=True):
                     sim = ss.Sim(**sim_args_copy)
                     sim.label = f"ART {art} - LBP - {eligibility_type} - Dur {dur}"
                     sims.append(sim)
-                    sim.run()
+                    # sim.run()
                     # simulations[("LBP", eligibility_type, art, dur)] = sim
             else:
                 # MTZ gets no duration loop
@@ -437,7 +437,7 @@ def hiv_scenario(use_calib=True):
                 sim = ss.Sim(**sim_args_copy)
                 sim.label = f"ART {art} - MTZ - {eligibility_type}"
                 sims.append(sim)
-                sim.run()
+                # sim.run()
                     # simulations[("MTZ", eligibility_type, art, None)] = sim
     
     ss.parallel(sims)
@@ -563,7 +563,6 @@ def plot_hiv_scenarios(do_run=True, do_save=True, start_year=2025, end_year=2030
         sims = sc.loadobj("results/hiv_scenarios.obj")
 
     rows = []
-    fig, ax = plt.subplots(figsize=(10, 6))
     for (intv, eligibility, art, dur), sim in sims.items():
         yearvec = sim.timevec
         t_start = sc.findfirst(yearvec, start_year)
@@ -577,7 +576,6 @@ def plot_hiv_scenarios(do_run=True, do_save=True, start_year=2025, end_year=2030
             duration=dur.replace("Dur ", "") if dur else None,
             new_infections=infections
         ))
-    plt.savefig("figures/hiv_n_art.png", dpi=150)
     df = pd.DataFrame(rows)
 
     # Format labels for hue
