@@ -568,7 +568,6 @@ def plot_hiv_scenarios(do_run=True, do_save=True, start_year=2025, end_year=2030
         t_start = sc.findfirst(yearvec, start_year)
         t_end = sc.findlast(yearvec, end_year)
         infections = np.sum(sim.hiv_new_infections[t_start:t_end + 1])
-        ax.plot(yearvec, sim.hiv_n_on_art, label=f"{intv} {eligibility} {art} {dur}", alpha=0.5)
         rows.append(dict(
             art_coverage=art,
             intervention=intv,
