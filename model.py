@@ -159,7 +159,7 @@ def make_sim_components(
     analyzer = []
 
     if bv_enabled:
-        intvs = make_intvs(art_coverage=art_coverage, mtz_coverage=mtz_coverage, time_units=time_units)
+        intvs = make_intvs(art_coverage=art_coverage, time_units=time_units)
         resultanalyzer = calibresults()
         analyzer.append(resultanalyzer)
     else:

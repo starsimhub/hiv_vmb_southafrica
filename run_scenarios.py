@@ -142,11 +142,10 @@ def make_sim_components(
     # Interventions and analyzers
     ####################################################################################################################
     if hiv_enabled:
-        intvs = make_intvs(art_coverage=art_coverage, mtz_coverage=0.5, time_units=time_units)
+        intvs = make_intvs(art_coverage=art_coverage, time_units=time_units)
     else:
         intvs = [treat_BV(name="Default_Treatment", 
-                         pars=dict(stop_year=2024,
-                                   p_seek_care=ss.bernoulli(p=0.5)), **time_units)]
+                         pars=dict(stop_year=2024), **time_units)]
         
     analyzer = []
 
@@ -306,13 +305,12 @@ def pregnancy_prenatal_scenario(use_calib=True):
                 name="LBP Pre-natal Treatment",
             )
     mtz_syndromic = treat_BV(
-                pars=sc.objdict(start_year=2024, p_seek_care=ss.bernoulli(p=0.5)),
+                pars=sc.objdict(start_year=2024),
                 name="MTZ Syndromic Treatment",
             )
     lbp_syndromic = treat_BV(
             pars=sc.objdict(start_year=2024,
-                            durable_cst1_change=True,
-                            p_seek_care=ss.bernoulli(p=0.5)),
+                            durable_cst1_change=True),
             name="LBP Syndromic Treatment",
         )
 
@@ -348,7 +346,7 @@ def pregnancy_prenatal_scenario(use_calib=True):
                     sim = ss.Sim(**sim_args_copy)
                     sim.label = f"{intv.name} - {preg} - Duration {dur}"
                     sims.append(sim)
-                    sim.run()
+                    # sim.run()
                     # simulations[(intv.name, preg, dur)] = sim
             else:
                 intvs = [intv]
@@ -361,7 +359,7 @@ def pregnancy_prenatal_scenario(use_calib=True):
                 sim = ss.Sim(**sim_args_copy)
                 sim.label = f"{intv.name} - {preg}"
                 sims.append(sim)
-                sim.run()
+                # sim.run()
                 # simulations[(intv.name, preg, None)] = sim
     
     ss.parallel(sims)
@@ -462,10 +460,10 @@ def plot_ptbs(do_run=True, do_save=True, start_year=2025, end_year=2026):
     rows = []
 
     for (intv_name, preg, dur), sim in sims.items():
-        yearvec = sim.diseases.bv.t.yearvec
+        yearvec = sim.timevec
         t_start = sc.findfirst(yearvec, start_year)
         t_end = sc.findlast(yearvec, end_year)
-        ptbs = np.sum(sim.results.pregnancy.ptbs.values[t_start:t_end + 1])
+        ptbs = np.sum(sim.pregnancy_ptbs[t_start:t_end + 1])
         print(f"PTBs for {intv_name} ({preg}, {dur}): {ptbs}")
         
         rows.append(dict(
@@ -605,5 +603,5 @@ def plot_hiv_scenarios(do_run=True, do_save=True, start_year=2025, end_year=2030
 
 if __name__ == "__main__":
     plot_ptbs(do_run=True)
-    # plot_bv_cases(do_run=False)
-    # plot_hiv_scenarios(do_run=True)
+    plot_bv_cases(do_run=True)
+    plot_hiv_scenarios(do_run=True)
