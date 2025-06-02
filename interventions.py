@@ -102,6 +102,27 @@ class treat_BV(ss.Intervention):
     Treat BV
     """
 
+    @staticmethod
+    def p_tx_effectiveness(self, sim, uids):
+        
+        # First pull out stable CST values
+        bv = sim.diseases.bv
+        stable_cst = bv.stable_cst[uids]
+        # Get the efficacy based on stable CST
+        efficacy = np.zeros_like(uids, dtype=float)
+        efficacy[stable_cst == 1] = self.pars.tx_effectiveness.stable_cst1
+        efficacy[stable_cst == 3] = self.pars.tx_effectiveness.stable_cst3
+        efficacy[stable_cst == 4] = self.pars.tx_effectiveness.stable_cst4
+        # Calculate treatment effectiveness as a function of the number of courses
+        n_courses = self.n_courses[uids]
+        # Calculate the decay of treatment effect based on the number of courses
+        HGT_decay = self.pars.HGT_decay
+        decay_rate = np.log(2) / HGT_decay
+        eff_redux = np.exp(-decay_rate * n_courses)
+        p_tx_effect = efficacy * eff_redux  # Apply the decay to the efficacy
+                
+        return p_tx_effect
+    
     def __init__(self, *args, pars=None, eligibility=None, **kwargs):
         super().__init__(*args)
 
@@ -115,16 +136,11 @@ class treat_BV(ss.Intervention):
             tx_effect_delay=ss.dur(1, "week"),  # Delay between treatment and effect
             tx_doses=14,  # Number of doses of treatment administered (2x/day for 7 days)
             tx_effectiveness=sc.objdict(
-                stable_cst1=ss.bernoulli(
-                    p=0.95  # Effectiveness of treatment for stably CST 1
-                ),
-                stable_cst3=ss.bernoulli(
-                    p=0.9  # Effectiveness of treatment for stably CST 3
-                ),
-                stable_cst4=ss.bernoulli(
-                    p=0.9  # Effectiveness of treatment for stably CST 4
-                ),
+                stable_cst1=0.95,  # Effectiveness of treatment for stably CST 1
+                stable_cst3=0.9,  # Effectiveness of treatment for stably CST 3
+                stable_cst4=0.9,  # Effectiveness of treatment for stably CST 4
             ),
+            HGT_decay=5,  # Half-life of treatment effect decay (in number of n_courses)
             durable_cst1_change=False,
             rr_douching=0.5,  # Relative risk of stably transitioning to CST 1 due to douching
             rr_poor_menstrual_hygiene=0.5,  # Relative risk of stably transitioning to CST 1 due to poor menstrual hygiene
@@ -139,7 +155,7 @@ class treat_BV(ss.Intervention):
             ss.FloatArr("ti_treated"),
             ss.FloatArr("orig_CST"),
             ss.BoolArr("on_tx"),
-            ss.FloatArr("n_courses"),  # Number of courses of treatment
+            ss.FloatArr("n_courses", 0),  # Number of courses of treatment
             ss.FloatArr("ti_clearance"),
             ss.FloatArr(
                 "ti_return_stable_cst"
@@ -148,7 +164,7 @@ class treat_BV(ss.Intervention):
                 "post_tx_effect"
             ),  # Flag for ongoing post-treatment effect (durable CST change)
         )
-
+        self.p_tx_effectiveness = ss.bernoulli(p=self.p_tx_effectiveness)
         return
 
     def init_results(self):
@@ -221,7 +237,7 @@ class treat_BV(ss.Intervention):
                     len(seeks_care) * self.pars.tx_doses
                 )
                 self.results["new_treated"][self.ti] += len(seeks_care)
-                self.n_courses[seeks_care] += 1
+                
 
         # Identify agents who have completed treatment
         done_treated = (self.on_tx & (self.ti_treated <= self.ti)).uids
@@ -229,56 +245,51 @@ class treat_BV(ss.Intervention):
             self.on_tx[done_treated] = False
             bv.on_tx[done_treated] = False
             self.ti_treated[done_treated] = np.nan
-
+            
+            tx_effective = self.p_tx_effectiveness.filter(done_treated)
             # Process each CST state
-            for stable_cst_val, stable_cst_attr in zip(
-                ["stable_cst1", "stable_cst3", "stable_cst4"],
-                [bv.stable_cst1, bv.stable_cst3, bv.stable_cst4],
-            ):
-                treated_cst = done_treated.intersect(stable_cst_attr)
-                if len(treated_cst):
-                    # Determine treatment effectiveness
-                    tx_effective = self.pars.tx_effectiveness[stable_cst_val].filter(
-                        treated_cst
-                    )
-                    if len(tx_effective):
-                        # Transition CST states
-                        if stable_cst_val == "stable_cst1":
-                            bv.cst[tx_effective] = 1
-                        else:
-                            bv.cst[tx_effective] = 3
-                            if self.pars.durable_cst1_change:
-                                bv.cst[tx_effective] = 1
-                                if len(tx_effective):
-                                    self.orig_CST[tx_effective] = bv.stable_cst[
-                                        tx_effective
+            if len(tx_effective):
+                # Get the stable CST values for the treated agents
+                stable_cst_val = bv.stable_cst[tx_effective]
+                stable_cst1 = tx_effective[stable_cst_val == 1]
+                stable_cst34 = tx_effective[(stable_cst_val == 3) | (stable_cst_val == 4)]
+                bv.cst[stable_cst1] = 1
+                bv.cst[stable_cst34] = 3
+                if self.pars.durable_cst1_change:
+                    bv.cst[stable_cst34] = 1
+                    if len(stable_cst34):
+                        self.orig_CST[stable_cst34] = bv.stable_cst[
+                                        stable_cst34
                                     ]
-                                    bv.stable_cst[tx_effective] = 1
-                                    dur_stable_cst_change = (
-                                        self.tx_cst1_change_duration(tx_effective)
+                        bv.stable_cst[stable_cst34] = 1
+                        dur_stable_cst_change = (
+                                        self.tx_cst1_change_duration(stable_cst34)
                                     )
-                                    self.ti_return_stable_cst[tx_effective] = np.round(
+                        self.ti_return_stable_cst[stable_cst34] = np.round(
                                         self.ti + dur_stable_cst_change
                                     )
-                                    self.post_tx_effect[tx_effective] = True
+                        self.post_tx_effect[stable_cst34] = True
 
-                        # Update symptomatic and clearance times
-                        bv.symptomatic[tx_effective] = False
-                        self.ti_clearance[tx_effective] = np.nan
-                        bv.ti_clearance[tx_effective] = np.nan
+                # Update symptomatic and clearance times
+                bv.symptomatic[tx_effective] = False
+                self.ti_clearance[tx_effective] = np.nan
+                bv.ti_clearance[tx_effective] = np.nan
 
-                        # Update pregnancy module
-                        if "pregnancy" in self.sim.demographics:
-                            self.sim.demographics.pregnancy.rel_sus_ptb[
+                # Update pregnancy module
+                if "pregnancy" in self.sim.demographics:
+                    self.sim.demographics.pregnancy.rel_sus_ptb[
                                 tx_effective
                             ] = 1
-                            cst_pregnant_uids = tx_effective[
+                    cst_pregnant_uids = tx_effective[
                                 self.sim.demographics.pregnancy.pregnant[tx_effective]
                             ]
-                            if len(cst_pregnant_uids):
-                                self.sim.demographics.pregnancy.set_prognoses(
+                    if len(cst_pregnant_uids):
+                        self.sim.demographics.pregnancy.set_prognoses(
                                     cst_pregnant_uids, bv_update=True
                                 )
+
+            # Increment the number of courses for treated agents
+            self.n_courses[done_treated] += 1
 
             # Return agents to their original CST state
             treatment_waned = (
