@@ -104,20 +104,13 @@ class treat_BV(ss.Intervention):
 
     @staticmethod
     def p_tx_effectiveness(self, sim, uids):
-        
-        # First pull out stable CST values
-        bv = sim.diseases.bv
-        stable_cst = bv.stable_cst[uids]
         # Get the efficacy based on stable CST
-        efficacy = np.zeros_like(uids, dtype=float)
-        efficacy[stable_cst == 1] = self.pars.tx_effectiveness.stable_cst1
-        efficacy[stable_cst == 3] = self.pars.tx_effectiveness.stable_cst3
-        efficacy[stable_cst == 4] = self.pars.tx_effectiveness.stable_cst4
+        efficacy = np.full_like(uids, fill_value=self.pars.tx_effectiveness, dtype=float)
         # Calculate treatment effectiveness as a function of the number of courses
         n_courses = self.n_courses[uids]
         # Calculate the decay of treatment effect based on the number of courses
         HGT_decay = self.pars.HGT_decay
-        decay_rate = np.log(2) / HGT_decay
+        decay_rate = np.log(2) / HGT_decay if HGT_decay > 0 else 0  # Avoid division by zero
         eff_redux = np.exp(-decay_rate * n_courses)
         p_tx_effect = efficacy * eff_redux  # Apply the decay to the efficacy
                 
@@ -135,11 +128,7 @@ class treat_BV(ss.Intervention):
             tx_delay=ss.dur(1, "week"),  # Delay between symptoms and treatment
             tx_effect_delay=ss.dur(1, "week"),  # Delay between treatment and effect
             tx_doses=14,  # Number of doses of treatment administered (2x/day for 7 days)
-            tx_effectiveness=sc.objdict(
-                stable_cst1=0.95,  # Effectiveness of treatment for stably CST 1
-                stable_cst3=0.9,  # Effectiveness of treatment for stably CST 3
-                stable_cst4=0.9,  # Effectiveness of treatment for stably CST 4
-            ),
+            tx_effectiveness=0.95,  # Effectiveness of treatment
             HGT_decay=0,  # Half-life of treatment effect decay (in number of n_courses), by default no decay
             durable_cst1_change=False,
             rr_douching=0.5,  # Relative risk of stably transitioning to CST 1 due to douching
