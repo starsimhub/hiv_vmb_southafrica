@@ -140,7 +140,7 @@ class treat_BV(ss.Intervention):
                 stable_cst3=0.9,  # Effectiveness of treatment for stably CST 3
                 stable_cst4=0.9,  # Effectiveness of treatment for stably CST 4
             ),
-            HGT_decay=5,  # Half-life of treatment effect decay (in number of n_courses)
+            HGT_decay=0,  # Half-life of treatment effect decay (in number of n_courses), by default no decay
             durable_cst1_change=False,
             rr_douching=0.5,  # Relative risk of stably transitioning to CST 1 due to douching
             rr_poor_menstrual_hygiene=0.5,  # Relative risk of stably transitioning to CST 1 due to poor menstrual hygiene
