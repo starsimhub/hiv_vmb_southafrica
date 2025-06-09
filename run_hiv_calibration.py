@@ -24,8 +24,8 @@ import numpy as np
 debug = (
     False  # If True, this will do smaller runs that can be run locally for debugging
 )
-n_trials = [1000, 2][debug]  # How many trials to run for calibration
-n_workers = [50, 1][debug]  # How many cores to use
+n_trials = [5000, 2][debug]  # How many trials to run for calibration
+n_workers = [100, 1][debug]  # How many cores to use
 storage = None
 
 def extract_nested(calib_pars, prefix, default_key, default_value):
@@ -76,7 +76,7 @@ def build_sim(sim, calib_pars, **kwargs):
             if vmb is None:
                 continue  # or raise if you want it to fail loudly
             k = k.replace("vmb_", "")
-            if "beta" in k and hasattr(vmb.pars.get(k, None), "set"):
+            if k == "beta_m2f":
                 vmb.pars[k].set(v)
             elif k in vmb.pars:
                 vmb.pars[k] = v
@@ -85,6 +85,10 @@ def build_sim(sim, calib_pars, **kwargs):
             hiv_bv.pars[k] = v
         elif "hiv_" in k:  # HIV parameters
             k = k.replace("hiv_", "")  # Strip off indentifying part of parameter name
+            if k == "beta":
+                hiv.pars['beta_m2f'].set(v)
+            elif k in hiv.pars:
+                hiv.pars[k] = v
             hiv.pars[k] = v
         else:
             raise NotImplementedError(f"Parameter {k} not recognized")
@@ -97,7 +101,7 @@ def build_sim(sim, calib_pars, **kwargs):
         calib_pars["vmb_stable_cst_distribution"] = {"value": [cst1, cst3, cst4]}    
     return sim
 
-def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=False, nw_pars=None):
+def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=False, nw_pars=None, filename=None):
     # Define the calibration parameters
     if not bv_enabled:
     # HIV calibration parameters
@@ -118,11 +122,11 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
             hiv_beta=dict(low=0.01, high=0.05, guess=0.025), #hiv
             hiv_bv_rel_sus_hiv_bv=dict(low=1.5, high=5, guess=3), # vmb hiv connector
             hiv_bv_rel_trans_hiv_bv=dict(low=1.5, high=3, guess=2),
-            vmb_beta_m2f=dict(low=0.01, high=0.1, guess=0.05), 
-            vmb_rel_beta_f2m=dict(low=1, high=5, guess=1.5),
-            vmb_p_cst_change_cst3=dict(low=0.1, high=0.5, guess=0.2),
-            vmb_p_cst_change_cst1=dict(low=0.01, high=0.25, guess=0.1),
-            vmb_stable_cst_distribution_cst1=dict(low=0.05, high=0.35, guess=0.2),
+            vmb_beta_m2f=dict(low=0.005, high=0.1, guess=0.05), 
+            vmb_rel_beta_f2m=dict(low=1, high=2, guess=1.5),
+            vmb_p_cst_change_cst3=dict(low=0.05, high=0.3, guess=0.1),
+            vmb_p_cst_change_cst1=dict(low=0.01, high=0.2, guess=0.05),
+            vmb_stable_cst_distribution_cst1=dict(low=0.1, high=0.5, guess=0.2),
         )
 
     # Make the sim
@@ -140,17 +144,27 @@ def run_calibration(n_trials=None, n_workers=None, do_save=True, bv_enabled=Fals
     data = pd.read_csv("data/southafrica_calib_data.csv")
 
     if not bv_enabled:
-        data = data.drop(columns=["calibresults_cst1_prevalence_hiv_neg",
+        data = data.drop(columns=["n_alive",
+                                  "calibresults_cst1_prevalence_hiv_neg",
                                   "calibresults_cst3_prevalence_hiv_neg",
                                   "calibresults_cst4_prevalence_hiv_neg",
-                                  "calibresults_cst4_prevalence_hiv_pos",
                                   "calibresults_cst4_incidence_hiv_pos",
                                   "calibresults_cst4_incidence_3m_hiv_neg",
                                   "calibresults_cst4_prevalence_6m_hiv_neg"])
+    else:
+        data = data.drop(columns=["n_alive", 
+                                  "hiv_n_infected", 
+                                  "hiv_new_deaths", 
+                                  "hiv_prevalence_15_49", 
+])
         
     extra_results = ["hiv_n_diagnosed",
                      "hiv_n_on_art",
-                     "n_alive"]
+                     "n_alive",
+                     "calibresults_hiv_incidence_bv_pos",
+                     "calibresults_hiv_incidence_bv_neg",
+                    #  "calibresults_cst4_prevalence_hiv_pos",
+                     ]
 
     # Make the calibration
     calib = sti.Calibration(
@@ -183,16 +197,17 @@ if __name__ == "__main__":
         print(" Running Stage 1: HIV + sexual network calibration.")
         do_shrink = True
         filename = "results/southafrica_calib_network_may27.obj"
-        sim1, calib1 = run_calibration(n_trials=n_trials, n_workers=n_workers, bv_enabled=False)
+        sim1, calib1 = run_calibration(n_trials=n_trials, n_workers=n_workers, bv_enabled=False, filename=filename)
     else:
         print("Running Stage 2: BV calibration using Stage 1 network parameters.")
         network_calibration = sc.loadobj("results/southafrica_calib_network_may27.obj")
         do_shrink = False
-        filename = "results/southafrica_calib_BV_may27.obj"
+        filename = "results/southafrica_calib_BV_may29.obj"
         nw_pars = network_calibration.df.iloc[0].to_dict()
         sim2, calib2 = run_calibration(
             n_trials=n_trials,
             n_workers=n_workers,
             bv_enabled=True,
             nw_pars=nw_pars,
+            filename=filename
         )
