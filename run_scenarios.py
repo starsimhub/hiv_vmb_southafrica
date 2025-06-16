@@ -217,15 +217,19 @@ def bv_cases_scenarios(use_calib=True):
 
     # Define interventions
     mtz = treat_BV(
-        pars=sc.objdict(start_year=2024),
+        pars=sc.objdict(start_year=2024,
+                        # HGT_decay=5,
+                        ),
         name="MTZ Treatment",
     )
     lbp = treat_BV(
-        pars=sc.objdict(start_year=2024, durable_cst1_change=True),
+        pars=sc.objdict(start_year=2024, 
+                        # HGT_decay=0, 
+                        durable_cst1_change=True),
         name="LBP Treatment",
     )
 
-    duration = [3, 12]  # Only used for LBP
+    duration = [12, 100]  # Only used for LBP
     interventions = [mtz, lbp]
     eligibility_types = ["syndromic", "asymptomatic"]
     simulations = {}
@@ -315,7 +319,7 @@ def pregnancy_prenatal_scenario(use_calib=True):
         )
 
     # Define clusters, coverage, and duration
-    duration = [3, 12]  # months for LBP treatment
+    duration = [12, 100]  # months for LBP treatment
     interventions = [mtz_syndromic, lbp_syndromic]
     pregnancy = ["not_pregnant", "pregnant"]
     simulations = {}
@@ -364,7 +368,8 @@ def pregnancy_prenatal_scenario(use_calib=True):
     
     ss.parallel(sims)
     for sim in sims:
-        simulations[(sim.label.split(" - ")[0], sim.label.split(" - ")[1], sim.label.split(" - ")[2] if len(sim.label.split(" - ")) > 2 else None)] = sim.to_df(resample='year', use_years=True, sep='_')  # Export results aggregated annually for comparability with data
+        results = sim.to_df(resample='year', use_years=True, sep='_')  # Export results aggregated annually for comparability with data
+        simulations[(sim.label.split(" - ")[0], sim.label.split(" - ")[1], sim.label.split(" - ")[2] if len(sim.label.split(" - ")) > 2 else None)] = results
     
     return simulations
 
@@ -384,11 +389,13 @@ def hiv_scenario(use_calib=True):
     asymptomatic_eligibility = lambda sim: (sim.diseases.bv.cst4 & (~sim.diseases.bv.on_tx)
                                     ).uids
     mtz = treat_BV(
-                pars=sc.objdict(start_year=2024),
+                pars=sc.objdict(start_year=2024,
+                                HGT_decay=10),
                 name="MTZ Treatment"
             )
     lbp = treat_BV(
                 pars=sc.objdict(start_year=2024,
+                                HGT_decay=0,
                                 durable_cst1_change=True),
                 name="LBP Treatment",
             )
@@ -511,19 +518,36 @@ def plot_bv_cases(do_run=True, do_save=True, start_year=2025, end_year=2026):
         sims = sc.loadobj("results/bv_cases_sims.obj")
 
     rows = []
+    
+    fig, ax = plt.subplots(figsize=(10, 6))
 
     for (intv_name, elig, dur), sim in sims.items():
+        ax.plot(sim.timevec[20:], sim.bv_new_infections[20:], label=f"{intv_name} ({elig}, {dur})")
         yearvec = sim.timevec
         t_start = sc.findfirst(yearvec, start_year)
         t_end = sc.findlast(yearvec, end_year)
+        bv_cases_2026 = sim.bv_n_infected[t_end + 1]
         bv_cases = np.sum(sim.bv_new_infections[t_start:t_end + 1])
+        treated = np.sum(sim.bv_new_treated[t_start:t_end + 1])
+        bv_prevalence = sim.bv_prevalence[t_end+1]
+        print(f"BV prevalence for {intv_name} ({elig}, {dur}): {bv_prevalence}")
+        print(f"Number of new treatments for {intv_name} ({elig}, {dur}): {treated}")
         print(f"BV cases for {intv_name} ({elig}, {dur}): {bv_cases}")
+        print(f'BV cases in 2026 for {intv_name} ({elig}, {dur}): {bv_cases_2026}')
         rows.append(dict(
             eligibility=elig,
             intervention=intv_name,
             duration=dur.replace("Duration ", "") if dur else None,
             bv_cases=bv_cases,
+            new_treatments=treated,
+            bv_prevalence=bv_prevalence,
+            bv_cases_2026=bv_cases_2026
         ))
+    
+    ax.legend(title="Intervention", loc="upper left")
+    ax.set_xlabel("Year")
+    ax.set_ylabel("New BV Cases Over Time")
+    plt.savefig("figures/bv_cases_ts.png", dpi=150)
 
     df = pd.DataFrame(rows)
 
@@ -549,6 +573,27 @@ def plot_bv_cases(do_run=True, do_save=True, start_year=2025, end_year=2026):
 
     if do_save:
         plt.savefig("figures/bv_cases.png", dpi=150)
+        
+        # Plot
+    plt.figure(figsize=(10, 6))
+    sns.barplot(data=df, x="eligibility", y="new_treatments", hue="label", palette="Set2")
+    plt.ylabel("New BV treatments (2025–2026)")
+    plt.xlabel(None)
+    plt.legend(title="Treatment", bbox_to_anchor=(1.05, 1), loc="upper left")
+    plt.tight_layout()
+
+    if do_save:
+        plt.savefig("figures/bv_treatments.png", dpi=150)
+    
+    plt.figure(figsize=(10, 6))
+    sns.barplot(data=df, x="eligibility", y="bv_prevalence", hue="label", palette="Set2")
+    plt.ylabel("BV prevalence (2026)")
+    plt.xlabel(None)
+    plt.legend(title="Treatment", bbox_to_anchor=(1.05, 1), loc="upper left")
+    plt.tight_layout()
+
+    if do_save:
+        plt.savefig("figures/bv_prevalence.png", dpi=150)
     
     return
 
@@ -602,6 +647,6 @@ def plot_hiv_scenarios(do_run=True, do_save=True, start_year=2025, end_year=2030
 
 
 if __name__ == "__main__":
-    plot_ptbs(do_run=True)
-    plot_bv_cases(do_run=True)
+    # plot_ptbs(do_run=True)
+    plot_bv_cases(do_run=False)
     plot_hiv_scenarios(do_run=True)

@@ -224,7 +224,9 @@ class treat_BV(ss.Intervention):
                 bv.on_tx[seeks_care] = True
                 self.results["new_doses"][self.ti] += (
                     len(seeks_care) * self.pars.tx_doses
+                
                 )
+                bv.results["new_treated"][self.ti] += len(seeks_care)
                 self.results["new_treated"][self.ti] += len(seeks_care)
                 
 
