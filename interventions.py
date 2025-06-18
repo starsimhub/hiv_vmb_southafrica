@@ -339,7 +339,8 @@ class prevent_BV(ss.Intervention):
         self.eligibility = eligibility
 
         self.define_states(
-            ss.BoolArr("on_prevent"),
+            ss.FloatArr("ti_treated"),
+            ss.BoolArr("on_tx"),
         )
         self.p_tx_effectiveness = ss.bernoulli(p=self.p_tx_effectiveness)
         return
@@ -368,7 +369,7 @@ class prevent_BV(ss.Intervention):
     
     def check_eligibility(self):
         if self.eligibility is None:
-            return (self.sim.people.fem == self.ti).uids
+            return (self.sim.people.female).uids
         else:
             return self.eligibility(self.sim)
         
@@ -380,13 +381,25 @@ class prevent_BV(ss.Intervention):
             eligible_inds = self.check_eligibility()
             seeks_care = self.pars.p_seek_care.filter(eligible_inds)
             if len(seeks_care):
-                
+                self.ti_treated[seeks_care] = self.ti
                 tx_effective = self.p_tx_effectiveness.filter(seeks_care)
-                bv.stable_cst[tx_effective] = 1  # Set stable CST to 1 for those who are effectively treated
-                bv.cst[tx_effective] = 1  # Set current CST to 1 for those who are effectively treated
+                if len(tx_effective):
+                    bv.stable_cst[tx_effective] = 1  # Set stable CST to 1 for those who are effectively treated
+                    bv.cst[tx_effective] = 1  # Set current CST to 1 for those who are effectively treated
 
-                self.on_prevent[seeks_care] = True
-                self.results["new_doses"][self.ti] += len(seeks_care)
-                self.results["new_treated"][self.ti] += len(seeks_care)
+                    self.on_tx[seeks_care] = True
+                    self.results["new_doses"][self.ti] += len(seeks_care)
+                    self.results["new_treated"][self.ti] += len(seeks_care)
+                    if "pregnancy" in self.sim.demographics:
+                        self.sim.demographics.pregnancy.rel_sus_ptb[
+                                    tx_effective
+                                ] = 1
+                        cst_pregnant_uids = tx_effective[
+                                    self.sim.demographics.pregnancy.pregnant[tx_effective]
+                                ]
+                        if len(cst_pregnant_uids):
+                            self.sim.demographics.pregnancy.set_prognoses(
+                                        cst_pregnant_uids, bv_update=True
+                                    )
 
         return

@@ -630,17 +630,72 @@ def plot_bv_cases_v2(do_run=True, do_save=True, start_year=2025, end_year=2026):
     else:
         sims = sc.loadobj("results/bv_cases_sims_v2.obj")
     
-    print('iamhere')
-    fig, ax = plt.subplots(figsize=(10, 6))
+    rows = []
+    fig, axes = plt.subplots(ncols=3, figsize=(10, 6), sharey=True)
 
     for (tx_name, dur, px_name), sim in sims.items():
-        ax.plot(sim.timevec[20:], sim.bv_new_infections[20:], label=f"{tx_name} ({dur}, {px_name})")
+        axes[0].plot(sim.timevec[30:], sim.bv_cst1_prevalence[30:], label=f"{tx_name} ({dur}, {px_name})")
+        axes[1].plot(sim.timevec[30:], sim.bv_cst3_prevalence[30:])#, label=f"{tx_name} ({dur}, {px_name})")
+        axes[2].plot(sim.timevec[30:], sim.bv_cst4_prevalence[30:])#, label=f"{tx_name} ({dur}, {px_name})")
+        yearvec = sim.timevec
+        t_start = sc.findfirst(yearvec, start_year)
+        t_end = sc.findlast(yearvec, end_year)
+        bv_cases = np.sum(sim.bv_new_infections[t_start:t_end + 1])
+        treated = np.sum(sim.bv_new_treated[t_start:t_end + 1])
+        ptbs = np.sum(sim.pregnancy_ptbs[t_start:t_end + 1])
 
-    ax.legend(title="Intervention", loc="upper left")
-    ax.set_xlabel("Year")
-    ax.set_ylabel("New BV Cases Over Time")
-    plt.savefig("figures/bv_cases_ts.png", dpi=150)
+        rows.append(dict(
+            tx=tx_name,
+            duration=dur.replace("Duration ", "") if dur else None,
+            px=px_name if px_name else "No Oleic Acid",
+            bv_cases=bv_cases,
+            new_treatments=treated,
+            ptbs=ptbs,
+        ))
+    
+    axes[0].legend(title="Intervention", loc="upper left")
+    # axes[1].set_xlabel("Year")
+    axes[0].set_ylabel("Prevalence")
+    axes[0].set_title("CST1")
+    axes[1].set_title("CST3")
+    axes[2].set_title("CST4")
+    for ax in axes:
+        ax.set_xlabel("Year")
+        ax.set_ylim(0, 1)
+        sc.SIticks(ax)
+    plt.savefig("figures/cst_prev_ts.png", dpi=150)
 
+    df = pd.DataFrame(rows)
+
+    df["label"] = df.apply(
+        lambda row: f"{row['tx'].replace('Treatment', '').strip()} {int(row['duration'])}m"
+        if pd.notnull(row['duration'])
+        else row['tx'].replace('Treatment', '').strip(),
+        axis=1
+    )
+
+    # Plot
+    plt.figure(figsize=(10, 6))
+    sns.barplot(data=df, x="px", y="bv_cases", hue="label", palette="Set2")
+    plt.ylabel("New BV Cases (2025–2026)")
+    plt.xlabel(None)
+    plt.legend(title="Treatment", bbox_to_anchor=(1.05, 1), loc="upper left")
+    plt.tight_layout()
+
+    if do_save:
+        plt.savefig("figures/bv_cases.png", dpi=150)
+        
+    plt.figure(figsize=(10, 6))
+    sns.barplot(data=df, x="px", y="ptbs", hue="label", palette="Set2")
+    plt.ylabel("Total PTBs (2025–2026)")
+    plt.xlabel(None)
+    plt.legend(title="Treatment", bbox_to_anchor=(1.05, 1), loc="upper left")
+    plt.tight_layout()
+
+    if do_save:
+        plt.savefig("figures/ptbs.png", dpi=150)
+        
+    print('iamhere')
     
 def plot_bv_cases(do_run=True, do_save=True, start_year=2025, end_year=2026):
     if do_run:
