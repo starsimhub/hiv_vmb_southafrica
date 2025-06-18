@@ -292,3 +292,101 @@ class treat_BV(ss.Intervention):
         return
 
     
+class prevent_BV(ss.Intervention):
+    
+    @staticmethod
+    def p_tx_effectiveness(self, sim, uids):
+        """
+        Calculate the treatment effectiveness based on stable CST.
+        """
+        # Get the efficacy based on stable CST
+        efficacy = np.full_like(uids, fill_value=0, dtype=float)
+        bv = sim.diseases.bv
+        stable_cst_val = bv.stable_cst[uids]
+        stable_cst1 = stable_cst_val == 1
+        stable_cst3 = stable_cst_val == 3
+        stable_cst4 = stable_cst_val == 4
+        
+        # Apply the treatment effectiveness based on stable CST
+        efficacy[stable_cst1] = self.pars.tx_responsiveness["stable_cst1"]
+        efficacy[stable_cst3] = self.pars.tx_responsiveness["stable_cst3"]
+        efficacy[stable_cst4] = self.pars.tx_responsiveness["stable_cst4"]
+        
+        # Modify the efficacy based on current BV status
+        bv_uids = bv.infected[uids]
+        efficacy[bv_uids] = 0
+        return efficacy
+    
+    def __init__(self, *args, pars=None, eligibility=None, **kwargs):
+        super().__init__(*args)
+
+        self.define_pars(
+            unit="month",
+            # Prevention effects
+            start_year=0,  # Day to start prevention
+            stop_year=None,  # Day to stop prevention
+            p_seek_care=ss.bernoulli(p=0.9),  # Distribution of care-seeking behavior
+            rr_douching=0.5,  # Relative risk of stably transitioning to CST 1 due to douching
+            rr_poor_menstrual_hygiene=0.5,  # Relative risk of stably transitioning to CST 1 due to poor menstrual hygiene
+            tx_responsiveness=dict(
+                stable_cst1=1,    # Effectiveness of prevention for CST 1
+                stable_cst3=0.5,  # Effectiveness of prevention for CST 3
+                stable_cst4=0,    # Effect
+            )
+
+        ),
+        self.update_pars(pars, **kwargs)
+        self.eligibility = eligibility
+
+        self.define_states(
+            ss.BoolArr("on_prevent"),
+        )
+        self.p_tx_effectiveness = ss.bernoulli(p=self.p_tx_effectiveness)
+        return
+
+    def init_results(self):
+        super().init_results()
+        results = [
+            ss.Result("new_doses", dtype=int, label="New doses administered"),
+            ss.Result("new_treated", dtype=int, label="New people treated"),
+        ]
+        self.define_results(*results)
+        return
+    
+    def init_pre(self, sim):
+        if self.pars.stop_year is None:
+            self.pars.stop_year = sim.t.npts - 1
+        else:
+            ti = sc.findfirst(sim.t.yearvec, self.pars.stop_year)
+            self.pars.stop_year = ti
+
+        if self.pars.start_year:
+            ti = sc.findfirst(sim.t.yearvec, self.pars.start_year)
+            self.pars.start_year = ti
+        super().init_pre(sim)
+        return
+    
+    def check_eligibility(self):
+        if self.eligibility is None:
+            return (self.sim.people.fem == self.ti).uids
+        else:
+            return self.eligibility(self.sim)
+        
+    
+    def step(self):
+        bv = self.sim.diseases.bv
+        if self.pars.stop_year >= self.ti >= self.pars.start_year:
+            # Identify eligible agents for prevention
+            eligible_inds = self.check_eligibility()
+            seeks_care = self.pars.p_seek_care.filter(eligible_inds)
+            if len(seeks_care):
+                
+                tx_effective = self.p_tx_effectiveness.filter(seeks_care)
+                bv.stable_cst[tx_effective] = 1  # Set stable CST to 1 for those who are effectively treated
+                bv.cst[tx_effective] = 1  # Set current CST to 1 for those who are effectively treated
+
+                self.on_prevent[seeks_care] = True
+                self.results["new_doses"][self.ti] += len(seeks_care)
+                self.results["new_treated"][self.ti] += len(seeks_care)
+
+        return

@@ -3,7 +3,7 @@ import starsim as ss
 import stisim as sti
 import pandas as pd
 import numpy as np
-from interventions import make_intvs, treat_BV
+from interventions import make_intvs, treat_BV, prevent_BV
 from pregnancy import Pregnancy  # rel_sus_ptb patch for bug
 from connectors import hiv_bv # rel_sus rel_trans patch for bug
 import matplotlib
@@ -201,6 +201,118 @@ def load_calib_pars(calib, i=0):
 
     return dict(hiv_pars=hiv_pars, nw_pars=nw_pars, vmb_pars=vmb_pars, connector_pars=connector_pars)
 
+def bv_cases_scenarios_v2(use_calib=True):
+    if use_calib:
+        calib = sc.loadobj("results/southafrica_calib_BV_may29.obj")
+        calib_pars = load_calib_pars(calib, i=0)
+        vmb_pars = calib_pars["vmb_pars"]
+        nw_pars = calib_pars["nw_pars"]
+    else:
+        vmb_pars = None
+
+    # Define eligibility criteria
+    oleic_eligibility_prenatal = lambda sim: (
+        (sim.demographics.pregnancy.ti_pregnant == sim.ti)
+        ).uids
+    
+    oleic_eligibility_general = lambda sim: sim.diseases.bv._get_uids(upper_age=50)
+
+    # Define interventions
+    mtz = treat_BV(
+        pars=sc.objdict(start_year=2024),
+        name="MTZ Treatment",
+    )
+    lbp = treat_BV(
+        pars=sc.objdict(start_year=2024, 
+                        durable_cst1_change=True),
+        name="LBP Treatment",
+    )
+    
+    oleic_prenatal = prevent_BV(
+        pars=sc.objdict(start_year=2024, 
+                        p_seek_care=ss.bernoulli(p=0.75)),
+        eligibility=oleic_eligibility_prenatal,
+        name="Oleic Acid Prenatal Prevention",
+    )
+    
+    oleic_general = prevent_BV(
+        pars=sc.objdict(start_year=2024, 
+                        p_seek_care=ss.bernoulli(p=0.25)),
+        eligibility=oleic_eligibility_general,
+        name="Oleic Acid General Prevention",
+    )
+
+    duration = [12, 100]  # Only used for LBP
+    simulations = {}
+
+    # Create sim base
+    sim_args = make_sim_components(
+        n_agents=2000,
+        start=1990,
+        stop=2030,
+        vmb_pars=vmb_pars,
+        nw_pars=nw_pars,
+        hiv_enabled=False,
+    )
+
+    sims = sc.autolist()
+    
+    # First is MTZ SoC
+    sim_args_copy = sc.dcp(sim_args)
+    sim_args_copy["interventions"] += [mtz]
+    sim = ss.Sim(**sim_args_copy)
+    sim.label = f"MTZ"
+    sims.append(sim)
+    
+    # Now LBP
+    for dur in duration:
+        lbp_copy = sc.dcp(lbp)
+        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+        sim_args_copy = sc.dcp(sim_args)
+        sim_args_copy["interventions"] += [lbp_copy]
+        sim = ss.Sim(**sim_args_copy)
+        sim.label = f"LBP - Duration {dur}"
+        sims.append(sim)
+        
+    # Now Oleic Acid interventions
+    sim_args_copy = sc.dcp(sim_args)
+    sim_args_copy["interventions"] += [mtz, oleic_prenatal, oleic_general]
+    sim = ss.Sim(**sim_args_copy)
+    sim.label = f"MTZ - Oleic Acid"
+    sims.append(sim)
+    # sim.run()
+    
+    # Now Oleic Acid with LBP
+    for dur in duration:
+        lbp_copy = sc.dcp(lbp)
+        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+        sim_args_copy = sc.dcp(sim_args)
+        sim_args_copy["interventions"] += [lbp_copy, oleic_prenatal, oleic_general]
+        sim = ss.Sim(**sim_args_copy)
+        sim.label = f"LBP - Duration {dur} - Oleic Acid"
+        sims.append(sim)
+    
+    ss.parallel(sims)
+    for sim in sims:
+        label_parts = sim.label.split(" - ")
+        tx_name = label_parts[0]
+        if tx_name == "LBP":
+            dur = label_parts[1]
+            if len(label_parts) > 2:
+                px_name = label_parts[2]
+            else:
+                px_name = None
+        else:
+            dur = None
+            if len(label_parts) > 1:
+                px_name = label_parts[1]
+            else:
+                px_name = None
+        
+        
+        simulations[(tx_name, dur, px_name)] = sim.to_df(resample='year', use_years=True, sep='_')  # Export results aggregated annually for comparability with data
+    return simulations
+    
 def bv_cases_scenarios(use_calib=True):
     if use_calib:
         calib = sc.loadobj("results/southafrica_calib_BV_may29.obj")
@@ -390,12 +502,13 @@ def hiv_scenario(use_calib=True):
                                     ).uids
     mtz = treat_BV(
                 pars=sc.objdict(start_year=2024,
-                                HGT_decay=10),
+                                # HGT_decay=10
+                                ),
                 name="MTZ Treatment"
             )
     lbp = treat_BV(
                 pars=sc.objdict(start_year=2024,
-                                HGT_decay=0,
+                                # HGT_decay=0,
                                 durable_cst1_change=True),
                 name="LBP Treatment",
             )
@@ -508,6 +621,26 @@ def plot_ptbs(do_run=True, do_save=True, start_year=2025, end_year=2026):
         plt.savefig("figures/ptbs.png", dpi=150)
     
     return
+
+def plot_bv_cases_v2(do_run=True, do_save=True, start_year=2025, end_year=2026):
+    if do_run:
+        sims = bv_cases_scenarios_v2()
+        if do_save:
+            sc.saveobj("results/bv_cases_sims_v2.obj", sims)
+    else:
+        sims = sc.loadobj("results/bv_cases_sims_v2.obj")
+    
+    print('iamhere')
+    fig, ax = plt.subplots(figsize=(10, 6))
+
+    for (tx_name, dur, px_name), sim in sims.items():
+        ax.plot(sim.timevec[20:], sim.bv_new_infections[20:], label=f"{tx_name} ({dur}, {px_name})")
+
+    ax.legend(title="Intervention", loc="upper left")
+    ax.set_xlabel("Year")
+    ax.set_ylabel("New BV Cases Over Time")
+    plt.savefig("figures/bv_cases_ts.png", dpi=150)
+
     
 def plot_bv_cases(do_run=True, do_save=True, start_year=2025, end_year=2026):
     if do_run:
@@ -522,7 +655,7 @@ def plot_bv_cases(do_run=True, do_save=True, start_year=2025, end_year=2026):
     fig, ax = plt.subplots(figsize=(10, 6))
 
     for (intv_name, elig, dur), sim in sims.items():
-        ax.plot(sim.timevec[20:], sim.bv_new_infections[20:], label=f"{intv_name} ({elig}, {dur})")
+        ax.plot(sim.timevec[20:], sim.bv_new_treated[20:], label=f"{intv_name} ({elig}, {dur})")
         yearvec = sim.timevec
         t_start = sc.findfirst(yearvec, start_year)
         t_end = sc.findlast(yearvec, end_year)
@@ -648,5 +781,8 @@ def plot_hiv_scenarios(do_run=True, do_save=True, start_year=2025, end_year=2030
 
 if __name__ == "__main__":
     # plot_ptbs(do_run=True)
-    plot_bv_cases(do_run=False)
-    plot_hiv_scenarios(do_run=True)
+    # plot_bv_cases(do_run=False)
+    plot_bv_cases_v2(do_run=True)
+    # plot_hiv_scenarios(do_run=True)
+    
+    
