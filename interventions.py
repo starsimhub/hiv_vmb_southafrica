@@ -244,8 +244,8 @@ class treat_BV(ss.Intervention):
 
     def step(self):
         bv = self.sim.diseases.bv
+        self.set_responders(upper_age=self.t.dt)
         if self.pars.stop_year >= self.ti >= self.pars.start_year:
-            self.set_responders(upper_age=self.t.dt)
             # Identify eligible agents for treatment
             eligible_inds = self.check_eligibility()
             seeks_care = self.pars.p_seek_care.filter(eligible_inds)
@@ -360,7 +360,7 @@ class prevent_BV(ss.Intervention):
             p_seek_care=ss.bernoulli(p=0.9),  # Distribution of care-seeking behavior
             rr_douching=0.5,  # Relative risk of stably transitioning to CST 1 due to douching
             rr_poor_menstrual_hygiene=0.5,  # Relative risk of stably transitioning to CST 1 due to poor menstrual hygiene
-            p_tx_effectiveness=ss.bernoulli(p=0.75),
+            p_tx_effectiveness=ss.bernoulli(p=0.95),
             responders=dict(
                 stable_cst1=1,  # Proportion of agents with stable CST 1 who respond to treatment
                 stable_cst3=0.5,  # Proportion of agents with stable CST 3 who respond to treatment
@@ -415,8 +415,8 @@ class prevent_BV(ss.Intervention):
     
     def step(self):
         bv = self.sim.diseases.bv
+        self.set_responders(upper_age=self.t.dt)
         if self.pars.stop_year >= self.ti >= self.pars.start_year:
-            self.set_responders(upper_age=self.t.dt)
             # Identify eligible agents for prevention
             eligible_inds = self.check_eligibility()
             seeks_care = self.pars.p_seek_care.filter(eligible_inds)
