@@ -116,6 +116,29 @@ class treat_BV(ss.Intervention):
                 
         return p_tx_effect
     
+    @staticmethod
+    def p_responder(self, sim, uids):
+        """
+        Calculate the probability of responding to treatment based on stable CST.
+        """
+        bv = sim.diseases.bv
+        stable_cst_val = bv.stable_cst[uids]
+        p_responder = np.zeros_like(uids, dtype=float)
+        
+        # Apply the treatment response probabilities based on stable CST
+        p_responder[stable_cst_val == 1] = self.pars.responders["stable_cst1"]
+        p_responder[stable_cst_val == 3] = self.pars.responders["stable_cst3"]
+        p_responder[stable_cst_val == 4] = self.pars.responders["stable_cst4"]
+        
+        return p_responder
+    
+    def set_responders(self, upper_age=None):
+        sim = self.sim
+        bv = sim.diseases.bv
+        f_uids = bv._get_uids(upper_age=upper_age)
+        self.responder[f_uids] = self.p_responder.rvs(f_uids)
+        return
+        
     def __init__(self, *args, pars=None, eligibility=None, **kwargs):
         super().__init__(*args)
 
@@ -128,6 +151,11 @@ class treat_BV(ss.Intervention):
             tx_delay=ss.dur(1, "week"),  # Delay between symptoms and treatment
             tx_effect_delay=ss.dur(1, "week"),  # Delay between treatment and effect
             tx_doses=14,  # Number of doses of treatment administered (2x/day for 7 days)
+            responders=dict(
+                stable_cst1=1,  # Proportion of agents with stable CST 1 who respond to treatment
+                stable_cst3=1,  # Proportion of agents with stable CST 3 who respond to treatment
+                stable_cst4=0.5,  # Proportion of agents with stable CST 4 who respond to treatment
+            ),
             tx_effectiveness=0.95,  # Effectiveness of treatment
             HGT_decay=0,  # Half-life of treatment effect decay (in number of n_courses), by default no decay
             durable_cst1_change=False,
@@ -141,6 +169,7 @@ class treat_BV(ss.Intervention):
         self.eligibility = eligibility
 
         self.define_states(
+            ss.BoolArr("responder"), # Flag for agents who respond to treatment
             ss.FloatArr("ti_treated"),
             ss.FloatArr("orig_CST"),
             ss.BoolArr("on_tx"),
@@ -154,6 +183,7 @@ class treat_BV(ss.Intervention):
             ),  # Flag for ongoing post-treatment effect (durable CST change)
         )
         self.p_tx_effectiveness = ss.bernoulli(p=self.p_tx_effectiveness)
+        self.p_responder = ss.bernoulli(p=self.p_responder)
         return
 
     def init_results(self):
@@ -182,6 +212,7 @@ class treat_BV(ss.Intervention):
         super().init_post()
         sim = self.sim
         self.orig_CST[:] = sim.diseases.bv.stable_cst
+        self.set_responders()
 
     def check_eligibility(self):
         if self.eligibility is None:
@@ -214,6 +245,7 @@ class treat_BV(ss.Intervention):
     def step(self):
         bv = self.sim.diseases.bv
         if self.pars.stop_year >= self.ti >= self.pars.start_year:
+            self.set_responders(upper_age=self.t.dt)
             # Identify eligible agents for treatment
             eligible_inds = self.check_eligibility()
             seeks_care = self.pars.p_seek_care.filter(eligible_inds)
@@ -236,8 +268,8 @@ class treat_BV(ss.Intervention):
             self.on_tx[done_treated] = False
             bv.on_tx[done_treated] = False
             self.ti_treated[done_treated] = np.nan
-            
-            tx_effective = self.p_tx_effectiveness.filter(done_treated)
+            responders = self.responder.uids.intersect(done_treated)
+            tx_effective = self.p_tx_effectiveness.filter(responders)
             # Process each CST state
             if len(tx_effective):
                 # Get the stable CST values for the treated agents
