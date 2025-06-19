@@ -217,17 +217,34 @@ def bv_cases_scenarios_v2(use_calib=True):
     
     oleic_eligibility_general = lambda sim: sim.diseases.bv._get_uids(upper_age=50)
 
+    # Asymptomatic prenatal screening
+    asymptomatic_eligibility_prenatal = lambda sim: (   
+        (sim.demographics.pregnancy.ti_pregnant == sim.ti) & 
+        (sim.diseases.bv.cst4) & (~sim.diseases.bv.on_tx)
+    ).uids
     # Define interventions
     mtz = treat_BV(
         pars=sc.objdict(start_year=2024),
         name="MTZ Treatment",
     )
+    
     lbp = treat_BV(
-        pars=sc.objdict(start_year=2024, 
+        pars=sc.objdict(start_year=2024,
                         durable_cst1_change=True),
         name="LBP Treatment",
     )
     
+    lbp_with_oleic = treat_BV(
+        pars=sc.objdict(start_year=2024,
+                        responders=dict(
+                            stable_cst1=1,
+                            stable_cst3=1,
+                            stable_cst4=0.9
+                            ), 
+                        durable_cst1_change=True),
+        name="LBP Treatment with Oleic Acid",
+    )
+        
     oleic_prenatal = prevent_BV(
         pars=sc.objdict(start_year=2024, 
                         p_seek_care=ss.bernoulli(p=0.75)),
@@ -242,7 +259,7 @@ def bv_cases_scenarios_v2(use_calib=True):
         name="Oleic Acid General Prevention",
     )
 
-    duration = [12, 100]  # Only used for LBP
+    duration = [3, 12]  # Only used for LBP
     simulations = {}
 
     # Create sim base
@@ -263,6 +280,7 @@ def bv_cases_scenarios_v2(use_calib=True):
     sim = ss.Sim(**sim_args_copy)
     sim.label = f"MTZ"
     sims.append(sim)
+    # sim.run()
     
     # Now LBP
     for dur in duration:
@@ -274,7 +292,7 @@ def bv_cases_scenarios_v2(use_calib=True):
         sim.label = f"LBP - Duration {dur}"
         sims.append(sim)
         
-    # Now Oleic Acid interventions
+    # Now Oleic Acid with MTZ
     sim_args_copy = sc.dcp(sim_args)
     sim_args_copy["interventions"] += [mtz, oleic_prenatal, oleic_general]
     sim = ss.Sim(**sim_args_copy)
@@ -284,7 +302,7 @@ def bv_cases_scenarios_v2(use_calib=True):
     
     # Now Oleic Acid with LBP
     for dur in duration:
-        lbp_copy = sc.dcp(lbp)
+        lbp_copy = sc.dcp(lbp_with_oleic)
         lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
         sim_args_copy = sc.dcp(sim_args)
         sim_args_copy["interventions"] += [lbp_copy, oleic_prenatal, oleic_general]
@@ -622,7 +640,7 @@ def plot_ptbs(do_run=True, do_save=True, start_year=2025, end_year=2026):
     
     return
 
-def plot_bv_cases_v2(do_run=True, do_save=True, start_year=2025, end_year=2026):
+def plot_bv_cases_v2(do_run=True, do_save=True, start_year=2025, end_year=2030):
     if do_run:
         sims = bv_cases_scenarios_v2()
         if do_save:
@@ -677,7 +695,7 @@ def plot_bv_cases_v2(do_run=True, do_save=True, start_year=2025, end_year=2026):
     # Plot
     plt.figure(figsize=(10, 6))
     sns.barplot(data=df, x="px", y="bv_cases", hue="label", palette="Set2")
-    plt.ylabel("New BV Cases (2025–2026)")
+    plt.ylabel(f"New BV Cases ({start_year}–{end_year})")
     plt.xlabel(None)
     plt.legend(title="Treatment", bbox_to_anchor=(1.05, 1), loc="upper left")
     plt.tight_layout()
@@ -687,7 +705,7 @@ def plot_bv_cases_v2(do_run=True, do_save=True, start_year=2025, end_year=2026):
         
     plt.figure(figsize=(10, 6))
     sns.barplot(data=df, x="px", y="ptbs", hue="label", palette="Set2")
-    plt.ylabel("Total PTBs (2025–2026)")
+    plt.ylabel(f"Total PTBs ({start_year}–{end_year})")
     plt.xlabel(None)
     plt.legend(title="Treatment", bbox_to_anchor=(1.05, 1), loc="upper left")
     plt.tight_layout()
@@ -837,7 +855,7 @@ def plot_hiv_scenarios(do_run=True, do_save=True, start_year=2025, end_year=2030
 if __name__ == "__main__":
     # plot_ptbs(do_run=True)
     # plot_bv_cases(do_run=False)
-    plot_bv_cases_v2(do_run=True)
-    # plot_hiv_scenarios(do_run=True)
+    plot_bv_cases_v2(do_run=True)#, end_year=2026)
+    plot_hiv_scenarios(do_run=True)
     
     
