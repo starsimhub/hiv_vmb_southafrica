@@ -423,7 +423,7 @@ class prevent_BV(ss.Intervention):
             if len(seeks_care):
                 self.ti_treated[seeks_care] = self.ti
                 responders = self.responder.uids.intersect(seeks_care)
-                tx_effective = self.p_tx_effectiveness.filter(responders)
+                tx_effective = self.pars.p_tx_effectiveness.filter(responders)
                 if len(tx_effective):
                     bv.stable_cst[tx_effective] = 1  # Set stable CST to 1 for those who are effectively treated
                     bv.cst[tx_effective] = 1  # Set current CST to 1 for those who are effectively treated
