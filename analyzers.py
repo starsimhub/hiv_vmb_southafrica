@@ -113,3 +113,76 @@ class calibresults(ss.Analyzer):
     
     def step(self):
         return
+    
+
+class cst_distribution(ss.Analyzer):
+    """Analyzer to compute the distribution of CSTs in the population"""
+    
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        return
+    
+    def init_results(self):
+        """Initialize results"""
+        super().init_results()
+        results = [
+            ss.Result(
+                "stablecst1_prevalence_cst4",
+                label="Stable CST 1 prevalence in BV",
+                scale=False,
+            ),
+            ss.Result(
+                "stablecst3_prevalence_cst4",
+                label="Stable CST 3 prevalence in BV",
+                scale=False,
+            ),
+            ss.Result(
+                'stablecst4_prevalence_cst4',
+                label='Stable CST4 prevalence in BV',
+                scale=False
+            ),
+            ss.Result(
+                "stablecst1_prevalence_cst3",
+                label="Stable CST 1 prevalence in CST3",
+                scale=False,
+            ),
+            ss.Result(
+                "stablecst3_prevalence_cst3",
+                label="Stable CST 3 prevalence in CST3",
+                scale=False,
+            ),
+            ss.Result(
+                'stablecst4_prevalence_cst3',
+                label='Stable CST4 prevalence in CST3',
+                scale=False
+            ),
+            ]
+        self.define_results(*results)
+        return
+    
+    def step(self):
+        pass
+
+    def update_results(self):
+        """Update results"""
+        ti = self.ti
+        vmb = self.sim.diseases.bv
+        
+        def cond_prob(num, denom):
+            n_num = np.count_nonzero(num & denom)
+            n_denom = np.count_nonzero(denom)
+            return sc.safedivide(n_num, n_denom)
+        
+        # Stable CST distribution in CST 3 and CST 4
+        cst4 = vmb.cst4
+        cst3 = vmb.cst3
+        stable_cst4 = vmb.stable_cst4
+        stable_cst3 = vmb.stable_cst3
+        stable_cst1 = vmb.stable_cst1
+        
+        self.results['stablecst1_prevalence_cst4'][ti] = cond_prob(stable_cst1, cst4)
+        self.results['stablecst3_prevalence_cst4'][ti] = cond_prob(stable_cst3, cst4)
+        self.results['stablecst4_prevalence_cst4'][ti] = cond_prob(stable_cst4, cst4)
+        self.results['stablecst1_prevalence_cst3'][ti] = cond_prob(stable_cst1, cst3)
+        self.results['stablecst3_prevalence_cst3'][ti] = cond_prob(stable_cst3, cst3)
+        self.results['stablecst4_prevalence_cst3'][ti] = cond_prob(stable_cst4, cst3)

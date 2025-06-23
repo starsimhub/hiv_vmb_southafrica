@@ -4,6 +4,7 @@ import stisim as sti
 import pandas as pd
 import numpy as np
 from interventions import make_intvs, treat_BV, prevent_BV
+from analyzers import cst_distribution
 from pregnancy import Pregnancy  # rel_sus_ptb patch for bug
 from connectors import hiv_bv # rel_sus rel_trans patch for bug
 import matplotlib
@@ -147,7 +148,7 @@ def make_sim_components(
         intvs = [treat_BV(name="Default_Treatment", 
                          pars=dict(stop_year=2024), **time_units)]
         
-    analyzer = []
+    analyzer = [cst_distribution()]
 
     sim_args.update(dict(
         people=ppl,
@@ -201,9 +202,12 @@ def load_calib_pars(calib, i=0):
 
     return dict(hiv_pars=hiv_pars, nw_pars=nw_pars, vmb_pars=vmb_pars, connector_pars=connector_pars)
 
-def bv_cases_scenarios_v2(use_calib=True):
+def bv_cases_scenarios_v2(use_calib=True, calib_file=None):
     if use_calib:
-        calib = sc.loadobj("results/southafrica_calib_BV_may29.obj")
+        if calib_file is None:
+            calib_file = 'southafrica_calib_BV_may29'
+            
+        calib = sc.loadobj(f"results/{calib_file}.obj")
         calib_pars = load_calib_pars(calib, i=0)
         vmb_pars = calib_pars["vmb_pars"]
         nw_pars = calib_pars["nw_pars"]
@@ -216,12 +220,9 @@ def bv_cases_scenarios_v2(use_calib=True):
         ).uids
     
     oleic_eligibility_general = lambda sim: sim.diseases.bv._get_uids(upper_age=50)
-
-    # Asymptomatic prenatal screening
-    asymptomatic_eligibility_prenatal = lambda sim: (   
-        (sim.demographics.pregnancy.ti_pregnant == sim.ti) & 
-        (sim.diseases.bv.cst4) & (~sim.diseases.bv.on_tx)
-    ).uids
+    oleic_eligibility_lbp = lambda sim: (sim.interventions['LBP Treatment'].on_tx).uids
+    oleic_eligibility_mtz = lambda sim: (sim.interventions['MTZ Treatment'].on_tx).uids
+    
     # Define interventions
     mtz = treat_BV(
         pars=sc.objdict(start_year=2024),
@@ -234,15 +235,18 @@ def bv_cases_scenarios_v2(use_calib=True):
         name="LBP Treatment",
     )
     
-    lbp_with_oleic = treat_BV(
+    oleic_with_lbp = prevent_BV(
         pars=sc.objdict(start_year=2024,
-                        responders=dict(
-                            stable_cst1=1,
-                            stable_cst3=1,
-                            stable_cst4=0.9
-                            ), 
-                        durable_cst1_change=True),
-        name="LBP Treatment with Oleic Acid",
+                        p_seek_care=ss.bernoulli(p=0.95)),
+        eligibility=oleic_eligibility_lbp,
+        name="Oleic Acid with LBP Treatment",
+    )
+    
+    oleic_with_mtz = prevent_BV(
+        pars=sc.objdict(start_year=2024,
+                        p_seek_care=ss.bernoulli(p=0.95)),
+        eligibility=oleic_eligibility_mtz,
+        name="Oleic Acid with MTZ Treatment",
     )
         
     oleic_prenatal = prevent_BV(
@@ -259,19 +263,8 @@ def bv_cases_scenarios_v2(use_calib=True):
         name="Oleic Acid General Prevention",
     )
     
-    mtz_prenatal_screening = treat_BV( 
-        pars=sc.objdict(start_year=2024),
-        eligibility=asymptomatic_eligibility_prenatal,
-    )
-    
-    lbp_prenatal_screening = treat_BV(
-        pars=sc.objdict(start_year=2024,  
-                        durable_cst1_change=True,
-                        ),
-        eligibility=asymptomatic_eligibility_prenatal,
-    )
 
-    duration = [3, 12]  # Only used for LBP
+    duration = [6, 100]  # Only used for LBP
     simulations = {}
 
     # Create sim base
@@ -294,58 +287,36 @@ def bv_cases_scenarios_v2(use_calib=True):
     sims.append(sim)
     # sim.run()
     
-    # # Now MTZ SoC plus asymptomatic prenatal screening
-    # sim_args_copy = sc.dcp(sim_args)
-    # sim_args_copy["interventions"] += [mtz, mtz_prenatal_screening]
-    # sim = ss.Sim(**sim_args_copy)
-    # sim.label = f"MTZ SOC + Prenatal Screening"
-    # sims.append(sim)
-    
     # Now LBP
-    for scen in ['']:#, ' + Prenatal Screening']:
-        for dur in duration:
-            lbp_copy = sc.dcp(lbp)
-            lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
-            sim_args_copy = sc.dcp(sim_args)
-            sim_args_copy["interventions"] += [lbp_copy]
-            if scen == 'Prenatal Screening':
-                lbp_prenatal_copy = sc.dcp(lbp_prenatal_screening)
-                lbp_prenatal_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
-                sim_args_copy["interventions"] += [lbp_prenatal_copy]
-            sim = ss.Sim(**sim_args_copy)
-            sim.label = f"LBP{scen} - Duration {dur}"
-            sims.append(sim)
+    for dur in duration:
+        lbp_copy = sc.dcp(lbp)
+        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+        sim_args_copy = sc.dcp(sim_args)
+        sim_args_copy["interventions"] += [lbp_copy]
+        sim = ss.Sim(**sim_args_copy)
+        sim.label = f"LBP - Duration {dur}"
+        sims.append(sim)
+        
     
     # Now Oleic Acid with MTZ
     sim_args_copy = sc.dcp(sim_args)
-    sim_args_copy["interventions"] += [mtz, oleic_prenatal, oleic_general]
+    sim_args_copy["interventions"] += [mtz, oleic_with_mtz, oleic_prenatal, oleic_general]
     sim = ss.Sim(**sim_args_copy)
     sim.label = f"MTZ SOC - Oleic Acid"
     sims.append(sim)
     # sim.run()
     
-    # # Now MTZ with Oleic Acid and prenatal screening
-    # sim_args_copy = sc.dcp(sim_args)
-    # sim_args_copy["interventions"] += [mtz, mtz_prenatal_screening, oleic_prenatal, oleic_general]
-    # sim = ss.Sim(**sim_args_copy)
-    # sim.label = f"MTZ SOC + Prenatal Screening - Oleic Acid"
-    # sims.append(sim)
     
     # Now Oleic Acid with LBP
-    for scen in ['']:#, ' + Prenatal Screening']:
-        for dur in duration:
-            lbp_copy = sc.dcp(lbp_with_oleic)
-            lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
-            sim_args_copy = sc.dcp(sim_args)
-            sim_args_copy["interventions"] += [lbp_copy, oleic_prenatal, oleic_general]
-            if scen == 'Prenatal Screening':
-                lbp_prenatal_copy = sc.dcp(lbp_prenatal_screening)
-                lbp_prenatal_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
-                sim_args_copy["interventions"] += [lbp_prenatal_copy]
-            
-            sim = ss.Sim(**sim_args_copy)
-            sim.label = f"LBP{scen} - Duration {dur} - Oleic Acid"
-            sims.append(sim)
+    for dur in duration:
+        lbp_copy = sc.dcp(lbp)
+        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+        sim_args_copy = sc.dcp(sim_args)
+        sim_args_copy["interventions"] += [lbp_copy, oleic_with_lbp, oleic_prenatal, oleic_general]
+        sim = ss.Sim(**sim_args_copy)
+        sim.label = f"LBP - Duration {dur} - Oleic Acid"
+        sims.append(sim)
+        
     
     ss.parallel(sims)
     for sim in sims:
@@ -677,15 +648,30 @@ def plot_ptbs(do_run=True, do_save=True, start_year=2025, end_year=2026):
     
     return
 
-def plot_bv_cases_v2(do_run=True, do_save=True, start_year=2025, end_year=2030):
+def plot_bv_cases_v2(do_run=True, do_save=True, start_year=2025, end_year=2030, calib_file=None):
     if do_run:
-        sims = bv_cases_scenarios_v2()
+        sims = bv_cases_scenarios_v2(calib_file=calib_file)
         if do_save:
             sc.saveobj("results/bv_cases_sims_v2.obj", sims)
     else:
         sims = sc.loadobj("results/bv_cases_sims_v2.obj")
     
     rows = []
+    
+    fig, axes = plt.subplots(ncols=2, figsize=(10, 6), sharey=True)
+    sim = sims[("MTZ SOC", None, None)]
+    axes[1].plot(sim.timevec, sim.cst_distribution_stablecst1_prevalence_cst4, label="Stable CST1")
+    axes[1].plot(sim.timevec, sim.cst_distribution_stablecst3_prevalence_cst4, label="Stable CST3")
+    axes[1].plot(sim.timevec, sim.cst_distribution_stablecst4_prevalence_cst4, label="Stable CST4")
+    axes[1].set_title("CST 4")
+    axes[0].plot(sim.timevec, sim.cst_distribution_stablecst1_prevalence_cst3, label="Stable CST1")
+    axes[0].plot(sim.timevec, sim.cst_distribution_stablecst3_prevalence_cst3, label="Stable CST3")
+    axes[0].plot(sim.timevec, sim.cst_distribution_stablecst4_prevalence_cst3, label="Stable CST4")
+    axes[0].set_title("CST 3")
+    axes[0].legend(title=f"Stable CST Type", loc="upper left")
+    fig.suptitle(calib_file)
+    plt.savefig(f"figures/cst_type_dist_{calib_file}.png", dpi=150)
+    
     fig, axes = plt.subplots(ncols=3, figsize=(10, 6), sharey=True)
 
     for (tx_name, dur, px_name), sim in sims.items():
@@ -719,7 +705,7 @@ def plot_bv_cases_v2(do_run=True, do_save=True, start_year=2025, end_year=2030):
         ax.set_xlabel("Year")
         ax.set_ylim(0, 1)
         sc.SIticks(ax)
-    plt.savefig("figures/cst_prev_ts.png", dpi=150)
+    plt.savefig(f"figures/cst_prev_ts_{calib_file}.png", dpi=150)
 
     df = pd.DataFrame(rows)
 
@@ -739,7 +725,7 @@ def plot_bv_cases_v2(do_run=True, do_save=True, start_year=2025, end_year=2030):
     plt.tight_layout()
 
     if do_save:
-        plt.savefig("figures/bv_cases.png", dpi=150)
+        plt.savefig(f"figures/bv_cases_{calib_file}.png", dpi=150)
         
     plt.figure(figsize=(10, 6))
     sns.barplot(data=df, x="px", y="ptbs", hue="label", palette="Set2")
@@ -749,7 +735,7 @@ def plot_bv_cases_v2(do_run=True, do_save=True, start_year=2025, end_year=2030):
     plt.tight_layout()
 
     if do_save:
-        plt.savefig("figures/ptbs.png", dpi=150)
+        plt.savefig(f"figures/ptbs_{calib_file}.png", dpi=150)
         
     print('iamhere')
     
@@ -893,7 +879,8 @@ def plot_hiv_scenarios(do_run=True, do_save=True, start_year=2025, end_year=2030
 if __name__ == "__main__":
     # plot_ptbs(do_run=True)
     # plot_bv_cases(do_run=False)
-    plot_bv_cases_v2(do_run=True)#, end_year=2026)
+    plot_bv_cases_v2(do_run=True, calib_file='southafrica_calib_BV_jun23')
+    plot_bv_cases_v2(do_run=True, calib_file='southafrica_calib_BV_may29')
     plot_hiv_scenarios(do_run=True)
     
     
