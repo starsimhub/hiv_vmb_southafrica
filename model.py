@@ -73,6 +73,7 @@ def make_sim_components(
     vmb_pars=None,
     hiv_pars=None,
     nw_pars=None,
+    mtz_pars=None,
     bv_enabled=False,
     art_coverage=0.8,
     mtz_coverage=0.5,
@@ -159,7 +160,7 @@ def make_sim_components(
     analyzer = []
 
     if bv_enabled:
-        intvs = make_intvs(art_coverage=art_coverage, time_units=time_units)
+        intvs = make_intvs(mtz_pars=mtz_pars, art_coverage=art_coverage, time_units=time_units)
         resultanalyzer = calibresults()
         analyzer.append(resultanalyzer)
     else:
@@ -174,6 +175,7 @@ def make_sim(
     vmb_pars=None,
     hiv_pars=None,
     nw_pars=None,
+    mtz_pars=None,
     verbose=1 / 12,
     bv_enabled=False,
     art_coverage=0.9,#7,
@@ -189,6 +191,7 @@ def make_sim(
             vmb_pars=vmb_pars,
             hiv_pars=hiv_pars,
             nw_pars=nw_pars,
+            mtz_pars=mtz_pars,
             bv_enabled=bv_enabled,
             art_coverage=art_coverage,
             mtz_coverage=mtz_coverage,

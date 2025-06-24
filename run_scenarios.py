@@ -671,7 +671,15 @@ def plot_bv_cases_v2(do_run=True, do_save=True, start_year=2025, end_year=2030, 
     axes[0].legend(title=f"Stable CST Type", loc="upper left")
     fig.suptitle(calib_file)
     plt.savefig(f"figures/cst_type_dist_{calib_file}.png", dpi=150)
-    
+
+    fig, ax = plt.subplots(figsize=(10, 6))
+    sim = sims[("MTZ SOC", None, None)]
+    ax.plot(sim.timevec, sim.bv_new_infections, label="Total new BV infections")
+    ax.plot(sim.timevec, sim.bv_new_sexually_acquired_infections, label="New sexually-acquired BV infections")
+    ax.legend(title=f"Infection type", loc="upper left")
+    fig.suptitle(calib_file)
+    plt.savefig(f"figures/BV_infection_type_{calib_file}.png", dpi=150)
+
     fig, axes = plt.subplots(ncols=3, figsize=(10, 6), sharey=True)
 
     for (tx_name, dur, px_name), sim in sims.items():
@@ -882,5 +890,6 @@ if __name__ == "__main__":
     plot_bv_cases_v2(do_run=True, calib_file='southafrica_calib_BV_jun23')
     plot_bv_cases_v2(do_run=True, calib_file='southafrica_calib_BV_may29')
     plot_hiv_scenarios(do_run=True)
+    
     
     
