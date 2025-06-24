@@ -89,9 +89,9 @@ def hiv_intvs(art_coverage=0.97, time_units=None):
 
     return interventions
 
-def make_intvs(BV_pars=None, art_coverage=None, time_units=None):
+def make_intvs(mtz_pars=None, art_coverage=None, time_units=None):
     hiv = hiv_intvs(art_coverage=art_coverage, time_units=time_units)
-    mtz = treat_BV(pars=BV_pars, **time_units)
+    mtz = treat_BV(pars=mtz_pars, **time_units)
     
     interventions = hiv + [mtz]
     return interventions 
