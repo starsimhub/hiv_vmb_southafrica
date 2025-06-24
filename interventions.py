@@ -184,6 +184,7 @@ class treat_BV(ss.Intervention):
         )
         self.p_tx_effectiveness = ss.bernoulli(p=self.p_tx_effectiveness)
         self.p_responder = ss.bernoulli(p=self.p_responder)
+        self.just_treated = ss.uids() # List to track agents who have just been treated
         return
 
     def init_results(self):
@@ -243,6 +244,9 @@ class treat_BV(ss.Intervention):
         return dur_stable_cst_change
 
     def step(self):
+        
+        # Reset list of just treated agents
+        self.just_treated = ss.uids()
         bv = self.sim.diseases.bv
         self.set_responders(upper_age=self.t.dt)
         if self.pars.stop_year >= self.ti >= self.pars.start_year:
@@ -265,6 +269,8 @@ class treat_BV(ss.Intervention):
         # Identify agents who have completed treatment
         done_treated = (self.on_tx & (self.ti_treated <= self.ti)).uids
         if len(done_treated):
+            # Add all agents who have completed treatment to the list of just treated
+            self.just_treated = done_treated
             self.on_tx[done_treated] = False
             bv.on_tx[done_treated] = False
             self.ti_treated[done_treated] = np.nan
@@ -431,6 +437,14 @@ class prevent_BV(ss.Intervention):
                     self.on_tx[seeks_care] = True
                     self.results["new_doses"][self.ti] += len(seeks_care)
                     self.results["new_treated"][self.ti] += len(seeks_care)
+                    
+                    # Update LBP intervention if it exists
+                    if 'LBP Treatment' in self.sim.interventions: # TODO: make this more robust!
+                        # Turn off the post-treatment effect for LBP Treatment so that they never return to original CST
+                        self.sim.interventions['LBP Treatment'].post_tx_effect[tx_effective] = False
+                        self.sim.interventions['LBP Treatment'].ti_return_stable_cst[tx_effective] = np.nan
+                    
+                    # Update pregnancy module
                     if "pregnancy" in self.sim.demographics:
                         self.sim.demographics.pregnancy.rel_sus_ptb[
                                     tx_effective

@@ -71,6 +71,7 @@ def make_sim_components(
     vmb_pars=None,
     hiv_pars=None,
     nw_pars=None,
+    mtz_pars=None,
     hiv_enabled=False,
     art_coverage=None,
     connector_pars=None,
@@ -143,10 +144,10 @@ def make_sim_components(
     # Interventions and analyzers
     ####################################################################################################################
     if hiv_enabled:
-        intvs = make_intvs(art_coverage=art_coverage, time_units=time_units)
+        intvs = make_intvs(mtz_pars=mtz_pars, art_coverage=art_coverage, time_units=time_units)
     else:
         intvs = [treat_BV(name="Default_Treatment", 
-                         pars=dict(stop_year=2024), **time_units)]
+                         pars=sc.mergedicts(dict(stop_year=2024), mtz_pars), **time_units)]
         
     analyzer = [cst_distribution()]
 
@@ -167,6 +168,12 @@ def load_calib_pars(calib, i=0):
     nw_pars = {}
     vmb_pars = {}
     connector_pars = {}
+    mtz_pars = {}
+    mtz_pars["responders"] = dict(
+        stable_cst1=1,  
+        stable_cst3=1,
+        stable_cst4=0.5,
+    )
 
     p_cst_change = {}
 
@@ -191,6 +198,8 @@ def load_calib_pars(calib, i=0):
                 vmb_pars[key] = ss.beta(v, "month")
             else:
                 vmb_pars[key] = v
+        elif k.startswith("mtz_"):
+            mtz_pars["responders"]['stable_cst4'] = v
 
     if p_cst_change:
         vmb_pars["p_cst_change"] = p_cst_change
@@ -200,7 +209,7 @@ def load_calib_pars(calib, i=0):
         cst4 = 1 - cst1 - cst3
         vmb_pars["stable_cst_distribution"] = ss.choice( [1, 3, 4], p=[cst1, cst3, cst4])
 
-    return dict(hiv_pars=hiv_pars, nw_pars=nw_pars, vmb_pars=vmb_pars, connector_pars=connector_pars)
+    return dict(hiv_pars=hiv_pars, nw_pars=nw_pars, vmb_pars=vmb_pars, connector_pars=connector_pars, mtz_pars=mtz_pars)
 
 def bv_cases_scenarios_v2(use_calib=True, calib_file=None):
     if use_calib:
@@ -211,8 +220,11 @@ def bv_cases_scenarios_v2(use_calib=True, calib_file=None):
         calib_pars = load_calib_pars(calib, i=0)
         vmb_pars = calib_pars["vmb_pars"]
         nw_pars = calib_pars["nw_pars"]
+        mtz_pars = calib_pars["mtz_pars"]
+        
     else:
         vmb_pars = None
+        mtz_pars = None
 
     # Define eligibility criteria
     oleic_eligibility_prenatal = lambda sim: (
@@ -220,18 +232,18 @@ def bv_cases_scenarios_v2(use_calib=True, calib_file=None):
         ).uids
     
     oleic_eligibility_general = lambda sim: sim.diseases.bv._get_uids(upper_age=50)
-    oleic_eligibility_lbp = lambda sim: (sim.interventions['LBP Treatment'].on_tx).uids
-    oleic_eligibility_mtz = lambda sim: (sim.interventions['MTZ Treatment'].on_tx).uids
+    oleic_eligibility_lbp = lambda sim: sim.interventions['LBP Treatment'].just_treated # TODO: these are not working bc treatment has not yet taken effect for women `on_tx`
+    oleic_eligibility_mtz = lambda sim: sim.interventions['MTZ Treatment'].just_treated # TODO: these are not working bc treatment has not yet taken effect for women `on_tx`
     
     # Define interventions
     mtz = treat_BV(
-        pars=sc.objdict(start_year=2024),
+        pars=sc.mergedicts(sc.objdict(start_year=2024), mtz_pars),
         name="MTZ Treatment",
     )
     
     lbp = treat_BV(
-        pars=sc.objdict(start_year=2024,
-                        durable_cst1_change=True),
+        pars=sc.mergedicts(sc.objdict(start_year=2024,
+                        durable_cst1_change=True), mtz_pars),
         name="LBP Treatment",
     )
     
@@ -274,6 +286,7 @@ def bv_cases_scenarios_v2(use_calib=True, calib_file=None):
         stop=2030,
         vmb_pars=vmb_pars,
         nw_pars=nw_pars,
+        mtz_pars=mtz_pars,
         hiv_enabled=False,
     )
 
@@ -316,6 +329,7 @@ def bv_cases_scenarios_v2(use_calib=True, calib_file=None):
         sim = ss.Sim(**sim_args_copy)
         sim.label = f"LBP - Duration {dur} - Oleic Acid"
         sims.append(sim)
+        # sim.run()
         
     
     ss.parallel(sims)
@@ -887,8 +901,12 @@ def plot_hiv_scenarios(do_run=True, do_save=True, start_year=2025, end_year=2030
 if __name__ == "__main__":
     # plot_ptbs(do_run=True)
     # plot_bv_cases(do_run=False)
-    plot_bv_cases_v2(do_run=True, calib_file='southafrica_calib_BV_jun23')
+    
     plot_bv_cases_v2(do_run=True, calib_file='southafrica_calib_BV_may29')
+    
+    plot_bv_cases_v2(do_run=True, calib_file='southafrica_calib_BV_jun24')
+    plot_bv_cases_v2(do_run=True, calib_file='southafrica_calib_BV_jun23')
+    
     plot_hiv_scenarios(do_run=True)
     
     
