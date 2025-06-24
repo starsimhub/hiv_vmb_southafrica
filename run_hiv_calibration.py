@@ -50,7 +50,7 @@ def build_sim(sim, calib_pars, **kwargs):
     interventions = ss.ndict(sim.pars.interventions)
     hiv = diseases.hiv
     nw = nets.structuredsexual
-    mtz = interventions.mtz
+    mtz = interventions.treat_bv
     hiv_bv = None
     vmb = None
 
