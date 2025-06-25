@@ -130,12 +130,52 @@ def plot_goodness_of_fit(calib):
     plt.savefig("figures/calib_gof.png", dpi=100)
     return
 
+def plot_parameter_comparison(calib_dict):
+    dfs = sc.autolist()
+    for key, calib in calib_dict.items():
+        df = calib.df.sort_values(by="mismatch").head(1)
+        # Add calibration date as a column
+        df["Calibration Date"] = key
+        # Filter out columns that are not parameters
+        param_cols = [col for col in df.columns if col not in ["index", "mismatch",
+                                                             'hiv_beta', 'hiv_bv_rel_sus_hiv_bv',
+                                                             'hiv_bv_rel_trans_hiv_bv', 'vmb_beta_m2f',
+                                                             'vmb_rel_beta_f2m', 'vmb_stable_cst_distribution_cst1',
+                                                             'vmb_p_cst_change_cst1']]
+        df = df[param_cols]
+        # set index to calibration date
+        df = df.reset_index(drop=True)  # Reset index to avoid multi-index issues
+        # where value is NaN, set to 0
+        
+        dfs.append(df)
+    
+    # convert to DataFrame
+    df_combined = pd.concat(dfs).set_index("Calibration Date")
+    df_combined = df_combined.fillna(0.5) # # Set NaN values to 0.5 for plotting
+    param_cols = df_combined.columns.tolist()
+    n_params = len(param_cols)
+    ncols = 2
+    nrows = int(np.ceil(n_params / ncols))
+    fig, axes = plt.subplots(nrows, ncols, figsize=(12, 4 * nrows))
+    axes = axes.flatten()
+
+    for ax, param in zip(axes, param_cols):
+        ax.plot(df_combined.index, df_combined[param], marker='o', markersize=10, color="skyblue", linestyle='None')
+        ax.set_xlabel("Calibration Date")
+        ax.set_title(param)
+        
+    fig.tight_layout(h_pad=3.0)
+    plt.savefig("figures/calib_params_compare.png", dpi=100)  
+    return
+
 def plot_parameter_histograms(calib):
     """
     Plot histograms for each calibration parameter (excluding 'index' and 'mismatch')
     using only the top 100 trials with the lowest mismatch (i.e., best GOF).
     """
-    df_top = calib.df.sort_values(by="mismatch").head(50)
+    mismatch_cutoff = 100  # Set a cutoff for mismatch to filter out poor fits
+    df_top = calib.df[calib.df["mismatch"] < mismatch_cutoff]
+    # df_top = calib.df.sort_values(by="mismatch").head(100)
     # filtered_df = calib.df[calib.df["mismatch"] < mismatch_cutoff]
 
     param_cols = [col for col in df_top.columns if col not in ["index", "mismatch"]]
@@ -172,11 +212,11 @@ def plot_parameter_histograms(calib):
 
 def plot_calibration_spaghetti(calib, start_year=1990, end_year=2025):
     result_map_ts = {
-        "hiv_n_infected": "PLHIV",
+        # "hiv_n_infected": "PLHIV",
         "hiv_new_infections": "HIV infections",
-        "hiv_new_deaths": "HIV deaths",
-        "hiv_prevalence_15_49": "HIV prevalence (15-49)",
-        "n_alive": "Total Alive",
+        # "hiv_new_deaths": "HIV deaths",
+        # "hiv_prevalence_15_49": "HIV prevalence (15-49)",
+        # "n_alive": "Total Alive",
     }
     result_map_static = {
         "calibresults_cst1_prevalence_hiv_neg": "CST1 prev (HIV-)",
@@ -240,11 +280,29 @@ def plot_calibration_spaghetti(calib, start_year=1990, end_year=2025):
 
 # %% Run as a script
 if __name__ == "__main__":
+    calib_june23 = sc.loadobj("results/southafrica_calib_BV_jun23.obj")
+    calib_may29 = sc.loadobj("results/southafrica_calib_BV_may29.obj")
+    calib_june24 = sc.loadobj("results/southafrica_calib_BV_jun24.obj")
+    # calib = sc.loadobj("results/southafrica_calib_BV_jun23.obj")
+    
+    calib_dict = {
+        
+        
+        "may29": calib_may29,
+        "june23": calib_june23,
+        "june24": calib_june24,
+    }
+    print(f'Best pars for June 24 are {calib_june24.best_pars}')
+    print(f'Best pars for June 23 are {calib_june23.best_pars}')
+    print(f'Best pars for May 29 are {calib_may29.best_pars}')
 
-    calib = sc.loadobj("results/southafrica_calib_BV_jun23.obj")
-    plot_parameter_histograms(calib)
-    plot_calibration(calib, mismatch_cutoff=100)
-    plot_goodness_of_fit(calib)
+    plot_parameter_comparison(calib_dict)
+    
+    plot_parameter_histograms(calib_june24)
+    plot_calibration(calib_june24, mismatch_cutoff=100)
+    plot_goodness_of_fit(calib_june24)
+    
+    
     
     # plot_calibration_spaghetti(calib)
     print("Done.")
