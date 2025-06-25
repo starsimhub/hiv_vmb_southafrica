@@ -308,7 +308,7 @@ class treat_BV(ss.Intervention):
                 if "pregnancy" in self.sim.demographics:
                     self.sim.demographics.pregnancy.rel_sus_ptb[
                                 tx_effective
-                            ] = 1
+                            ] = 0.5
                     cst_pregnant_uids = tx_effective[
                                 self.sim.demographics.pregnancy.pregnant[tx_effective]
                             ]
@@ -327,6 +327,10 @@ class treat_BV(ss.Intervention):
             if len(treatment_waned):
                 bv.stable_cst[treatment_waned] = self.orig_CST[treatment_waned]
                 self.post_tx_effect[treatment_waned] = False
+                if "pregnancy" in self.sim.demographics:
+                    self.sim.demographics.pregnancy.rel_sus_ptb[
+                                treatment_waned
+                            ] = 1
         return
 
     
@@ -434,7 +438,6 @@ class prevent_BV(ss.Intervention):
                     bv.stable_cst[tx_effective] = 1  # Set stable CST to 1 for those who are effectively treated
                     bv.cst[tx_effective] = 1  # Set current CST to 1 for those who are effectively treated
 
-                    self.on_tx[seeks_care] = True
                     self.results["new_doses"][self.ti] += len(seeks_care)
                     self.results["new_treated"][self.ti] += len(seeks_care)
                     
@@ -448,7 +451,7 @@ class prevent_BV(ss.Intervention):
                     if "pregnancy" in self.sim.demographics:
                         self.sim.demographics.pregnancy.rel_sus_ptb[
                                     tx_effective
-                                ] = 1
+                                ] = 0.5
                         cst_pregnant_uids = tx_effective[
                                     self.sim.demographics.pregnancy.pregnant[tx_effective]
                                 ]

@@ -211,7 +211,7 @@ def load_calib_pars(calib, i=0):
 
     return dict(hiv_pars=hiv_pars, nw_pars=nw_pars, vmb_pars=vmb_pars, connector_pars=connector_pars, mtz_pars=mtz_pars)
 
-def bv_cases_scenarios_v2(use_calib=True, calib_file=None):
+def bv_cases_scenarios_v2(use_calib=True, calib_file=None, n_agents=10e3):
     if use_calib:
         if calib_file is None:
             calib_file = 'southafrica_calib_BV_may29'
@@ -232,8 +232,8 @@ def bv_cases_scenarios_v2(use_calib=True, calib_file=None):
         ).uids
     
     oleic_eligibility_general = lambda sim: sim.diseases.bv._get_uids(upper_age=50)
-    oleic_eligibility_lbp = lambda sim: sim.interventions['LBP Treatment'].just_treated # TODO: these are not working bc treatment has not yet taken effect for women `on_tx`
-    oleic_eligibility_mtz = lambda sim: sim.interventions['MTZ Treatment'].just_treated # TODO: these are not working bc treatment has not yet taken effect for women `on_tx`
+    oleic_eligibility_lbp = lambda sim: sim.interventions['LBP Treatment'].just_treated 
+    oleic_eligibility_mtz = lambda sim: sim.interventions['MTZ Treatment'].just_treated 
     
     # Define interventions
     mtz = treat_BV(
@@ -281,9 +281,9 @@ def bv_cases_scenarios_v2(use_calib=True, calib_file=None):
 
     # Create sim base
     sim_args = make_sim_components(
-        n_agents=2000,
+        n_agents=n_agents,
         start=1990,
-        stop=2030,
+        stop=2040,
         vmb_pars=vmb_pars,
         nw_pars=nw_pars,
         mtz_pars=mtz_pars,
@@ -313,9 +313,9 @@ def bv_cases_scenarios_v2(use_calib=True, calib_file=None):
     
     # Now Oleic Acid with MTZ
     sim_args_copy = sc.dcp(sim_args)
-    sim_args_copy["interventions"] += [mtz, oleic_with_mtz, oleic_prenatal, oleic_general]
+    sim_args_copy["interventions"] += [mtz, oleic_with_mtz]#, oleic_prenatal, oleic_general]
     sim = ss.Sim(**sim_args_copy)
-    sim.label = f"MTZ SOC - Oleic Acid"
+    sim.label = f"MTZ SOC - Oleic Acid w/ Tx"
     sims.append(sim)
     # sim.run()
     
@@ -325,11 +325,30 @@ def bv_cases_scenarios_v2(use_calib=True, calib_file=None):
         lbp_copy = sc.dcp(lbp)
         lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
         sim_args_copy = sc.dcp(sim_args)
-        sim_args_copy["interventions"] += [lbp_copy, oleic_with_lbp, oleic_prenatal, oleic_general]
+        sim_args_copy["interventions"] += [lbp_copy, oleic_with_lbp]#, oleic_prenatal, oleic_general]
         sim = ss.Sim(**sim_args_copy)
-        sim.label = f"LBP - Duration {dur} - Oleic Acid"
+        sim.label = f"LBP - Duration {dur} - Oleic Acid w/ Tx"
         sims.append(sim)
         # sim.run()
+    
+     # Now Oleic Acid with MTZ and Prophylactically
+    sim_args_copy = sc.dcp(sim_args)
+    sim_args_copy["interventions"] += [mtz, oleic_with_mtz, oleic_prenatal, oleic_general]
+    sim = ss.Sim(**sim_args_copy)
+    sim.label = f"MTZ SOC - Oleic Acid w/ Tx and Px"
+    sims.append(sim)
+    # sim.run()
+    
+    
+    # Now Oleic Acid with LBP and Prophylactically
+    for dur in duration:
+        lbp_copy = sc.dcp(lbp)
+        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+        sim_args_copy = sc.dcp(sim_args)
+        sim_args_copy["interventions"] += [lbp_copy, oleic_with_lbp, oleic_prenatal, oleic_general]
+        sim = ss.Sim(**sim_args_copy)
+        sim.label = f"LBP - Duration {dur} - Oleic Acid w/ Tx and Px"
+        sims.append(sim)
         
     
     ss.parallel(sims)
@@ -662,7 +681,7 @@ def plot_ptbs(do_run=True, do_save=True, start_year=2025, end_year=2026):
     
     return
 
-def plot_bv_cases_v2(do_run=True, do_save=True, start_year=2025, end_year=2030, calib_file=None):
+def plot_bv_cases_v2(do_run=True, do_save=True, start_year=2025, end_year=2040, calib_file=None):
     if do_run:
         sims = bv_cases_scenarios_v2(calib_file=calib_file)
         if do_save:
@@ -699,14 +718,14 @@ def plot_bv_cases_v2(do_run=True, do_save=True, start_year=2025, end_year=2030, 
     for (tx_name, dur, px_name), sim in sims.items():
         label =  f'{tx_name} {dur.strip('Duration ')+'m' if dur is not None else ''}{', ' + px_name if px_name is not None else ''}' 
         axes[0].plot(sim.timevec[30:], sim.bv_cst1_prevalence[30:], label=label)
-        axes[1].plot(sim.timevec[30:], sim.bv_cst3_prevalence[30:])#, label=f"{tx_name} ({dur}, {px_name})")
-        axes[2].plot(sim.timevec[30:], sim.bv_cst4_prevalence[30:])#, label=f"{tx_name} ({dur}, {px_name})")
+        axes[1].plot(sim.timevec[30:], sim.bv_cst3_prevalence[30:], label=label)#, label=f"{tx_name} ({dur}, {px_name})")
+        axes[2].plot(sim.timevec[30:], sim.bv_cst4_prevalence[30:], label=label)#, label=f"{tx_name} ({dur}, {px_name})")
         yearvec = sim.timevec
         t_start = sc.findfirst(yearvec, start_year)
         t_end = sc.findlast(yearvec, end_year)
-        bv_cases = np.sum(sim.bv_new_infections[t_start:t_end + 1])
-        treated = np.sum(sim.bv_new_treated[t_start:t_end + 1])
-        ptbs = np.sum(sim.pregnancy_ptbs[t_start:t_end + 1])
+        bv_cases = np.sum(sim.bv_new_infections[t_start:t_end])
+        treated = np.sum(sim.bv_new_treated[t_start:t_end])
+        ptbs = np.sum(sim.pregnancy_ptbs[t_start:t_end])
 
         rows.append(dict(
             tx=tx_name,
@@ -717,7 +736,7 @@ def plot_bv_cases_v2(do_run=True, do_save=True, start_year=2025, end_year=2030, 
             ptbs=ptbs,
         ))
     
-    axes[0].legend(title="Intervention", loc="upper left")
+    axes[2].legend(title="Intervention", loc="upper right", ncols=3)
     # axes[1].set_xlabel("Year")
     axes[0].set_ylabel("Prevalence")
     axes[0].set_title("CST1")
@@ -729,6 +748,17 @@ def plot_bv_cases_v2(do_run=True, do_save=True, start_year=2025, end_year=2030, 
         sc.SIticks(ax)
     plt.savefig(f"figures/cst_prev_ts_{calib_file}.png", dpi=150)
 
+    fig, ax = plt.subplots(figsize=(10, 6))
+    for (tx_name, dur, px_name), sim in sims.items():
+        label =  f'{tx_name} {dur.strip('Duration ')+'m' if dur is not None else ''}{', ' + px_name if px_name is not None else ''}' 
+        ax.plot(sim.timevec[20:-1], sim.pregnancy_ptbs[20:-1], label=label)
+    ax.legend(title="Intervention", loc="upper right", ncols=3)
+    ax.set_xlabel("Year")
+    ax.set_ylabel("Total PTBs")
+    ax.set_ylim(top=22e3)
+    sc.SIticks(ax)
+    plt.savefig(f"figures/ptbs_ts_{calib_file}.png", dpi=150)
+    
     df = pd.DataFrame(rows)
 
     df["label"] = df.apply(
@@ -901,13 +931,15 @@ def plot_hiv_scenarios(do_run=True, do_save=True, start_year=2025, end_year=2030
 if __name__ == "__main__":
     # plot_ptbs(do_run=True)
     # plot_bv_cases(do_run=False)
+    sims = bv_cases_scenarios_v2(calib_file='southafrica_calib_BV_may29', n_agents=50e3)
+    sc.saveobj("results/bv_cases_sims_v2.obj", sims)
     
-    plot_bv_cases_v2(do_run=True, calib_file='southafrica_calib_BV_may29')
+    # plot_bv_cases_v2(do_run=True, calib_file='southafrica_calib_BV_may29')
     
-    plot_bv_cases_v2(do_run=True, calib_file='southafrica_calib_BV_jun24')
-    plot_bv_cases_v2(do_run=True, calib_file='southafrica_calib_BV_jun23')
+    # plot_bv_cases_v2(do_run=True, calib_file='southafrica_calib_BV_jun24')
+    # plot_bv_cases_v2(do_run=True, calib_file='southafrica_calib_BV_jun23')
     
-    plot_hiv_scenarios(do_run=True)
+    # plot_hiv_scenarios(do_run=True)
     
     
     
