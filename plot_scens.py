@@ -41,13 +41,16 @@ def plot_sims(start_year=2025, end_year=2040, calib_file=None):
     fig.suptitle(calib_file)
     plt.savefig(f"figures/BV_infection_type_{calib_file}.png", dpi=150)
 
-    fig, axes = plt.subplots(ncols=3, figsize=(10, 6), sharey=True)
+    fig, axes = plt.subplots(ncols=3, nrows=2, figsize=(10, 6), sharey=True, sharex=True)
 
     for (tx_name, dur, px_name), sim in sims.items():
         label =  f'{tx_name} {dur.strip('Duration ')+'m' if dur is not None else ''}{', ' + px_name if px_name is not None else ''}' 
-        axes[0].plot(sim.timevec[30:], sim.bv_cst1_prevalence[30:], label=label)
-        axes[1].plot(sim.timevec[30:], sim.bv_cst3_prevalence[30:], label=label)#, label=f"{tx_name} ({dur}, {px_name})")
-        axes[2].plot(sim.timevec[30:], sim.bv_cst4_prevalence[30:], label=label)#, label=f"{tx_name} ({dur}, {px_name})")
+        axes[0,0].plot(sim.timevec[30:], sim.bv_cst1_prevalence[30:], label=label)
+        axes[0,1].plot(sim.timevec[30:], sim.bv_cst3_prevalence[30:], label=label)#, label=f"{tx_name} ({dur}, {px_name})")
+        axes[0,2].plot(sim.timevec[30:], sim.bv_cst4_prevalence[30:], label=label)#, label=f"{tx_name} ({dur}, {px_name})")
+        axes[1,0].plot(sim.timevec[30:], sim.cst_distribution_stablecst1_prevalence[30:], label=label)
+        axes[1,1].plot(sim.timevec[30:], sim.cst_distribution_stablecst3_prevalence[30:], label=label)#, label=f"{tx_name} ({dur}, {px_name})")
+        axes[1,2].plot(sim.timevec[30:], sim.cst_distribution_stablecst4_prevalence[30:], label=label)#, label=f"{tx_name} ({dur}, {px_name})")
         yearvec = sim.timevec
         t_start = sc.findfirst(yearvec, start_year)
         t_end = sc.findlast(yearvec, end_year)
@@ -64,39 +67,26 @@ def plot_sims(start_year=2025, end_year=2040, calib_file=None):
             ptbs=ptbs,
         ))
     
-    axes[2].legend(title="Intervention", loc="upper right", ncols=3)
+    axes[0,2].legend(title="Intervention", bbox_to_anchor=(1.05, 1))
     # axes[1].set_xlabel("Year")
-    axes[0].set_ylabel("Prevalence")
-    axes[0].set_title("CST1")
-    axes[1].set_title("CST3")
-    axes[2].set_title("CST4")
-    for ax in axes:
-        ax.set_xlabel("Year")
-        ax.set_ylim(0, 1)
-        sc.SIticks(ax)
+    axes[0,0].set_ylabel("Prevalence")
+    axes[0,0].set_title("Currently CST1")
+    axes[0,1].set_title("Currently CST3")
+    axes[0,2].set_title("Currently CST4")
+    
+    axes[1,0].set_ylabel("Prevalence")
+    axes[1,0].set_title("Stable CST1")
+    axes[1,1].set_title("Stable CST3")
+    axes[1,2].set_title("Stable CST4")
+    axes[0,0].set_ylim(0, 1)
+    axes[0,1].set_ylim(0, 1)
+    axes[0,2].set_ylim(0, 1)
+    axes[1,0].set_ylim(0, 1)
+    axes[1,1].set_ylim(0, 1)
+    axes[1,2].set_ylim(0, 1)
+    plt.tight_layout()
     plt.savefig(f"figures/cst_prev_ts_{calib_file}.png", dpi=150)
     
-    
-    fig, axes = plt.subplots(ncols=3, figsize=(10, 6), sharey=True)
-
-    for (tx_name, dur, px_name), sim in sims.items():
-        label =  f'{tx_name} {dur.strip('Duration ')+'m' if dur is not None else ''}{', ' + px_name if px_name is not None else ''}' 
-        axes[0].plot(sim.timevec[30:], sim.cst_distribution_stablecst1_prevalence[30:], label=label)
-        axes[1].plot(sim.timevec[30:], sim.cst_distribution_stablecst3_prevalence[30:], label=label)#, label=f"{tx_name} ({dur}, {px_name})")
-        axes[2].plot(sim.timevec[30:], sim.cst_distribution_stablecst4_prevalence[30:], label=label)#, label=f"{tx_name} ({dur}, {px_name})")
-        yearvec = sim.timevec
-    
-    axes[2].legend(title="Intervention", loc="upper right", ncols=3)
-    # axes[1].set_xlabel("Year")
-    axes[0].set_ylabel("Prevalence")
-    axes[0].set_title("Stable CST1")
-    axes[1].set_title("Stable CST3")
-    axes[2].set_title("Stable CST4")
-    for ax in axes:
-        ax.set_xlabel("Year")
-        ax.set_ylim(0, 1)
-        sc.SIticks(ax)
-    plt.savefig(f"figures/stablecst_prev_ts_{calib_file}.png", dpi=150)
 
     fig, ax = plt.subplots(figsize=(10, 6))
     for (tx_name, dur, px_name), sim in sims.items():
@@ -140,6 +130,7 @@ def plot_sims(start_year=2025, end_year=2040, calib_file=None):
         
 
 if __name__ == "__main__":
-    calib_file = 'southafrica_calib_BV_may29'
-    sims = sc.loadobj(f"results/sims_{calib_file}.obj")
-    plot_sims(calib_file=calib_file)
+    for calib_date in ['jun24', 'may29']:
+        calib_file = f'southafrica_calib_BV_{calib_date}'
+        sims = sc.loadobj(f"results/sims_{calib_file}.obj")
+        plot_sims(calib_file=calib_file)
