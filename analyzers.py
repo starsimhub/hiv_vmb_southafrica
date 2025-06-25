@@ -127,6 +127,23 @@ class cst_distribution(ss.Analyzer):
         super().init_results()
         results = [
             ss.Result(
+                "stablecst1_prevalence",
+                label="Stable CST 1 prevalence",
+                scale=False,
+            ),
+
+            ss.Result(
+                "stablecst3_prevalence",
+                label="Stable CST 3 prevalence",
+                scale=False,
+            ),
+            ss.Result(
+                "stablecst4_prevalence",
+                label="Stable CST 4 prevalence",
+                scale=False,
+            ),
+                        
+            ss.Result(
                 "stablecst1_prevalence_cst4",
                 label="Stable CST 1 prevalence in BV",
                 scale=False,
@@ -167,7 +184,7 @@ class cst_distribution(ss.Analyzer):
         """Update results"""
         ti = self.ti
         vmb = self.sim.diseases.bv
-        
+        women = (self.sim.people.age >= 15) & self.sim.people.female
         def cond_prob(num, denom):
             n_num = np.count_nonzero(num & denom)
             n_denom = np.count_nonzero(denom)
@@ -186,3 +203,6 @@ class cst_distribution(ss.Analyzer):
         self.results['stablecst1_prevalence_cst3'][ti] = cond_prob(stable_cst1, cst3)
         self.results['stablecst3_prevalence_cst3'][ti] = cond_prob(stable_cst3, cst3)
         self.results['stablecst4_prevalence_cst3'][ti] = cond_prob(stable_cst4, cst3)
+        self.results['stablecst1_prevalence'][ti] = cond_prob(stable_cst1, women)
+        self.results['stablecst3_prevalence'][ti] = cond_prob(stable_cst3, women)
+        self.results['stablecst4_prevalence'][ti] = cond_prob(stable_cst4, women)
