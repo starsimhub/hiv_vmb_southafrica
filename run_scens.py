@@ -248,14 +248,14 @@ def run_scenarios(use_calib=True, calib_file=None, stop_year=None, n_agents=10e3
     )
     
     oleic_with_lbp = prevent_BV(
-        pars=sc.objdict(start_year=2024, stop_year=stop_year,
+        pars=sc.objdict(start_year=2024, stop_year=stop_year+1,
                         p_seek_care=ss.bernoulli(p=0.95)),
         eligibility=oleic_eligibility_lbp,
         name="Oleic Acid with LBP Treatment",
     )
     
     oleic_with_mtz = prevent_BV(
-        pars=sc.objdict(start_year=2024, stop_year=stop_year,
+        pars=sc.objdict(start_year=2024, stop_year=stop_year+1,
                         p_seek_care=ss.bernoulli(p=0.95)),
         eligibility=oleic_eligibility_mtz,
         name="Oleic Acid with MTZ Treatment",
@@ -309,6 +309,7 @@ def run_scenarios(use_calib=True, calib_file=None, stop_year=None, n_agents=10e3
         sim = ss.Sim(**sim_args_copy)
         sim.label = f"LBP - Duration {dur}"
         sims.append(sim)
+        # sim.run()
         
     
     # Now Oleic Acid with MTZ
