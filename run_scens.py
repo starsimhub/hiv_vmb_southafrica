@@ -276,7 +276,7 @@ def run_scenarios(use_calib=True, calib_file=None, stop_year=None, n_agents=10e3
     )
     
 
-    duration = [6, 100]  # Only used for LBP
+    duration = [6, 24]  # Only used for LBP
     simulations = {}
 
     # Create sim base
