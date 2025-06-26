@@ -195,7 +195,7 @@ class cohort_tracker(ss.Analyzer):
     
     def step(self):
         """Step function to update the cohort tracker"""
-        if self.pars.stop_year >= self.ti >= self.pars.start_year:
+        if self.pars.start_year == self.ti:
         
             intv_list = [
                 'MTZ Treatment',

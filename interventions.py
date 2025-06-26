@@ -279,7 +279,7 @@ class treat_BV(ss.Intervention):
             # Process each CST state
             if len(tx_effective):
                 # Get the stable CST values for the treated agents
-                stable_cst_val = bv.stable_cst[tx_effective]
+                stable_cst_val = sc.dcp(bv.stable_cst[tx_effective])
                 stable_cst1 = tx_effective[stable_cst_val == 1]
                 stable_cst34 = tx_effective[(stable_cst_val == 3) | (stable_cst_val == 4)]
                 bv.cst[stable_cst1] = 1
@@ -287,9 +287,9 @@ class treat_BV(ss.Intervention):
                 if self.pars.durable_cst1_change:
                     bv.cst[stable_cst34] = 1
                     if len(stable_cst34):
-                        self.orig_CST[stable_cst34] = bv.stable_cst[
+                        self.orig_CST[stable_cst34] = sc.dcp(bv.stable_cst[
                                         stable_cst34
-                                    ]
+                                    ])
                         bv.stable_cst[stable_cst34] = 1
                         dur_stable_cst_change = (
                                         self.tx_cst1_change_duration(stable_cst34)
@@ -299,9 +299,7 @@ class treat_BV(ss.Intervention):
                                     )
                         self.post_tx_effect[stable_cst34] = True
                         
-                        # TODO: UPDATE THE P RESPONDERS FOR OLEIC ACID FOR WOMEN WHO ARE EFFECTIVELY TREATEAD WITH AN LBP
                         
-
                 # Update symptomatic and clearance times
                 bv.symptomatic[tx_effective] = False
                 self.ti_clearance[tx_effective] = np.nan
@@ -323,15 +321,15 @@ class treat_BV(ss.Intervention):
             # Increment the number of courses for treated agents
             self.n_courses[done_treated] += 1
 
-            # Return agents to their original CST state
-            treatment_waned = (
+        # Return agents to their original CST state
+        treatment_waned = (
                 self.post_tx_effect & (self.ti_return_stable_cst <= self.ti)
             ).uids
-            if len(treatment_waned):
-                bv.stable_cst[treatment_waned] = self.orig_CST[treatment_waned]
-                self.post_tx_effect[treatment_waned] = False
-                if "pregnancy" in self.sim.demographics:
-                    self.sim.demographics.pregnancy.rel_sus_ptb[
+        if len(treatment_waned):
+            bv.stable_cst[treatment_waned] = self.orig_CST[treatment_waned]
+            self.post_tx_effect[treatment_waned] = False
+            if "pregnancy" in self.sim.demographics:
+                self.sim.demographics.pregnancy.rel_sus_ptb[
                                 treatment_waned
                             ] = 1
         return

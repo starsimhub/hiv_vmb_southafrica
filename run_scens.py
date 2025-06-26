@@ -382,7 +382,7 @@ if __name__ == "__main__":
         
     for calib_date in ['jun24', 'may29']:
         calib_file = f'southafrica_calib_BV_{calib_date}'
-        sims = run_scenarios(calib_file=calib_file, stop_year=2025, n_agents=50e3)
+        sims = run_scenarios(calib_file=calib_file, stop_year=2024, n_agents=50e3)
         sc.saveobj(f"results/sims_single_year_{calib_file}.obj", sims)
     
     
