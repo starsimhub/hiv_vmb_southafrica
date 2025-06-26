@@ -248,14 +248,14 @@ def run_scenarios(use_calib=True, calib_file=None, stop_year=None, n_agents=10e3
     )
     
     oleic_with_lbp = prevent_BV(
-        pars=sc.objdict(start_year=2024, stop_year=stop_year+1,
+        pars=sc.objdict(start_year=2024, stop_year=(stop_year+1 if stop_year is not None else stop_year),
                         p_seek_care=ss.bernoulli(p=0.95)),
         eligibility=oleic_eligibility_lbp,
         name="Oleic Acid with LBP Treatment",
     )
     
     oleic_with_mtz = prevent_BV(
-        pars=sc.objdict(start_year=2024, stop_year=stop_year+1,
+        pars=sc.objdict(start_year=2024, stop_year=(stop_year+1 if stop_year is not None else stop_year),
                         p_seek_care=ss.bernoulli(p=0.95)),
         eligibility=oleic_eligibility_mtz,
         name="Oleic Acid with MTZ Treatment",
@@ -375,16 +375,16 @@ def run_scenarios(use_calib=True, calib_file=None, stop_year=None, n_agents=10e3
     
 
 if __name__ == "__main__":
-    # for calib_date in ['jun24', 'may29']:
-    #     calib_file = f'southafrica_calib_BV_{calib_date}'
-    #     sims = run_scenarios(calib_file=calib_file, n_agents=50e3)
-    #     sc.saveobj(f"results/sims_{calib_file}.obj", sims)
-        
-        
     for calib_date in ['jun24', 'may29']:
         calib_file = f'southafrica_calib_BV_{calib_date}'
-        sims = run_scenarios(calib_file=calib_file, stop_year=2024, n_agents=50e3)
-        sc.saveobj(f"results/sims_single_year_{calib_file}.obj", sims)
+        sims = run_scenarios(calib_file=calib_file, n_agents=50e3)
+        sc.saveobj(f"results/sims_{calib_file}.obj", sims)
+        
+        
+    # for calib_date in ['jun24', 'may29']:
+    #     calib_file = f'southafrica_calib_BV_{calib_date}'
+    #     sims = run_scenarios(calib_file=calib_file, stop_year=2024, n_agents=50e3)
+    #     sc.saveobj(f"results/sims_single_year_{calib_file}.obj", sims)
     
     
     
