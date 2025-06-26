@@ -230,7 +230,7 @@ class cohort_tracker(ss.Analyzer):
                 self.results['cst4_prevalence'][ti] = cond_prob(cst4, self.treated)
                 
                 # PTBs
-                pregnancy = self.sim.diseases.pregnancy
+                pregnancy = self.sim.demographics.pregnancy
                 ptbs = pregnancy.pregnant & pregnancy.ptb & (pregnancy.ti_delivery <= ti) & self.treated
                 self.results["ptbs"][self.ti] = np.count_nonzero(ptbs
                                                              )
