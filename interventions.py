@@ -267,7 +267,7 @@ class treat_BV(ss.Intervention):
                 
 
         # Identify agents who have completed treatment
-        done_treated = (self.on_tx & (self.ti_treated <= self.ti)).uids
+        done_treated = (self.on_tx & (self.ti_treated < self.ti)).uids
         if len(done_treated):
             # Add all agents who have completed treatment to the list of just treated
             self.just_treated = done_treated
