@@ -440,7 +440,7 @@ class prevent_BV(ss.Intervention):
             seeks_care = self.pars.p_seek_care.filter(eligible_inds)
             if len(seeks_care):
                 self.ti_treated[seeks_care] = self.ti
-                
+                self.on_tx[seeks_care] = True
                 responders = self.responder.uids.intersect(seeks_care)
                 tx_effective = self.pars.p_tx_effectiveness.filter(responders)
                 if len(tx_effective):

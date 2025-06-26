@@ -4,7 +4,7 @@ import stisim as sti
 import pandas as pd
 import numpy as np
 from interventions import make_intvs, treat_BV, prevent_BV
-from analyzers import cst_distribution
+from analyzers import cst_distribution, cohort_tracker
 from pregnancy import Pregnancy  # rel_sus_ptb patch for bug
 from connectors import hiv_bv # rel_sus rel_trans patch for bug
 import matplotlib
@@ -149,7 +149,7 @@ def make_sim_components(
         intvs = [treat_BV(name="Default_Treatment", 
                          pars=sc.mergedicts(dict(stop_year=2024), mtz_pars), **time_units)]
         
-    analyzer = [cst_distribution()]
+    analyzer = [cst_distribution(), cohort_tracker()]
 
     sim_args.update(dict(
         people=ppl,
