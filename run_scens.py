@@ -231,7 +231,6 @@ def run_scenarios(use_calib=True, calib_file=None, stop_year=None, n_agents=10e3
         (sim.demographics.pregnancy.ti_pregnant == sim.ti)
         ).uids
     
-    oleic_eligibility_general = lambda sim: sim.diseases.bv._get_uids(upper_age=50)
     oleic_eligibility_lbp = lambda sim: sim.interventions['LBP Treatment'].just_treated 
     oleic_eligibility_mtz = lambda sim: sim.interventions['MTZ Treatment'].just_treated 
     
@@ -291,7 +290,7 @@ def run_scenarios(use_calib=True, calib_file=None, stop_year=None, n_agents=10e3
     sim = ss.Sim(**sim_args_copy)
     sim.label = f"MTZ SOC"
     sims.append(sim)
-    sim.run()
+    # sim.run()
     
     # Now LBP
     for dur in duration:
