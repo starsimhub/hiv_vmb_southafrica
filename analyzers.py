@@ -231,9 +231,8 @@ class cohort_tracker(ss.Analyzer):
                 
                 # PTBs
                 pregnancy = self.sim.demographics.pregnancy
-                ptbs = pregnancy.pregnant & pregnancy.ptb & (pregnancy.ti_delivery <= ti) & self.treated
-                self.results["ptbs"][self.ti] = np.count_nonzero(ptbs
-                                                             )
+                ptbs = pregnancy.ptb & self.treated
+                self.results["ptbs"][self.ti] = np.count_nonzero(ptbs)
 class cst_distribution(ss.Analyzer):
     """Analyzer to compute the distribution of CSTs in the population"""
     
