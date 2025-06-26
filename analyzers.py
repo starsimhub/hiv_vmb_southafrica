@@ -171,6 +171,16 @@ class cohort_tracker(ss.Analyzer):
                 label="PTBs",
                 scale=True,
             ),
+            ss.Result(
+                "pregnant",
+                label="Pregnancies",
+                scale=True,
+            ),   
+            ss.Result(
+                "n_treated",
+                label="Number of agents treated with any BV intervention",
+                scale=True,
+            )         
             ]
         self.define_results(*results)
         return
@@ -233,6 +243,11 @@ class cohort_tracker(ss.Analyzer):
                 pregnancy = self.sim.demographics.pregnancy
                 ptbs = pregnancy.ptb & self.treated
                 self.results["ptbs"][self.ti] = np.count_nonzero(ptbs)
+                self.results['pregnant'][self.ti] = np.count_nonzero(pregnancy.pregnant & self.treated)
+                
+                # Number of agents treated with any BV intervention
+                self.results['n_treated'][self.ti] = np.count_nonzero(self.treated)
+                
 class cst_distribution(ss.Analyzer):
     """Analyzer to compute the distribution of CSTs in the population"""
     
