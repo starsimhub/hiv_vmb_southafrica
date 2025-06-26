@@ -298,6 +298,9 @@ class treat_BV(ss.Intervention):
                                         self.ti + dur_stable_cst_change
                                     )
                         self.post_tx_effect[stable_cst34] = True
+                        
+                        # TODO: UPDATE THE P RESPONDERS FOR OLEIC ACID FOR WOMEN WHO ARE EFFECTIVELY TREATEAD WITH AN LBP
+                        
 
                 # Update symptomatic and clearance times
                 bv.symptomatic[tx_effective] = False
@@ -426,12 +429,18 @@ class prevent_BV(ss.Intervention):
     def step(self):
         bv = self.sim.diseases.bv
         self.set_responders(upper_age=self.t.dt)
+        if 'LBP Treatment' in self.sim.interventions:
+            # If LBP Treatment intervention exists, use its just_treated list to update responders
+            just_treated = self.sim.interventions['LBP Treatment'].just_treated
+            self.responder[just_treated] = self.p_responder.rvs(just_treated)
+
         if self.pars.stop_year >= self.ti >= self.pars.start_year:
             # Identify eligible agents for prevention
             eligible_inds = self.check_eligibility()
             seeks_care = self.pars.p_seek_care.filter(eligible_inds)
             if len(seeks_care):
                 self.ti_treated[seeks_care] = self.ti
+                
                 responders = self.responder.uids.intersect(seeks_care)
                 tx_effective = self.pars.p_tx_effectiveness.filter(responders)
                 if len(tx_effective):
@@ -442,7 +451,8 @@ class prevent_BV(ss.Intervention):
                     self.results["new_treated"][self.ti] += len(seeks_care)
                     
                     # Update LBP intervention if it exists
-                    if 'LBP Treatment' in self.sim.interventions: # TODO: make this more robust!
+                    if 'LBP Treatment' in self.sim.interventions: # TODO: make this more robust! 
+                        
                         # Turn off the post-treatment effect for LBP Treatment so that they never return to original CST
                         self.sim.interventions['LBP Treatment'].post_tx_effect[tx_effective] = False
                         self.sim.interventions['LBP Treatment'].ti_return_stable_cst[tx_effective] = np.nan
