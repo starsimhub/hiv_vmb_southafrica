@@ -241,7 +241,7 @@ class cohort_tracker(ss.Analyzer):
                 
                 # PTBs
                 pregnancy = self.sim.demographics.pregnancy
-                ptbs = pregnancy.ptb & self.treated
+                ptbs = pregnancy.ptb & pregnancy.pregnant & self.treated
                 self.results["ptbs"][self.ti] = np.count_nonzero(ptbs)
                 self.results['pregnant'][self.ti] = np.count_nonzero(pregnancy.pregnant & self.treated)
                 
