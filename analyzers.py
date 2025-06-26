@@ -203,7 +203,9 @@ class cohort_tracker(ss.Analyzer):
                 'Oleic Acid with LBP Treatment',
                 'Oleic Acid with MTZ Treatment',
                 'Oleic Acid Prenatal Prevention',
-                'Oleic Acid General Prevention'
+                'Oleic Acid General Prevention',
+                'Placebo Syndromic Treatment',
+                'Placebo Prenatal Prevention'
             ]
             
             interventions = ss.ndict(self.sim.interventions)
@@ -218,35 +220,36 @@ class cohort_tracker(ss.Analyzer):
             """Update results"""
             ti = self.ti
             if ti >= self.pars.start_year:
-                vmb = self.sim.diseases.bv
-                def cond_prob(num, denom):
-                    n_num = np.count_nonzero(num & denom)
-                    n_denom = np.count_nonzero(denom)
-                    return sc.safedivide(n_num, n_denom)
-                
-                # Stable CST distribution in CST 3 and CST 4
-                cst1 = vmb.cst1
-                cst4 = vmb.cst4
-                cst3 = vmb.cst3
-                stable_cst4 = vmb.stable_cst4
-                stable_cst3 = vmb.stable_cst3
-                stable_cst1 = vmb.stable_cst1
-                
-                self.results['stablecst1_prevalence'][ti] = cond_prob(stable_cst1, self.treated)
-                self.results['stablecst3_prevalence'][ti] = cond_prob(stable_cst3, self.treated)
-                self.results['stablecst4_prevalence'][ti] = cond_prob(stable_cst4, self.treated)
-                self.results['cst1_prevalence'][ti] = cond_prob(cst1, self.treated)
-                self.results['cst3_prevalence'][ti] = cond_prob(cst3, self.treated)
-                self.results['cst4_prevalence'][ti] = cond_prob(cst4, self.treated)
-                
-                # PTBs
-                pregnancy = self.sim.demographics.pregnancy
-                ptbs = pregnancy.ptb & pregnancy.pregnant & self.treated
-                self.results["ptbs"][self.ti] = np.count_nonzero(ptbs)
-                self.results['pregnant'][self.ti] = np.count_nonzero(pregnancy.pregnant & self.treated)
-                
-                # Number of agents treated with any BV intervention
-                self.results['n_treated'][self.ti] = np.count_nonzero(self.treated)
+                if len(self.treated.uids):
+                    vmb = self.sim.diseases.bv
+                    def cond_prob(num, denom):
+                        n_num = np.count_nonzero(num & denom)
+                        n_denom = np.count_nonzero(denom)
+                        return sc.safedivide(n_num, n_denom)
+                    
+                    # Stable CST distribution in CST 3 and CST 4
+                    cst1 = vmb.cst1
+                    cst4 = vmb.cst4
+                    cst3 = vmb.cst3
+                    stable_cst4 = vmb.stable_cst4
+                    stable_cst3 = vmb.stable_cst3
+                    stable_cst1 = vmb.stable_cst1
+                    
+                    self.results['stablecst1_prevalence'][ti] = cond_prob(stable_cst1, self.treated)
+                    self.results['stablecst3_prevalence'][ti] = cond_prob(stable_cst3, self.treated)
+                    self.results['stablecst4_prevalence'][ti] = cond_prob(stable_cst4, self.treated)
+                    self.results['cst1_prevalence'][ti] = cond_prob(cst1, self.treated)
+                    self.results['cst3_prevalence'][ti] = cond_prob(cst3, self.treated)
+                    self.results['cst4_prevalence'][ti] = cond_prob(cst4, self.treated)
+                    
+                    # PTBs
+                    pregnancy = self.sim.demographics.pregnancy
+                    ptbs = pregnancy.ptb & pregnancy.pregnant & self.treated
+                    self.results["ptbs"][self.ti] = np.count_nonzero(ptbs)
+                    self.results['pregnant'][self.ti] = np.count_nonzero(pregnancy.pregnant & self.treated)
+                    
+                    # Number of agents treated with any BV intervention
+                    self.results['n_treated'][self.ti] = np.count_nonzero(self.treated)
                 
 class cst_distribution(ss.Analyzer):
     """Analyzer to compute the distribution of CSTs in the population"""

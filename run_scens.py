@@ -518,7 +518,7 @@ def run_single_cohort_scenarios(use_calib=True, calib_file=None, n_agents=10e3):
     
     # Now Placebo Syndromic w/ Oleic Acid
     sim_args_copy = sc.dcp(sim_args)
-    sim_args_copy["interventions"] += [placebo_syndromic, placebo_syndromic]
+    sim_args_copy["interventions"] += [placebo_syndromic, placebo_prenatal]
     sim = ss.Sim(**sim_args_copy)
     sim.label = f"Placebo - Placebo Tx/Px"
     sims.append(sim)
