@@ -386,7 +386,6 @@ def run_single_cohort_scenarios(use_calib=True, calib_file=None, n_agents=10e3):
         (sim.demographics.pregnancy.ti_pregnant == sim.ti)
         ).uids
     
-    oleic_eligibility_general = lambda sim: sim.diseases.bv._get_uids(upper_age=50)
     oleic_eligibility_lbp = lambda sim: sim.interventions['LBP Treatment'].just_treated 
     oleic_eligibility_mtz = lambda sim: sim.interventions['MTZ Treatment'].just_treated 
     
@@ -546,16 +545,16 @@ def run_single_cohort_scenarios(use_calib=True, calib_file=None, n_agents=10e3):
     
 
 if __name__ == "__main__":
-    # for calib_date in ['jun24', 'may29']:
-    #     calib_file = f'southafrica_calib_BV_{calib_date}'
-    #     sims = run_scenarios(calib_file=calib_file, n_agents=50e3)
-    #     sc.saveobj(f"results/sims_{calib_file}.obj", sims)
-        
-        
-    for calib_date in ['may29']:
+    for calib_date in ['may29']:#, 'jun24']:
         calib_file = f'southafrica_calib_BV_{calib_date}'
-        sims = run_single_cohort_scenarios(calib_file=calib_file, n_agents=50e3)
-        sc.saveobj(f"results/sims_single_year_{calib_file}.obj", sims)
+        sims = run_scenarios(calib_file=calib_file, n_agents=50e3)
+        sc.saveobj(f"results/sims_{calib_file}.obj", sims)
+        
+        
+    # for calib_date in ['may29']:
+    #     calib_file = f'southafrica_calib_BV_{calib_date}'
+    #     sims = run_single_cohort_scenarios(calib_file=calib_file, n_agents=50e3)
+    #     sc.saveobj(f"results/sims_single_year_{calib_file}.obj", sims)
     
     
     
