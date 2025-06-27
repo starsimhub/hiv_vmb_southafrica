@@ -316,7 +316,7 @@ def plot_sensitivities(calib_file=None, start_year=2025, end_year=2035):
     df["perc_ptbs_averted"] = perc_ptbs_averted
     
     
-    fig, axes = plt.subplots(ncols=2, figsize=(12, 6))
+    fig, axes = plt.subplots(ncols=2, figsize=(14, 6))
     sns.barplot(data=df, x="px", y="ptbs", hue="tx", ax=axes[0], palette="Set2")
     sns.barplot(data=df, x="px", y="perc_ptbs_averted", hue="tx", ax=axes[1], palette="Set2")
     axes[0].axhline(df_placebo[df_placebo["px"] == "Placebo Syndromic"]["ptbs"].values[0], color='red', linestyle='--', label='Placebo SOC')
@@ -337,13 +337,15 @@ def plot_sensitivities(calib_file=None, start_year=2025, end_year=2035):
     sc.SIticks(axes[0])
     axes[0].set_ylabel(f"PTBs ({start_year}–{end_year})")
     axes[1].set_ylabel(f"Percent PTBs averted relative to placebo ({start_year}–{end_year})")
-    plt.xlabel(None)
+    for ax in axes:
+        ax.set_xlabel(None)
+
     plt.tight_layout()
     plt.savefig(f"figures/ptbs_averted_single_cohort_sensitivity{calib_file}.png", dpi=150)
 
 
 
-    fig, axes = plt.subplots(ncols=3, figsize=(12, 6), sharey=True)
+    fig, axes = plt.subplots(ncols=3, figsize=(14, 6), sharey=True)
     sns.barplot(data=df, x="px", y="stable_cst1_prevalence", hue="tx", ax=axes[0], palette="Set2")
     sns.barplot(data=df, x="px", y="stable_cst3_prevalence", hue="tx", ax=axes[1], palette="Set2")
     sns.barplot(data=df, x="px", y="stable_cst4_prevalence", hue="tx", ax=axes[2], palette="Set2")
