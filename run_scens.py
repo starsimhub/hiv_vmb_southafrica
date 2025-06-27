@@ -680,6 +680,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
                 # sim.run()
             
     # Now Oleic Acid with MTZ and Prophylactically
+    sim_args_copy = sc.dcp(sim_args)
     sim_args_copy["interventions"] += [mtz, oleic_with_mtz, oleic_prenatal]
     sim = ss.Sim(**sim_args_copy)
     sim.label = f"MTZ SOC - Oleic Acid w/ Tx and Px"
@@ -710,6 +711,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
         
     
     # Now Oleic Acid with MTZ and Prophylactically + Prenatal Screening+Tx
+    sim_args_copy = sc.dcp(sim_args)
     sim_args_copy["interventions"] += [mtz, oleic_with_mtz, oleic_prenatal, mtz_prenatal]
     sim = ss.Sim(**sim_args_copy)
     sim.label = f"MTZ SOC - Oleic Acid w/ Tx and Px"
