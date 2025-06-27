@@ -712,7 +712,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     
     # Now Oleic Acid with MTZ and Prophylactically + Prenatal Screening+Tx
     sim_args_copy = sc.dcp(sim_args)
-    sim_args_copy["interventions"] += [mtz, oleic_with_mtz, oleic_prenatal, mtz_prenatal]
+    sim_args_copy["interventions"] += [mtz, oleic_with_mtz, mtz_prenatal, oleic_prenatal]
     sim = ss.Sim(**sim_args_copy)
     sim.label = f"MTZ SOC - Oleic Acid w/ Tx and Px"
     sim.meta = sc.objdict(
@@ -722,7 +722,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
         prenatal_screening=True,
             )
     sims.append(sim)
-            # sim.run() 
+    # sim.run() 
             
     # Now Oleic Acid with LBP and Prophylactically
     for dur in duration:
@@ -782,7 +782,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
 if __name__ == "__main__":
     for calib_date in ['may29']:#, 'may29']:
         calib_file = f'southafrica_calib_BV_{calib_date}'
-        sims = run_sensitivity(calib_file=calib_file, n_agents=5e3)
+        sims = run_sensitivity(calib_file=calib_file, n_agents=50e3)
         sc.saveobj(f"results/sens_{calib_file}.obj", sims)
     
     
