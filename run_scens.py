@@ -565,7 +565,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     
     cst4_eligibility_prenatal = lambda sim: (
         (sim.demographics.pregnancy.ti_pregnant == sim.ti) &
-        (sim.vmb.cst4)
+        (sim.diseases.bv.cst4)
         ).uids
     
     oleic_eligibility_lbp = lambda sim: sim.interventions['LBP Treatment'].just_treated 
