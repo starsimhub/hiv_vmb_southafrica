@@ -651,7 +651,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     sim_args_copy["interventions"] += [mtz]
     sim = ss.Sim(**sim_args_copy)
     sim.meta = sc.objdict(
-        tx_name="MTZ SOC",
+        tx_name="MTZ",
         duration=None,
         px_name='No Oleic Acid',
         prenatal_screening=False,
@@ -667,7 +667,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
         sim_args_copy["interventions"] += [lbp_copy]
         sim = ss.Sim(**sim_args_copy)
         sim.meta = sc.objdict(
-            tx_name="LBP SOC",
+            tx_name="LBP",
             duration=dur,
             px_name='No Oleic Acid',
             prenatal_screening=False,
@@ -680,7 +680,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     sim_args_copy["interventions"] += [mtz, oleic_with_mtz]
     sim = ss.Sim(**sim_args_copy)
     sim.meta = sc.objdict(
-        tx_name="MTZ SOC",
+        tx_name="MTZ",
         duration=None,
         px_name='Oleic Acid w/ Tx',
         prenatal_screening=False,
@@ -696,7 +696,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
         sim_args_copy["interventions"] += [lbp_copy, oleic_with_lbp]
         sim = ss.Sim(**sim_args_copy)
         sim.meta = sc.objdict(
-            tx_name="LBP SOC",
+            tx_name="LBP",
             duration=dur,
             px_name='Oleic Acid w/ Tx',
             prenatal_screening=False,
@@ -710,7 +710,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     sim_args_copy["interventions"] += [mtz_prenatal, oleic_prenatal]
     sim = ss.Sim(**sim_args_copy)
     sim.meta = sc.objdict(
-        tx_name="MTZ Prenatal",
+        tx_name="MTZ",
         duration=None,
         px_name='Oleic Acid w/ Tx and Px',
         prenatal_screening=True,
@@ -726,7 +726,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
         sim_args_copy["interventions"] += [lbp_prenatal_copy, oleic_prenatal]
         sim = ss.Sim(**sim_args_copy)
         sim.meta = sc.objdict(
-            tx_name="LBP Prenatal",
+            tx_name="LBP",
             duration=dur,
             px_name='Oleic Acid w/ Tx and Px',
             prenatal_screening=True,
