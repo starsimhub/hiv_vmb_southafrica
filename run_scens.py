@@ -710,7 +710,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     sim_args_copy["interventions"] += [mtz_prenatal, oleic_prenatal]
     sim = ss.Sim(**sim_args_copy)
     sim.meta = sc.objdict(
-        tx_name="MTZ Prenatal CST4",
+        tx_name="MTZ Prenatal",
         duration=None,
         px_name='Oleic Acid w/ Tx and Px',
         prenatal_screening=True,
@@ -726,7 +726,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
         sim_args_copy["interventions"] += [lbp_prenatal_copy, oleic_prenatal]
         sim = ss.Sim(**sim_args_copy)
         sim.meta = sc.objdict(
-            tx_name="LBP Prenatal CST4",
+            tx_name="LBP Prenatal",
             duration=dur,
             px_name='Oleic Acid w/ Tx and Px',
             prenatal_screening=True,
