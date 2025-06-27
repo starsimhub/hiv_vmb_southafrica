@@ -559,9 +559,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
         mtz_pars = None
 
     # Define eligibility criteria
-    oleic_eligibility_prenatal = lambda sim: (
-        (sim.demographics.pregnancy.ti_pregnant == sim.ti)
-        ).uids
+    oleic_eligibility_prenatal = lambda sim: sim.demographics.pregnancy.pregnant.uids
     
     # cst4_eligibility_prenatal = lambda sim: (
     #     (sim.demographics.pregnancy.ti_pregnant == sim.ti) &
