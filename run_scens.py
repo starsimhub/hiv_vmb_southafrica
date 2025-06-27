@@ -647,6 +647,37 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
 
     sims = sc.autolist()
 
+    # Now MTZ
+
+    sim_args_copy = sc.dcp(sim_args)
+    sim_args_copy["interventions"] += [mtz]
+    sim = ss.Sim(**sim_args_copy)
+    sim.label = f"MTZ SOC"
+    sim.meta = sc.objdict(
+        tx_name="MTZ SOC",
+        duration=None,
+        px_name='No Oleic Acid',
+        prenatal_screening=False,
+        )
+    sims.append(sim)
+            # sim.run()
+            
+    # Now Oleic Acid with LBP
+    for dur in duration:
+        lbp_copy = sc.dcp(lbp)
+        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+        sim_args_copy = sc.dcp(sim_args)
+        sim_args_copy["interventions"] += [lbp_copy]
+        sim = ss.Sim(**sim_args_copy)
+        sim.label = f"LBP - Duration {dur}"
+        sim.meta = sc.objdict(
+            tx_name="LBP SOC",
+            duration=dur,
+            px_name='No Oleic Acid',
+            prenatal_screening=False,
+            )
+        sims.append(sim)
+
     # Now Oleic Acid with MTZ
 
     sim_args_copy = sc.dcp(sim_args)
@@ -742,7 +773,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
             )
         sims.append(sim)                
         
-    # Now Placebo Syndromic w/ Oleic Acid
+    # Now Placebo Syndromic
     sim_args_copy = sc.dcp(sim_args)
     sim_args_copy["interventions"] += [placebo_syndromic]
     sim = ss.Sim(**sim_args_copy)
