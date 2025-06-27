@@ -431,6 +431,11 @@ class prevent_BV(ss.Intervention):
             # If LBP Treatment intervention exists, use its just_treated list to update responders
             just_treated = self.sim.interventions['LBP Treatment'].just_treated
             self.responder[just_treated] = self.p_responder.rvs(just_treated)
+        
+        if 'LBP Treatment Prenatally' in self.sim.interventions:
+            # If LBP Treatment Prenatally intervention exists, use its just_treated list to update responders
+            just_treated = self.sim.interventions['LBP Treatment Prenatally'].just_treated
+            self.responder[just_treated] = self.p_responder.rvs(just_treated)
 
         if self.pars.stop_year >= self.ti >= self.pars.start_year:
             # Identify eligible agents for prevention
@@ -454,6 +459,11 @@ class prevent_BV(ss.Intervention):
                         # Turn off the post-treatment effect for LBP Treatment so that they never return to original CST
                         self.sim.interventions['LBP Treatment'].post_tx_effect[tx_effective] = False
                         self.sim.interventions['LBP Treatment'].ti_return_stable_cst[tx_effective] = np.nan
+                    
+                    if 'LBP Treatment Prenatally' in self.sim.interventions: # TODO: make this more robust!
+                        # Turn off the post-treatment effect for LBP Treatment Prenatally so that they never return to original CST
+                        self.sim.interventions['LBP Treatment Prenatally'].post_tx_effect[tx_effective] = False
+                        self.sim.interventions['LBP Treatment Prenatally'].ti_return_stable_cst[tx_effective] = np.nan
                     
                     # Update pregnancy module
                     if "pregnancy" in self.sim.demographics:

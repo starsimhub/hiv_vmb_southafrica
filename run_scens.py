@@ -563,6 +563,11 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
         (sim.demographics.pregnancy.ti_pregnant == sim.ti)
         ).uids
     
+    cst4_eligibility_prenatal = lambda sim: (
+        (sim.demographics.pregnancy.ti_pregnant == sim.ti) &
+        (sim.vmb.cst4)
+        ).uids
+    
     oleic_eligibility_lbp = lambda sim: sim.interventions['LBP Treatment'].just_treated 
     oleic_eligibility_mtz = lambda sim: sim.interventions['MTZ Treatment'].just_treated 
     
@@ -591,6 +596,19 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
         name="LBP Treatment",
     )
     
+    mtz_prenatal = treat_BV(
+        pars=sc.mergedicts(sc.objdict(start_year=2024, stop_year=2024), mtz_pars),
+        eligibility=cst4_eligibility_prenatal,
+        name="MTZ Treatment Prenatally",
+    )
+    
+    lbp_prenatal = treat_BV(
+        pars=sc.mergedicts(sc.objdict(start_year=2024, stop_year=2024,
+                        durable_cst1_change=True), mtz_pars),
+        eligibility=cst4_eligibility_prenatal,
+        name="LBP Treatment Prenatally",
+    )
+    
     oleic_with_lbp = prevent_BV(
         pars=sc.objdict(start_year=2024, stop_year=2025,
                         p_seek_care=ss.bernoulli(p=0.95)),
@@ -613,7 +631,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     )
     
 
-    duration = [6, 24]  # Only used for LBP
+    duration = [6]#, 24]  # Only used for LBP
     simulations = {}
 
     # Create sim base
@@ -629,83 +647,111 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
 
     sims = sc.autolist()
 
-    for p_responder_px in [0.1, 0.3, 0.5, 0.7, 0.9]:
-                
-        # Now Oleic Acid with MTZ
+    # Now Oleic Acid with MTZ
 
-        oleic_with_mtz_copy = sc.dcp(oleic_with_mtz)
-        oleic_with_mtz_copy.pars['responders']['stable_cst4'] = p_responder_px
-        sim_args_copy = sc.dcp(sim_args)
-        sim_args_copy["interventions"] += [mtz, oleic_with_mtz_copy]
-        sim = ss.Sim(**sim_args_copy)
-        sim.label = f"MTZ SOC - Oleic Acid w/ Tx"
-        sim.meta = sc.objdict(
-                tx_name="MTZ",
-                duration=None,
-                px_name='Oleic Acid w/ Tx',
-                p_responder_px=p_responder_px,
-            )
-        sims.append(sim)
+    sim_args_copy = sc.dcp(sim_args)
+    sim_args_copy["interventions"] += [mtz, oleic_with_mtz]
+    sim = ss.Sim(**sim_args_copy)
+    sim.label = f"MTZ SOC - Oleic Acid w/ Tx"
+    sim.meta = sc.objdict(
+        tx_name="MTZ",
+        duration=None,
+        px_name='Oleic Acid w/ Tx',
+        prenatal_screening=False,
+        )
+    sims.append(sim)
             # sim.run()
             
-        # Now Oleic Acid with LBP
-        for dur in duration:
-            lbp_copy = sc.dcp(lbp)
-            oleic_with_lbp_copy = sc.dcp(oleic_with_lbp)
-            oleic_with_lbp_copy.pars['responders']['stable_cst4'] = p_responder_px
-            lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
-            sim_args_copy = sc.dcp(sim_args)
-            sim_args_copy["interventions"] += [lbp_copy, oleic_with_lbp]
-            sim = ss.Sim(**sim_args_copy)
-            sim.label = f"LBP - Duration {dur} - Oleic Acid w/ Tx"
-            sim.meta = sc.objdict(
-                    tx_name="LBP",
-                    duration=dur,
-                    px_name='Oleic Acid w/ Tx',
-                    p_responder_px=p_responder_px,
-                )
-            sims.append(sim)
-                # sim.run()
-            
-        # Now Oleic Acid with MTZ and Prophylactically
-        oleic_with_mtz_copy = sc.dcp(oleic_with_mtz)
-        oleic_with_mtz_copy.pars['responders']['stable_cst4'] = p_responder_px
-        oleic_prenatal_copy = sc.dcp(oleic_prenatal)
-        oleic_prenatal_copy.pars['responders']['stable_cst4'] = p_responder_px
+    # Now Oleic Acid with LBP
+    for dur in duration:
+        lbp_copy = sc.dcp(lbp)
+        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
         sim_args_copy = sc.dcp(sim_args)
-        sim_args_copy["interventions"] += [mtz, oleic_with_mtz_copy, oleic_prenatal_copy]
+        sim_args_copy["interventions"] += [lbp_copy, oleic_with_lbp]
         sim = ss.Sim(**sim_args_copy)
-        sim.label = f"MTZ SOC - Oleic Acid w/ Tx and Px"
+        sim.label = f"LBP - Duration {dur} - Oleic Acid w/ Tx"
         sim.meta = sc.objdict(
-                tx_name="MTZ",
-                duration=None,
-                px_name='Oleic Acid w/ Tx and Px',
-                p_responder_px=p_responder_px,
+            tx_name="LBP",
+            duration=dur,
+            px_name='Oleic Acid w/ Tx',
+            prenatal_screening=False,
             )
         sims.append(sim)
+                # sim.run()
+            
+    # Now Oleic Acid with MTZ and Prophylactically
+    sim_args_copy["interventions"] += [mtz, oleic_with_mtz, oleic_prenatal]
+    sim = ss.Sim(**sim_args_copy)
+    sim.label = f"MTZ SOC - Oleic Acid w/ Tx and Px"
+    sim.meta = sc.objdict(
+        tx_name="MTZ",
+        duration=None,
+        px_name='Oleic Acid w/ Tx and Px',
+        prenatal_screening=False,
+            )
+    sims.append(sim)
             # sim.run() 
             
-        # Now Oleic Acid with LBP and Prophylactically
-        for dur in duration:
-            lbp_copy = sc.dcp(lbp)
-            oleic_with_lbp_copy = sc.dcp(oleic_with_lbp)
-            oleic_with_lbp_copy.pars['responders']['stable_cst4'] = p_responder_px
-            oleic_prenatal_copy = sc.dcp(oleic_prenatal)
-            oleic_prenatal_copy.pars['responders']['stable_cst4'] = p_responder_px
-            lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
-            sim_args_copy = sc.dcp(sim_args)
-            sim_args_copy["interventions"] += [lbp_copy, oleic_with_lbp_copy, oleic_prenatal_copy]
-            sim = ss.Sim(**sim_args_copy)
-            sim.label = f"LBP - Duration {dur} - Oleic Acid w/ Tx and Px"
-            sim.meta = sc.objdict(
-                    tx_name="LBP",
-                    duration=dur,
-                    px_name='Oleic Acid w/ Tx and Px',
-                    p_responder_px=p_responder_px,
-                )
-            sims.append(sim)
-
+    # Now Oleic Acid with LBP and Prophylactically
+    for dur in duration:
+        lbp_copy = sc.dcp(lbp)
+        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+        sim_args_copy = sc.dcp(sim_args)
+        sim_args_copy["interventions"] += [lbp_copy, oleic_with_lbp, oleic_prenatal]
+        sim = ss.Sim(**sim_args_copy)
+        sim.label = f"LBP - Duration {dur} - Oleic Acid w/ Tx and Px"
+        sim.meta = sc.objdict(
+            tx_name="LBP",
+            duration=dur,
+            px_name='Oleic Acid w/ Tx and Px',
+            prenatal_screening=False,
+            )
+        sims.append(sim)   
+        
     
+    # Now Oleic Acid with MTZ and Prophylactically + Prenatal Screening+Tx
+    sim_args_copy["interventions"] += [mtz, oleic_with_mtz, oleic_prenatal, mtz_prenatal]
+    sim = ss.Sim(**sim_args_copy)
+    sim.label = f"MTZ SOC - Oleic Acid w/ Tx and Px"
+    sim.meta = sc.objdict(
+        tx_name="MTZ",
+        duration=None,
+        px_name='Oleic Acid w/ Tx and Px',
+        prenatal_screening=True,
+            )
+    sims.append(sim)
+            # sim.run() 
+            
+    # Now Oleic Acid with LBP and Prophylactically
+    for dur in duration:
+        lbp_copy = sc.dcp(lbp)
+        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+        lbp_prenatal_copy = sc.dcp(lbp_prenatal)
+        lbp_prenatal_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+        sim_args_copy = sc.dcp(sim_args)
+        sim_args_copy["interventions"] += [lbp_copy, oleic_with_lbp, lbp_prenatal_copy, oleic_prenatal]
+        sim = ss.Sim(**sim_args_copy)
+        sim.label = f"LBP - Duration {dur} - Oleic Acid w/ Tx and Px"
+        sim.meta = sc.objdict(
+            tx_name="LBP",
+            duration=dur,
+            px_name='Oleic Acid w/ Tx and Px',
+            prenatal_screening=True,
+            )
+        sims.append(sim)                
+        
+    # Now Placebo Syndromic w/ Oleic Acid
+    sim_args_copy = sc.dcp(sim_args)
+    sim_args_copy["interventions"] += [placebo_syndromic]
+    sim = ss.Sim(**sim_args_copy)
+    sim.label = f"Placebo - Placebo Tx"
+    sim.meta = sc.objdict(
+        tx_name="Placebo",
+        duration=None,
+        px_name='Placebo Tx/Px',
+        prenatal_screening=False,
+    )
+
     # Now Placebo Syndromic w/ Oleic Acid
     sim_args_copy = sc.dcp(sim_args)
     sim_args_copy["interventions"] += [placebo_syndromic, placebo_prenatal]
@@ -715,7 +761,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
         tx_name="Placebo",
         duration=None,
         px_name='Placebo Tx/Px',
-        p_responder_px=None,
+        prenatal_screening=None,
     )
     sims.append(sim)
     
@@ -724,8 +770,8 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
         tx_name = sim.meta.tx_name
         dur = sim.meta.duration
         px_name = sim.meta.px_name
-        p_responder_px = sim.meta.p_responder_px
-        simulations[(tx_name, dur, px_name, p_responder_px)] = sim.to_df(resample='year', use_years=True, sep='_')  # Export results aggregated annually for comparability with data
+        prenatal_screening = sim.meta.prenatal_screening
+        simulations[(tx_name, dur, px_name, prenatal_screening)] = sim.to_df(resample='year', use_years=True, sep='_')  # Export results aggregated annually for comparability with data
     return simulations
     
     
