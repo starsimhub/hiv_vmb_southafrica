@@ -753,6 +753,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
         px_name='Placebo Tx',
         prenatal_screening=False,
     )
+    sims.append(sim)
 
     # Now Placebo Syndromic w/ Oleic Acid
     sim_args_copy = sc.dcp(sim_args)

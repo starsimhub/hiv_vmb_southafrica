@@ -199,7 +199,9 @@ class cohort_tracker(ss.Analyzer):
         
             intv_list = [
                 'MTZ Treatment',
+                'MTZ Treatment Prenatally',
                 'LBP Treatment',
+                'LBP Treatment Prenatally',
                 'Oleic Acid with LBP Treatment',
                 'Oleic Acid with MTZ Treatment',
                 'Oleic Acid Prenatal Prevention',
