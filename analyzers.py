@@ -172,6 +172,11 @@ class cohort_tracker(ss.Analyzer):
                 scale=True,
             ),
             ss.Result(
+                "ptbs_bv",
+                label="PTBs attributable to BV",
+                scale=True,
+            ),
+            ss.Result(
                 "pregnant",
                 label="Pregnancies",
                 scale=True,
@@ -247,7 +252,9 @@ class cohort_tracker(ss.Analyzer):
                     # PTBs
                     pregnancy = self.sim.demographics.pregnancy
                     ptbs = pregnancy.ptb & pregnancy.pregnant & self.treated
+                    ptbs_bv = ptbs & vmb.cst4
                     self.results["ptbs"][self.ti] = np.count_nonzero(ptbs)
+                    self.results["ptbs_bv"][self.ti] = np.count_nonzero(ptbs_bv)
                     self.results['pregnant'][self.ti] = np.count_nonzero(pregnancy.pregnant & self.treated)
                     
                     # Number of agents treated with any BV intervention
