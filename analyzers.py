@@ -296,6 +296,38 @@ class cst_distribution(ss.Analyzer):
                 label='Stable CST4 prevalence in BV',
                 scale=False
             ),
+            
+            ss.Result(
+                "stablecst1_prevalence_sympcst4",
+                label="Stable CST 1 prevalence in Symptomatic BV",
+                scale=False,
+            ),
+            ss.Result(
+                "stablecst3_prevalence_sympcst4",
+                label="Stable CST 3 prevalence in Symptomatic BV",
+                scale=False,
+            ),
+            ss.Result(
+                'stablecst4_prevalence_sympcst4',
+                label='Stable CST4 prevalence in Symptomatic BV',
+                scale=False
+            ),
+            
+            ss.Result(
+                "stablecst1_prevalence_asympcst4",
+                label="Stable CST 1 prevalence in Asymptomatic BV",
+                scale=False,
+            ),
+            ss.Result(
+                "stablecst3_prevalence_asympcst4",
+                label="Stable CST 3 prevalence in Asymptomatic BV",
+                scale=False,
+            ),
+            ss.Result(
+                'stablecst4_prevalence_asympcst4',
+                label='Stable CST4 prevalence in Asymptomatic BV',
+                scale=False
+            ),
             ss.Result(
                 "stablecst1_prevalence_cst3",
                 label="Stable CST 1 prevalence in CST3",
@@ -330,6 +362,8 @@ class cst_distribution(ss.Analyzer):
         
         # Stable CST distribution in CST 3 and CST 4
         cst4 = vmb.cst4
+        asymp_bv = vmb.cst4 & vmb.asymptomatic
+        symp_bv = vmb.cst4 & vmb.symptomatic
         cst3 = vmb.cst3
         stable_cst4 = vmb.stable_cst4
         stable_cst3 = vmb.stable_cst3
@@ -338,6 +372,15 @@ class cst_distribution(ss.Analyzer):
         self.results['stablecst1_prevalence_cst4'][ti] = cond_prob(stable_cst1, cst4)
         self.results['stablecst3_prevalence_cst4'][ti] = cond_prob(stable_cst3, cst4)
         self.results['stablecst4_prevalence_cst4'][ti] = cond_prob(stable_cst4, cst4)
+        
+        self.results['stablecst1_prevalence_sympcst4'][ti] = cond_prob(stable_cst1, symp_bv)
+        self.results['stablecst3_prevalence_sympcst4'][ti] = cond_prob(stable_cst3, symp_bv)
+        self.results['stablecst4_prevalence_sympcst4'][ti] = cond_prob(stable_cst4, symp_bv)
+        
+        self.results['stablecst1_prevalence_asympcst4'][ti] = cond_prob(stable_cst1, asymp_bv)
+        self.results['stablecst3_prevalence_asympcst4'][ti] = cond_prob(stable_cst3, asymp_bv)
+        self.results['stablecst4_prevalence_asympcst4'][ti] = cond_prob(stable_cst4, asymp_bv)
+        
         self.results['stablecst1_prevalence_cst3'][ti] = cond_prob(stable_cst1, cst3)
         self.results['stablecst3_prevalence_cst3'][ti] = cond_prob(stable_cst3, cst3)
         self.results['stablecst4_prevalence_cst3'][ti] = cond_prob(stable_cst4, cst3)

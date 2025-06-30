@@ -261,14 +261,14 @@ def run_scenarios(use_calib=True, calib_file=None, stop_year=None, n_agents=10e3
     )
         
     oleic_prenatal = prevent_BV(
-        pars=sc.objdict(start_year=2024, stop_year=stop_year,
+        pars=sc.objdict(start_year=2024, stop_year=stop_year+1 if stop_year is not None else stop_year,
                         p_seek_care=ss.bernoulli(p=0.9)),
         eligibility=oleic_eligibility_prenatal,
         name="Oleic Acid Prenatal Prevention",
     )
     
 
-    duration = [6, 24]  # Only used for LBP
+    duration = [6, 12, 120]  # Only used for LBP
     simulations = {}
 
     # Create sim base
@@ -769,16 +769,16 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     
 
 if __name__ == "__main__":
+    # for calib_date in ['may29']:#, 'may29']:
+    #     calib_file = f'southafrica_calib_BV_{calib_date}'
+    #     sims = run_sensitivity(calib_file=calib_file, n_agents=50e3)
+    #     sc.saveobj(f"results/sens_{calib_file}.obj", sims)
+    
+    
     for calib_date in ['may29']:#, 'may29']:
         calib_file = f'southafrica_calib_BV_{calib_date}'
-        sims = run_sensitivity(calib_file=calib_file, n_agents=50e3)
-        sc.saveobj(f"results/sens_{calib_file}.obj", sims)
-    
-    
-    # for calib_date in ['jun24']:#, 'may29']:
-    #     calib_file = f'southafrica_calib_BV_{calib_date}'
-    #     sims = run_scenarios(calib_file=calib_file, n_agents=50e3)
-    #     sc.saveobj(f"results/sims_{calib_file}.obj", sims)
+        sims = run_scenarios(calib_file=calib_file, n_agents=50e3)
+        sc.saveobj(f"results/sims_{calib_file}.obj", sims)
         
         
     # for calib_date in ['jun24']:
