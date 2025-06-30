@@ -469,7 +469,7 @@ class prevent_BV(ss.Intervention):
                     if "pregnancy" in self.sim.demographics:
                         self.sim.demographics.pregnancy.rel_sus_ptb[
                                     tx_effective
-                                ] = 0.1
+                                ] = 1
                         cst_pregnant_uids = tx_effective[
                                     self.sim.demographics.pregnancy.pregnant[tx_effective]
                                 ]
