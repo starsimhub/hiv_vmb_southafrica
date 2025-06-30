@@ -774,8 +774,8 @@ if __name__ == "__main__":
     #     sims = run_sensitivity(calib_file=calib_file, n_agents=50e3)
     #     sc.saveobj(f"results/sens_{calib_file}.obj", sims)
     
-    
-    for calib_date in ['may29']:#, 'may29']:
+    calib_dates = ['may29', 'jun24']
+    for calib_date in ['jun24']:#, 'may29']:
         calib_file = f'southafrica_calib_BV_{calib_date}'
         sims = run_scenarios(calib_file=calib_file, n_agents=50e3)
         sc.saveobj(f"results/sims_{calib_file}.obj", sims)
