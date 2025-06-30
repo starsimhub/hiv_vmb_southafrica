@@ -39,6 +39,7 @@ class Pregnancy(ss.Pregnancy):
         super().init_results()
         self.define_results(
             ss.Result("ptbs", dtype=int, scale=True, label="New preterm births"),
+            ss.Result("ptbs_bv", dtype=int, scale=True, label="New preterm births associated BV"),
         )
         return
 
@@ -57,7 +58,9 @@ class Pregnancy(ss.Pregnancy):
 
     def update_states(self):
         ptb_deliveries = self.pregnant & self.ptb & (self.ti_delivery <= self.ti)
+        ptb_bv_deliveries = ptb_deliveries & self.sim.diseases.bv.infected
         self.results["ptbs"][self.ti] = np.count_nonzero(ptb_deliveries)
+        self.results['ptbs_bv'][self.ti] = np.count_nonzero(ptb_bv_deliveries)
         super().update_states()
         self.ptb[ptb_deliveries] = False
 
