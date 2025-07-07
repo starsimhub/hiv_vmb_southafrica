@@ -172,6 +172,21 @@ class cohort_tracker(ss.Analyzer):
                 scale=True,
             ),
             ss.Result(
+                "ptb_prevalence_cst1",
+                label="PTB prevalence in stable CST 1",
+                scale=False,
+            ),
+            ss.Result(
+                "ptb_prevalence_cst3",
+                label="PTB prevalence in stable CST 3",
+                scale=False,
+            ),
+            ss.Result(
+                "ptb_prevalence_cst4",
+                label="PTB prevalence in stable CST 4",
+                scale=False,
+            ),
+            ss.Result(
                 "ptbs_bv",
                 label="PTBs attributable to BV",
                 scale=True,
@@ -251,11 +266,16 @@ class cohort_tracker(ss.Analyzer):
                     
                     # PTBs
                     pregnancy = self.sim.demographics.pregnancy
-                    ptbs = pregnancy.ptb & pregnancy.pregnant & self.treated
-                    ptbs_bv = ptbs & vmb.cst4
-                    self.results["ptbs"][self.ti] = np.count_nonzero(ptbs)
+                    ptbs = pregnancy.ptb & pregnancy.pregnant
+                    ptbs_treated = ptbs & self.treated
+                    ptbs_bv = ptbs_treated & vmb.cst4
+                    self.results["ptbs"][self.ti] = np.count_nonzero(ptbs_treated)
                     self.results["ptbs_bv"][self.ti] = np.count_nonzero(ptbs_bv)
                     self.results['pregnant'][self.ti] = np.count_nonzero(pregnancy.pregnant & self.treated)
+                    
+                    self.results['ptb_prevalence_cst1'][self.ti] = cond_prob(ptbs, stable_cst1)
+                    self.results['ptb_prevalence_cst3'][self.ti] = cond_prob(ptbs, stable_cst3)
+                    self.results['ptb_prevalence_cst4'][self.ti] = cond_prob(ptbs, stable_cst4)
                     
                     # Number of agents treated with any BV intervention
                     self.results['n_treated'][self.ti] = np.count_nonzero(self.treated)
