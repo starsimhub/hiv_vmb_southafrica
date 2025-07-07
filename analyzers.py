@@ -266,16 +266,20 @@ class cohort_tracker(ss.Analyzer):
                     
                     # PTBs
                     pregnancy = self.sim.demographics.pregnancy
-                    ptbs = pregnancy.ptb & pregnancy.pregnant
+                    pregnant = pregnancy.pregnant
+                    ptbs = pregnancy.ptb 
+                    stable_cst4_pregnant = stable_cst4 & pregnant
+                    stable_cst3_pregnant = stable_cst3 & pregnant
+                    stable_cst1_pregnant = stable_cst1 & pregnant
                     ptbs_treated = ptbs & self.treated
                     ptbs_bv = ptbs_treated & vmb.cst4
                     self.results["ptbs"][self.ti] = np.count_nonzero(ptbs_treated)
                     self.results["ptbs_bv"][self.ti] = np.count_nonzero(ptbs_bv)
                     self.results['pregnant'][self.ti] = np.count_nonzero(pregnancy.pregnant & self.treated)
                     
-                    self.results['ptb_prevalence_cst1'][self.ti] = cond_prob(ptbs, stable_cst1)
-                    self.results['ptb_prevalence_cst3'][self.ti] = cond_prob(ptbs, stable_cst3)
-                    self.results['ptb_prevalence_cst4'][self.ti] = cond_prob(ptbs, stable_cst4)
+                    self.results['ptb_prevalence_cst1'][self.ti] = cond_prob(ptbs, stable_cst1_pregnant)
+                    self.results['ptb_prevalence_cst3'][self.ti] = cond_prob(ptbs, stable_cst3_pregnant)
+                    self.results['ptb_prevalence_cst4'][self.ti] = cond_prob(ptbs, stable_cst4_pregnant)
                     
                     # Number of agents treated with any BV intervention
                     self.results['n_treated'][self.ti] = np.count_nonzero(self.treated)
