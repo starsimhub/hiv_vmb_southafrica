@@ -681,13 +681,13 @@ def plot_ptbs(do_run=True, do_save=True, start_year=2025, end_year=2026):
     
     return
 
-def plot_bv_cases_v2(do_run=True, do_save=True, start_year=2025, end_year=2040, calib_file=None):
+def plot_bv_cases_v2(do_run=True, do_save=True, start_year=2025, end_year=2040, calib_file=None, n_agents=10e3):
     if do_run:
-        sims = bv_cases_scenarios_v2(calib_file=calib_file)
+        sims = bv_cases_scenarios_v2(calib_file=calib_file, n_agents=n_agents)
         if do_save:
-            sc.saveobj("results/bv_cases_sims_v2.obj", sims)
+            sc.saveobj(f"results/sim_{calib_file}.obj", sims)
     else:
-        sims = sc.loadobj("results/bv_cases_sims_v2.obj")
+        sims = sc.loadobj(f"results/sims_{calib_file}.obj")
     
     rows = []
     
@@ -931,10 +931,10 @@ def plot_hiv_scenarios(do_run=True, do_save=True, start_year=2025, end_year=2030
 if __name__ == "__main__":
     # plot_ptbs(do_run=True)
     # plot_bv_cases(do_run=False)
-    sims = bv_cases_scenarios_v2(calib_file='southafrica_calib_BV_may29', n_agents=50e3)
-    sc.saveobj("results/bv_cases_sims_v2.obj", sims)
+    # sims = bv_cases_scenarios_v2(calib_file='southafrica_calib_BV_may29', n_agents=10e3)
+    # sc.saveobj("results/bv_cases_sims_v2.obj", sims)
     
-    # plot_bv_cases_v2(do_run=True, calib_file='southafrica_calib_BV_may29')
+    plot_bv_cases_v2(do_run=False, calib_file='southafrica_calib_BV_may29')
     
     # plot_bv_cases_v2(do_run=True, calib_file='southafrica_calib_BV_jun24')
     # plot_bv_cases_v2(do_run=True, calib_file='southafrica_calib_BV_jun23')

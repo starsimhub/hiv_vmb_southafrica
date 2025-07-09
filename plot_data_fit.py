@@ -286,8 +286,6 @@ if __name__ == "__main__":
     # calib = sc.loadobj("results/southafrica_calib_BV_jun23.obj")
     
     calib_dict = {
-        
-        
         "may29": calib_may29,
         "june23": calib_june23,
         "june24": calib_june24,

@@ -377,6 +377,9 @@ class prevent_BV(ss.Intervention):
                 stable_cst3=0.5,  # Proportion of agents with stable CST 3 who respond to treatment
                 stable_cst4=0,  # Proportion of agents with stable CST 4 who respond to treatment
             ),
+            dur_stable_cst_change=ss.dur(
+                6, "month"
+            ),  # Duration of stable CST change 
 
         ),
         self.update_pars(pars, **kwargs)
@@ -385,7 +388,14 @@ class prevent_BV(ss.Intervention):
         self.define_states(
             ss.BoolArr("responder"),  # Flag for agents who respond to treatment
             ss.FloatArr("ti_treated"),
+            ss.FloatArr("orig_CST"),
             ss.BoolArr("on_tx"),
+            ss.FloatArr(
+                "ti_return_stable_cst"
+            ),  # Timestep to return to original stable CST when post-treatment effect wanes
+            ss.BoolArr(
+                "post_tx_effect"
+            ),  # Flag for ongoing post-treatment effect (durable CST change)
         )
         self.p_responder = ss.bernoulli(p=self.p_responder)
         return
@@ -421,6 +431,8 @@ class prevent_BV(ss.Intervention):
 
     def init_post(self):
         super().init_post()
+        sim = self.sim
+        self.orig_CST[:] = sim.diseases.bv.stable_cst
         self.set_responders()
         
     
@@ -447,23 +459,28 @@ class prevent_BV(ss.Intervention):
                 responders = self.responder.uids.intersect(seeks_care)
                 tx_effective = self.pars.p_tx_effectiveness.filter(responders)
                 if len(tx_effective):
+                    self.orig_CST[tx_effective] = sc.dcp(bv.stable_cst[tx_effective])
                     bv.stable_cst[tx_effective] = 1  # Set stable CST to 1 for those who are effectively treated
                     bv.cst[tx_effective] = 1  # Set current CST to 1 for those who are effectively treated
-
+                    dur_stable_cst_change = self.pars.dur_stable_cst_change(tx_effective)
+                    self.ti_return_stable_cst[tx_effective] = np.round(
+                                        self.ti + dur_stable_cst_change
+                                    )
+                    self.post_tx_effect[tx_effective] = True
                     self.results["new_doses"][self.ti] += len(seeks_care)
                     self.results["new_treated"][self.ti] += len(seeks_care)
                     
                     # Update LBP intervention if it exists
-                    if 'LBP Treatment' in self.sim.interventions: # TODO: make this more robust! 
+                    # if 'LBP Treatment' in self.sim.interventions: # TODO: make this more robust! 
                         
-                        # Turn off the post-treatment effect for LBP Treatment so that they never return to original CST
-                        self.sim.interventions['LBP Treatment'].post_tx_effect[tx_effective] = False
-                        self.sim.interventions['LBP Treatment'].ti_return_stable_cst[tx_effective] = np.nan
+                    #     # Turn off the post-treatment effect for LBP Treatment so that they never return to original CST
+                    #     self.sim.interventions['LBP Treatment'].post_tx_effect[tx_effective] = False
+                    #     self.sim.interventions['LBP Treatment'].ti_return_stable_cst[tx_effective] = np.nan
                     
-                    if 'LBP Treatment Prenatally' in self.sim.interventions: # TODO: make this more robust!
-                        # Turn off the post-treatment effect for LBP Treatment Prenatally so that they never return to original CST
-                        self.sim.interventions['LBP Treatment Prenatally'].post_tx_effect[tx_effective] = False
-                        self.sim.interventions['LBP Treatment Prenatally'].ti_return_stable_cst[tx_effective] = np.nan
+                    # if 'LBP Treatment Prenatally' in self.sim.interventions: # TODO: make this more robust!
+                    #     # Turn off the post-treatment effect for LBP Treatment Prenatally so that they never return to original CST
+                    #     self.sim.interventions['LBP Treatment Prenatally'].post_tx_effect[tx_effective] = False
+                    #     self.sim.interventions['LBP Treatment Prenatally'].ti_return_stable_cst[tx_effective] = np.nan
                     
                     # Update pregnancy module
                     if "pregnancy" in self.sim.demographics:
@@ -477,5 +494,12 @@ class prevent_BV(ss.Intervention):
                             self.sim.demographics.pregnancy.set_prognoses(
                                         cst_pregnant_uids, bv_update=True
                                     )
+        # Return agents to their original CST state
+        treatment_waned = (
+                self.post_tx_effect & (self.ti_return_stable_cst <= self.ti)
+            ).uids
+        if len(treatment_waned):
+            bv.stable_cst[treatment_waned] = self.orig_CST[treatment_waned]
+            self.post_tx_effect[treatment_waned] = False
 
         return

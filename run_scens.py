@@ -629,7 +629,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     )
     
 
-    duration = [6, 12, 120]  # Only used for LBP
+    duration = [6, 12, 24, 120]  # Only used for LBP
     simulations = {}
 
     # Create sim base
