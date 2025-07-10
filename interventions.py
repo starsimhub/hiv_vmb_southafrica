@@ -171,16 +171,9 @@ class treat_BV(ss.Intervention):
         self.define_states(
             ss.BoolArr("responder"), # Flag for agents who respond to treatment
             ss.FloatArr("ti_treated"),
-            ss.FloatArr("orig_CST"),
             ss.BoolArr("on_tx"),
             ss.FloatArr("n_courses", 0),  # Number of courses of treatment
             ss.FloatArr("ti_clearance"),
-            ss.FloatArr(
-                "ti_return_stable_cst"
-            ),  # Timestep to return to original stable CST when post-treatment effect wanes
-            ss.BoolArr(
-                "post_tx_effect"
-            ),  # Flag for ongoing post-treatment effect (durable CST change)
         )
         self.p_tx_effectiveness = ss.bernoulli(p=self.p_tx_effectiveness)
         self.p_responder = ss.bernoulli(p=self.p_responder)
@@ -287,18 +280,13 @@ class treat_BV(ss.Intervention):
                 if self.pars.durable_cst1_change:
                     bv.cst[stable_cst34] = 1
                     if len(stable_cst34):
-                        self.orig_CST[stable_cst34] = sc.dcp(bv.stable_cst[
-                                        stable_cst34
-                                    ])
                         bv.stable_cst[stable_cst34] = 1
                         dur_stable_cst_change = (
                                         self.tx_cst1_change_duration(stable_cst34)
                                     )
-                        self.ti_return_stable_cst[stable_cst34] = np.round(
+                        bv.ti_return_stable_cst[stable_cst34] = np.round(
                                         self.ti + dur_stable_cst_change
                                     )
-                        self.post_tx_effect[stable_cst34] = True
-                        
                         
                 # Update symptomatic and clearance times
                 bv.symptomatic[tx_effective] = False
@@ -321,45 +309,11 @@ class treat_BV(ss.Intervention):
             # Increment the number of courses for treated agents
             self.n_courses[done_treated] += 1
 
-        # Return agents to their original CST state
-        treatment_waned = (
-                self.post_tx_effect & (self.ti_return_stable_cst <= self.ti)
-            ).uids
-        if len(treatment_waned):
-            bv.stable_cst[treatment_waned] = self.orig_CST[treatment_waned]
-            self.post_tx_effect[treatment_waned] = False
-            if "pregnancy" in self.sim.demographics:
-                self.sim.demographics.pregnancy.rel_sus_ptb[
-                                treatment_waned
-                            ] = 1
         return
 
     
 class prevent_BV(ss.Intervention):
-    
-    @staticmethod
-    def p_responder(self, sim, uids):
-        """
-        Calculate the probability of responding to treatment based on stable CST.
-        """
-        bv = sim.diseases.bv
-        stable_cst_val = bv.stable_cst[uids]
-        p_responder = np.zeros_like(uids, dtype=float)
         
-        # Apply the treatment response probabilities based on stable CST
-        p_responder[stable_cst_val == 1] = self.pars.responders["stable_cst1"]
-        p_responder[stable_cst_val == 3] = self.pars.responders["stable_cst3"]
-        p_responder[stable_cst_val == 4] = self.pars.responders["stable_cst4"]
-        
-        return p_responder
-    
-    def set_responders(self, upper_age=None):
-        sim = self.sim
-        bv = sim.diseases.bv
-        f_uids = bv._get_uids(upper_age=upper_age)
-        self.responder[f_uids] = self.p_responder.rvs(f_uids)
-        return
-    
     def __init__(self, *args, pars=None, eligibility=None, **kwargs):
         super().__init__(*args)
 
@@ -372,11 +326,6 @@ class prevent_BV(ss.Intervention):
             rr_douching=0.5,  # Relative risk of stably transitioning to CST 1 due to douching
             rr_poor_menstrual_hygiene=0.5,  # Relative risk of stably transitioning to CST 1 due to poor menstrual hygiene
             p_tx_effectiveness=ss.bernoulli(p=0.95),
-            responders=dict(
-                stable_cst1=1,  # Proportion of agents with stable CST 1 who respond to treatment
-                stable_cst3=0.5,  # Proportion of agents with stable CST 3 who respond to treatment
-                stable_cst4=0,  # Proportion of agents with stable CST 4 who respond to treatment
-            ),
             dur_stable_cst_change=ss.dur(
                 6, "month"
             ),  # Duration of stable CST change 
@@ -386,18 +335,9 @@ class prevent_BV(ss.Intervention):
         self.eligibility = eligibility
 
         self.define_states(
-            ss.BoolArr("responder"),  # Flag for agents who respond to treatment
             ss.FloatArr("ti_treated"),
-            ss.FloatArr("orig_CST"),
             ss.BoolArr("on_tx"),
-            ss.FloatArr(
-                "ti_return_stable_cst"
-            ),  # Timestep to return to original stable CST when post-treatment effect wanes
-            ss.BoolArr(
-                "post_tx_effect"
-            ),  # Flag for ongoing post-treatment effect (durable CST change)
         )
-        self.p_responder = ss.bernoulli(p=self.p_responder)
         return
 
     def init_results(self):
@@ -433,21 +373,21 @@ class prevent_BV(ss.Intervention):
         super().init_post()
         sim = self.sim
         self.orig_CST[:] = sim.diseases.bv.stable_cst
-        self.set_responders()
         
     
     def step(self):
         bv = self.sim.diseases.bv
-        self.set_responders(upper_age=self.t.dt)
-        if 'LBP Treatment' in self.sim.interventions:
-            # If LBP Treatment intervention exists, use its just_treated list to update responders
-            just_treated = self.sim.interventions['LBP Treatment'].just_treated
-            self.responder[just_treated] = self.p_responder.rvs(just_treated)
         
-        if 'LBP Treatment Prenatally' in self.sim.interventions:
-            # If LBP Treatment Prenatally intervention exists, use its just_treated list to update responders
-            just_treated = self.sim.interventions['LBP Treatment Prenatally'].just_treated
-            self.responder[just_treated] = self.p_responder.rvs(just_treated)
+        # TODO: add logic to treat_BV to update bv.basal_crispatus if stable CST changes to 1
+        # if 'LBP Treatment' in self.sim.interventions:
+        #     # If LBP Treatment intervention exists, use its just_treated list to update responders
+        #     just_treated = self.sim.interventions['LBP Treatment'].just_treated
+        #     self.responder[just_treated] = self.p_responder.rvs(just_treated)
+        
+        # if 'LBP Treatment Prenatally' in self.sim.interventions:
+        #     # If LBP Treatment Prenatally intervention exists, use its just_treated list to update responders
+        #     just_treated = self.sim.interventions['LBP Treatment Prenatally'].just_treated
+        #     self.responder[just_treated] = self.p_responder.rvs(just_treated)
 
         if self.pars.stop_year >= self.ti >= self.pars.start_year:
             # Identify eligible agents for prevention
@@ -456,20 +396,19 @@ class prevent_BV(ss.Intervention):
             if len(seeks_care):
                 self.ti_treated[seeks_care] = self.ti
                 self.on_tx[seeks_care] = True
-                responders = self.responder.uids.intersect(seeks_care)
+                responders = bv.basal_crispatus.uids.intersect(seeks_care)
                 tx_effective = self.pars.p_tx_effectiveness.filter(responders)
                 if len(tx_effective):
-                    self.orig_CST[tx_effective] = sc.dcp(bv.stable_cst[tx_effective])
                     bv.stable_cst[tx_effective] = 1  # Set stable CST to 1 for those who are effectively treated
                     bv.cst[tx_effective] = 1  # Set current CST to 1 for those who are effectively treated
                     dur_stable_cst_change = self.pars.dur_stable_cst_change(tx_effective)
-                    self.ti_return_stable_cst[tx_effective] = np.round(
+                    bv.ti_return_stable_cst[tx_effective] = np.round(
                                         self.ti + dur_stable_cst_change
                                     )
-                    self.post_tx_effect[tx_effective] = True
                     self.results["new_doses"][self.ti] += len(seeks_care)
                     self.results["new_treated"][self.ti] += len(seeks_care)
                     
+                    # TODO: figure out what we want to do here.
                     # Update LBP intervention if it exists
                     # if 'LBP Treatment' in self.sim.interventions: # TODO: make this more robust! 
                         
@@ -494,12 +433,5 @@ class prevent_BV(ss.Intervention):
                             self.sim.demographics.pregnancy.set_prognoses(
                                         cst_pregnant_uids, bv_update=True
                                     )
-        # Return agents to their original CST state
-        treatment_waned = (
-                self.post_tx_effect & (self.ti_return_stable_cst <= self.ti)
-            ).uids
-        if len(treatment_waned):
-            bv.stable_cst[treatment_waned] = self.orig_CST[treatment_waned]
-            self.post_tx_effect[treatment_waned] = False
 
         return
