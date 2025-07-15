@@ -284,9 +284,9 @@ class treat_BV(ss.Intervention):
                         dur_stable_cst_change = (
                                         self.tx_cst1_change_duration(stable_cst34)
                                     )
-                        bv.ti_return_stable_cst[stable_cst34] = np.round(
+                        bv.ti_return_stable_cst[stable_cst34] = np.maximum(np.round(
                                         self.ti + dur_stable_cst_change
-                                    )
+                                    ), bv.ti_return_stable_cst[stable_cst34])
                         
                 # Update symptomatic and clearance times
                 bv.symptomatic[tx_effective] = False
@@ -402,9 +402,9 @@ class prevent_BV(ss.Intervention):
                     bv.stable_cst[tx_effective] = 1  # Set stable CST to 1 for those who are effectively treated
                     bv.cst[tx_effective] = 1  # Set current CST to 1 for those who are effectively treated
                     dur_stable_cst_change = self.pars.dur_stable_cst_change(tx_effective)
-                    bv.ti_return_stable_cst[tx_effective] = np.round(
+                    bv.ti_return_stable_cst[tx_effective] = np.maximum(np.round( # TODO: make this the maximum of existing date and new date (in case it's already been set)
                                         self.ti + dur_stable_cst_change
-                                    )
+                                    ), bv.ti_return_stable_cst[tx_effective])
                     self.results["new_doses"][self.ti] += len(seeks_care)
                     self.results["new_treated"][self.ti] += len(seeks_care)
                     
