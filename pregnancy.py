@@ -86,6 +86,7 @@ class Pregnancy(ss.Pregnancy):
                 self.ti_delivery[stable_cst_change],
                 bv.ti_return_stable_cst[stable_cst_change]
             )
+            self.ti_stable_cst_change[stable_cst_change] = np.nan  # Reset the stable CST change time
         
         # Pull out women who delivered on this timestep for refractory period
         postpartum = self.pregnant & (self.ti_delivery <= self.ti)
