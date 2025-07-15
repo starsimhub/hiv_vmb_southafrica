@@ -17,10 +17,13 @@ class Pregnancy(ss.Pregnancy):
             ss.FloatArr("rel_sus_ptb", default=1),
             ss.State("ptb", default=False, label="Preterm birth"),
             ss.FloatArr("trimester", default=0),
+            ss.FloatArr("ti_stable_cst_change", default=np.nan, label="Time of stable CST change"),
         )
 
         self.define_pars(
             p_ptb=0.057,  # Probability of preterm birth
+            dur_stable_cst_change=ss.uniform(
+                ss.dur(3, 'months'), ss.dur(8, 'months')),  # When in pregnancy stable CST change occurs
         )
 
         self.p_ptb = ss.bernoulli(p=self.p_ptb)
@@ -42,6 +45,7 @@ class Pregnancy(ss.Pregnancy):
             ss.Result("ptbs_bv", dtype=int, scale=True, label="New preterm births associated BV"),
         )
         return
+    
 
     def set_prognoses(self, uids, bv_update=False):
         if bv_update is False:
@@ -49,7 +53,17 @@ class Pregnancy(ss.Pregnancy):
 
             # Set trimester of pregnancy
             self.trimester[uids] = 1
+            
+            # Update VMB dynamics for responders
+            bv = self.sim.diseases.bv
+            
+            # determine when individuals will change stable CST during pregnancy
+            responders = bv.basal_crispatus.uids.intersect(uids)
+            dur_stable_cst_change = self.pars.dur_stable_cst_change(responders)
+            self.ti_stable_cst_change[responders] = np.round(self.ti + dur_stable_cst_change)
+            # bv.stable_cst[responders] = 1  # Set stable CST to 1 for responders
 
+        
         # Determine pre-term birth
         ptb, no_ptb = self.p_ptb.split(uids)
         self.ptb[ptb] = True
@@ -61,6 +75,24 @@ class Pregnancy(ss.Pregnancy):
         ptb_bv_deliveries = ptb_deliveries & self.sim.diseases.bv.infected
         self.results["ptbs"][self.ti] = np.count_nonzero(ptb_deliveries)
         self.results['ptbs_bv'][self.ti] = np.count_nonzero(ptb_bv_deliveries)
+        
+        # Pull out women whose CST changes on this timestep
+        bv = self.sim.diseases.bv
+        stable_cst_change = (self.pregnant & (self.ti_stable_cst_change <= self.ti)).uids
+        if len(stable_cst_change) > 0:
+            bv.stable_cst[stable_cst_change] = 1
+            bv.cst[stable_cst_change] = 1
+            bv.ti_return_stable_cst[stable_cst_change] = np.maximum(
+                self.ti_delivery[stable_cst_change],
+                bv.ti_return_stable_cst[stable_cst_change]
+            )
+        
+        # Pull out women who delivered on this timestep for refractory period
+        postpartum = self.pregnant & (self.ti_delivery <= self.ti)
+        
+        # Pull out women who have emerged from post-partum peiod and return to original CST
+        refractory = self.postpartum & (self.ti_postpartum <= self.ti)
+        
         super().update_states()
         self.ptb[ptb_deliveries] = False
 

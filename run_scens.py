@@ -5,6 +5,7 @@ import pandas as pd
 import numpy as np
 from interventions import make_intvs, treat_BV, prevent_BV
 from analyzers import cst_distribution, cohort_tracker
+from bv import BV
 from pregnancy import Pregnancy  # rel_sus_ptb patch for bug
 from connectors import hiv_bv # rel_sus rel_trans patch for bug
 import matplotlib
@@ -59,7 +60,8 @@ def make_vmb(pars=None, time_units=None):
         ),
         pars,
     )
-    vmb = sti.BV(pars=vmb_pars)
+    # vmb = sti.BV(pars=vmb_pars)
+    vmb = BV(pars=vmb_pars)
     return vmb
 
 def make_sim_components(
@@ -657,7 +659,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
         prenatal_screening=False,
         )
     sims.append(sim)
-            # sim.run()
+    sim.run()
             
     # Now Oleic Acid with LBP
     for dur in duration:
