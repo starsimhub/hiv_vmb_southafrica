@@ -24,6 +24,8 @@ class Pregnancy(ss.Pregnancy):
             p_ptb=0.057,  # Probability of preterm birth
             dur_stable_cst_change=ss.uniform(
                 ss.dur(3, 'months'), ss.dur(8, 'months')),  # When in pregnancy stable CST change occurs
+            dur_refractory=ss.uniform(
+                ss.dur(9, 'months'), ss.dur(18, 'months')),
         )
 
         self.p_ptb = ss.bernoulli(p=self.p_ptb)
@@ -90,9 +92,9 @@ class Pregnancy(ss.Pregnancy):
         
         # Pull out women who delivered on this timestep for refractory period
         postpartum = self.pregnant & (self.ti_delivery <= self.ti)
-        
-        # Pull out women who have emerged from post-partum peiod and return to original CST
-        refractory = self.postpartum & (self.ti_postpartum <= self.ti)
+        dur_refractory = self.pars.dur_refractory(postpartum)
+        bv.stable_cst[postpartum] = 4  # Set stable CST to 4 for postpartum women
+        bv.ti_return_stable_cst[postpartum] = np.round(self.ti + dur_refractory) # Set time to return to stable CST after end of refractory period
         
         super().update_states()
         self.ptb[ptb_deliveries] = False
