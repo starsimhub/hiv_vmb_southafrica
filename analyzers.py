@@ -3,6 +3,7 @@
 import numpy as np
 import starsim as ss
 import sciris as sc
+import pandas as pd
 import matplotlib.pyplot as plt
 
 class calibresults(ss.Analyzer):
@@ -114,6 +115,53 @@ class calibresults(ss.Analyzer):
     def step(self):
         return
     
+
+class pregnancy_tracker(ss.Analyzer):
+    """Analyzer to track cst dynamics during pregnancy"""
+    
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.define_pars(
+            unit="month",
+        )
+        # create pandas dataframe to store results with column for each timestep of gestation and indexed by uid
+        self.df = pd.DataFrame(columns=np.arange(0, 9))  # Adjust the range as needed
+        
+        return
+    
+    
+    def step(self):
+        """Step function to update the pregnancy tracker"""
+        
+        pregnancy = self.sim.demographics.pregnancy
+        bv = self.sim.diseases.bv
+        
+        # Pull out women who became pregnant on this timestep
+        pregnant_today = (pregnancy.ti_pregnant == self.ti).uids
+        
+        # Remove women who have had a prior pregnancy from the dataframe
+        if len(self.df) > 0:
+            prior_pregnant = np.intersect1d(self.df.index, pregnant_today)
+            if len(prior_pregnant) > 0:
+                self.df.drop(index=prior_pregnant, inplace=True)
+        
+        # add a new row to the dataframe for each uid
+        df = pd.DataFrame(index=pregnant_today, columns=np.arange(0, 9))
+        cst = bv.cst[pregnant_today]
+        df[0] = cst 
+        
+        # add df to self.df
+        self.df = pd.concat([self.df, df], axis=0)
+
+        # find pregnant women and update dataframe with current CST and gestation age
+        still_pregnant = np.setdiff1d(pregnancy.pregnant.uids, pregnant_today)
+        ga = pregnancy.gestational_age[still_pregnant]
+        for ga_i in range(0,10):
+            these_uids = still_pregnant[ga == float(ga_i)]
+            if len(these_uids) > 0:
+                self.df.loc[these_uids, ga_i] = bv.cst[these_uids]
+        
+        return
     
 
 class cohort_tracker(ss.Analyzer):

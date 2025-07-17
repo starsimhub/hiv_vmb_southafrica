@@ -23,7 +23,7 @@ class Pregnancy(ss.Pregnancy):
         self.define_pars(
             p_ptb=0.057,  # Probability of preterm birth
             dur_stable_cst_change=ss.uniform(
-                ss.dur(3, 'months'), ss.dur(8, 'months')),  # When in pregnancy stable CST change occurs
+                ss.dur(1, 'months'), ss.dur(6, 'months')),  # When in pregnancy stable CST change occurs
             dur_refractory=ss.uniform(
                 ss.dur(9, 'months'), ss.dur(18, 'months')),
         )

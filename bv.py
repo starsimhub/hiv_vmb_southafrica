@@ -55,10 +55,11 @@ class BV(sti.BV):
         """
         Override the set_cst method to include setting basal crispatus levels.
         """
-        self.set_basal_crispatus(upper_age=upper_age)
+        
         super().set_cst(upper_age=upper_age)
         f_uids = self._get_fuids(upper_age=upper_age)
         self.orig_stable_cst[f_uids] = self.stable_cst[f_uids]
+        self.set_basal_crispatus(upper_age=upper_age)
         return
     
     def step_state(self):

@@ -204,8 +204,7 @@ class treat_BV(ss.Intervention):
 
     def init_post(self):
         super().init_post()
-        sim = self.sim
-        self.orig_CST[:] = sim.diseases.bv.stable_cst
+        
         self.set_responders()
 
     def check_eligibility(self):
@@ -368,11 +367,6 @@ class prevent_BV(ss.Intervention):
         else:
             return self.eligibility(self.sim)
         
-
-    def init_post(self):
-        super().init_post()
-        sim = self.sim
-        self.orig_CST[:] = sim.diseases.bv.stable_cst
         
     
     def step(self):

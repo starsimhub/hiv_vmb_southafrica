@@ -4,7 +4,7 @@ import stisim as sti
 import pandas as pd
 import numpy as np
 from interventions import make_intvs, treat_BV, prevent_BV
-from analyzers import cst_distribution, cohort_tracker
+from analyzers import cst_distribution, cohort_tracker, pregnancy_tracker
 from bv import BV
 from pregnancy import Pregnancy  # rel_sus_ptb patch for bug
 from connectors import hiv_bv # rel_sus rel_trans patch for bug
@@ -544,6 +544,142 @@ def run_single_cohort_scenarios(use_calib=True, calib_file=None, n_agents=10e3):
         simulations[(tx_name, dur, px_name)] = sim.to_df(resample='year', use_years=True, sep='_')  # Export results aggregated annually for comparability with data
     return simulations
 
+def run_simple_sim(use_calib=True, calib_file=None, n_agents=10e3):
+    if use_calib:
+        if calib_file is None:
+            calib_file = 'southafrica_calib_BV_may29'
+            
+        calib = sc.loadobj(f"results/{calib_file}.obj")
+        calib_pars = load_calib_pars(calib, i=0)
+        vmb_pars = calib_pars["vmb_pars"]
+        nw_pars = calib_pars["nw_pars"]
+        mtz_pars = calib_pars["mtz_pars"]
+        
+    else:
+        vmb_pars = None
+        mtz_pars = None
+
+    # Create sim base
+    sim_args = make_sim_components(
+        n_agents=n_agents,
+        start=2010,
+        stop=2025,
+        vmb_pars=vmb_pars,
+        nw_pars=nw_pars,
+        mtz_pars=mtz_pars,
+        hiv_enabled=False,
+    )
+    
+    sim_args['analyzers'] += [pregnancy_tracker()]
+    sim_args['demographics'][0].pars['burnin'] = False
+    
+    sim = ss.Sim(sim_args)
+    sim.run()
+    
+    # pull out pregnancy dataframe
+    pregnancy_df = sim.analyzers['pregnancy_tracker'].df
+    
+    # drop rows with all NaN values
+    pregnancy_df = pregnancy_df.dropna()
+    
+    plot_cst_sankey(pregnancy_df)
+    
+    # plot each index of the dataframe with column names as x axis and value as y axis
+    fig, ax = plt.subplots(figsize=(10, 6))
+    gestation = pregnancy_df.columns[0]
+    for i in range(len(pregnancy_df)):
+        ax.plot(pregnancy_df.columns, pregnancy_df.iloc[i], marker='o')
+    ax.set_xlabel('Gestation Weeks')
+    ax.set_ylabel('CST')
+    ax.set_title('CST dynamics throughout pregnancy')
+    fig.tight_layout()
+    
+    plt.savefig('figures/pregnancy_cst_dynamics.png')
+    
+    
+    
+    # generate a sankey plot from the pregnancy dataframe
+    return sim
+
+
+def plot_cst_sankey(pregnancy_df, output_file='figures/pregnancy_cst_sankey.html'):
+    """
+    Create a Sankey diagram from pregnancy_df showing CST transitions across gestational months,
+    with consistent colors and node order (CST1, CST3, CST4) for each month.
+    """
+    import plotly.graph_objects as go
+
+    # Define CSTs and colors
+    cst_order = [1, 3, 4]
+    cst_colors = {
+        1: "rgba(44, 160, 44, 0.8)",    # Green
+        3: "rgba(31, 119, 180, 0.8)",   # Blue
+        4: "rgba(214, 39, 40, 0.8)",    # Red
+    }
+
+    months = list(pregnancy_df.columns)
+    n_months = len(months)
+
+    # Build ordered node labels and colors
+    labels = []
+    node_colors = []
+    label_map = {}
+    idx = 0
+    for month in months:
+        for cst in cst_order:
+            label = f"{month}_CST{cst}"
+            labels.append(label)
+            node_colors.append(cst_colors[cst])
+            label_map[label] = idx
+            idx += 1
+
+    # Prepare transitions
+    sources = []
+    targets = []
+    values = []
+    transition_counts = {}
+
+    for i in range(n_months - 1):
+        month_a = months[i]
+        month_b = months[i + 1]
+        for _, row in pregnancy_df.iterrows():
+            cst_a = int(row[month_a])
+            cst_b = int(row[month_b])
+            # Only process if CSTs are in the defined order
+            if cst_a in cst_order and cst_b in cst_order:
+                label_a = f"{month_a}_CST{cst_a}"
+                label_b = f"{month_b}_CST{cst_b}"
+                key = (label_a, label_b)
+                transition_counts[key] = transition_counts.get(key, 0) + 1
+
+    # Convert transitions to Sankey format
+    for (label_a, label_b), count in transition_counts.items():
+        sources.append(label_map[label_a])
+        targets.append(label_map[label_b])
+        values.append(count)
+
+    # Create Sankey diagram
+    fig = go.Figure(data=[go.Sankey(
+        node=dict(
+            pad=15,
+            thickness=20,
+            line=dict(color="black", width=0.5),
+            label=labels,
+            color=node_colors,
+        ),
+        link=dict(
+            source=sources,
+            target=targets,
+            value=values,
+        ))])
+
+    fig.update_layout(title_text="CST Transitions Across Gestational Months", font_size=10)
+    fig.write_html(output_file)
+    print(f"Sankey diagram saved to {output_file}")
+
+# Example usage after pregnancy_df is created:
+# plot_cst_sankey(pregnancy_df)
+
 
 def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     if use_calib:
@@ -771,6 +907,11 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     
 
 if __name__ == "__main__":
+    
+    
+    calib_file = 'southafrica_calib_BV_may29'
+    sim = run_simple_sim(use_calib=True, calib_file=calib_file, n_agents=10e3)
+    
     for calib_date in ['may29']:#, 'may29']:
         calib_file = f'southafrica_calib_BV_{calib_date}'
         sims = run_sensitivity(calib_file=calib_file, n_agents=50e3)
