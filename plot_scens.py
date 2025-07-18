@@ -316,27 +316,6 @@ def plot_sensitivities(calib_file=None, start_year=2025, end_year=2035):
     df_placebo = df[df["tx"] == "Placebo"]
     df = df[df["tx"] != "Placebo"]
     
-    # Plotting the mean PTB prevalence of CST1, CST3, and CST4
-    df_ptb_prev = pd.DataFrame({
-        'CST Type': ['CST1', 'CST3', 'CST4'],
-        'PTB Prevalence': [
-            100*df['ptb_prevalence_cst1'].mean(),
-            100*df['ptb_prevalence_cst3'].mean(),
-            100*df['ptb_prevalence_cst4'].mean()
-        ]
-    })
-    fig, ax = plt.subplots(figsize=(6, 8))
-    # Plot the bar chart for PTB prevalence by CST type horizontally
-    sns.barplot(data=df_ptb_prev, x='PTB Prevalence', y='CST Type', ax=ax, palette=['#2ca02c', '#ff7f0e',  '#1f77b4'])
-    # add text labels on the right side of the bars
-    for i, v in enumerate(df_ptb_prev['PTB Prevalence']):
-        ax.text(v + 0.5, i, f"{v:.1f}%", ha='left', va='center')
-    ax.set_title("PTB Prevalence by CST Type")
-    ax.set_xlabel("PTB Prevalence (%)")
-    ax.set_xlim(0, 40)
-    plt.tight_layout()
-    plt.savefig(f"figures/ptb_prev_cst_type_{calib_file}.png", dpi=150)
-    
     fig, axes = plt.subplots(ncols=3, nrows=2, figsize=(12, 6), sharey=True, sharex=True)
     sns.barplot(data=df, x="px", y="cst1_prevalence", hue="tx", ax=axes[0,0], palette="Set2")
     sns.barplot(data=df, x="px", y="cst3_prevalence", hue="tx", ax=axes[0,1], palette="Set2")

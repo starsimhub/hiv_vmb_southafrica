@@ -283,7 +283,7 @@ class treat_BV(ss.Intervention):
                         dur_stable_cst_change = (
                                         self.tx_cst1_change_duration(stable_cst34)
                                     )
-                        bv.ti_return_stable_cst[stable_cst34] = np.maximum(np.round(
+                        bv.ti_return_stable_cst[stable_cst34] = np.fmax(np.round(
                                         self.ti + dur_stable_cst_change
                                     ), bv.ti_return_stable_cst[stable_cst34])
                         
@@ -338,6 +338,28 @@ class prevent_BV(ss.Intervention):
             ss.BoolArr("on_tx"),
         )
         return
+    
+    def cst1_change_duration(self, uids):
+        """
+        Calculate and set the duration of transitioning to a stable CST 1 based on
+        douching and menstrual hygiene practices for individual agents.
+        """
+        # Baseline duration for  given CST state
+        dur_stable_cst_change = np.full_like(
+            uids, fill_value=self.pars.dur_stable_cst_change, dtype=float
+        )
+        # Adjust duration based on agent-specific characteristics
+        douching = self.sim.diseases.bv.douching[uids]
+        poor_hygiene = self.sim.diseases.bv.poor_menstrual_hygiene[uids]
+        dur_stable_cst_change[
+            douching
+        ] *= self.pars.rr_douching  # halves the duration of stable CST change
+        dur_stable_cst_change[
+            poor_hygiene
+        ] *= (
+            self.pars.rr_poor_menstrual_hygiene
+        )  # halves the duration of stable CST change
+        return dur_stable_cst_change
 
     def init_results(self):
         super().init_results()
@@ -395,8 +417,10 @@ class prevent_BV(ss.Intervention):
                 if len(tx_effective):
                     bv.stable_cst[tx_effective] = 1  # Set stable CST to 1 for those who are effectively treated
                     bv.cst[tx_effective] = 1  # Set current CST to 1 for those who are effectively treated
-                    dur_stable_cst_change = self.pars.dur_stable_cst_change
-                    bv.ti_return_stable_cst[tx_effective] = np.maximum(np.round( # TODO: make this the maximum of existing date and new date (in case it's already been set)
+                    dur_stable_cst_change = self.cst1_change_duration(tx_effective)
+                    # maximum of existing date and new date except for np.nan
+
+                    bv.ti_return_stable_cst[tx_effective] = np.fmax(np.round( # TODO: make this the maximum of existing date and new date (in case it's already been set)
                                         self.ti + dur_stable_cst_change
                                     ), bv.ti_return_stable_cst[tx_effective])
                     self.results["new_doses"][self.ti] += len(seeks_care)

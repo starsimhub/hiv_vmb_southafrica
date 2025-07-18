@@ -798,7 +798,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     )
     
 
-    duration = [6, 12, 24, 120]  # Used for LBP and Oleic Acid
+    duration = [6, 120]#, 24, 120]  # Used for LBP and Oleic Acid
     simulations = {}
 
     # Create sim base
@@ -859,7 +859,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
             prenatal_screening=False,
             )
         sims.append(sim)
-            # sim.run()
+        # sim.run()
             
     # Now Oleic Acid with LBP
     for dur_tx in duration:
