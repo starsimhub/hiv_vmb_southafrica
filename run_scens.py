@@ -580,9 +580,11 @@ def run_simple_sim(use_calib=True, calib_file=None, n_agents=10e3):
     pregnancy_df = sim.analyzers['pregnancy_tracker'].df
     
     # drop rows with all NaN values
-    pregnancy_df = pregnancy_df.dropna()
+    pregnancy_only_df = pregnancy_df.dropna()
     
-    plot_cst_sankey(pregnancy_df)
+    plot_cst_sankey(pregnancy_only_df)
+    plot_cst_sankey(pregnancy_df, output_file='figures/pregnancy_postpartum_cst_dynamics.html')
+    
     
     # plot each index of the dataframe with column names as x axis and value as y axis
     fig, ax = plt.subplots(figsize=(10, 6))
@@ -643,14 +645,18 @@ def plot_cst_sankey(pregnancy_df, output_file='figures/pregnancy_cst_sankey.html
         month_a = months[i]
         month_b = months[i + 1]
         for _, row in pregnancy_df.iterrows():
-            cst_a = int(row[month_a])
-            cst_b = int(row[month_b])
-            # Only process if CSTs are in the defined order
-            if cst_a in cst_order and cst_b in cst_order:
-                label_a = f"{month_a}_CST{cst_a}"
-                label_b = f"{month_b}_CST{cst_b}"
-                key = (label_a, label_b)
-                transition_counts[key] = transition_counts.get(key, 0) + 1
+            if pd.isna(row[month_a]) or pd.isna(row[month_b]):
+                pass
+            else:
+                cst_a = int(row[month_a])
+                cst_b = int(row[month_b])
+            
+                # Only process if CSTs are in the defined order
+                if cst_a in cst_order and cst_b in cst_order:
+                    label_a = f"{month_a}_CST{cst_a}"
+                    label_b = f"{month_b}_CST{cst_b}"
+                    key = (label_a, label_b)
+                    transition_counts[key] = transition_counts.get(key, 0) + 1
 
     # Convert transitions to Sankey format
     for (label_a, label_b), count in transition_counts.items():
@@ -767,7 +773,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     )
     
 
-    duration = [6, 12, 24, 120]  # Only used for LBP
+    duration = [6, 12, 24, 120]  # Used for LBP and Oleic Acid
     simulations = {}
 
     # Create sim base
@@ -784,92 +790,107 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     sims = sc.autolist()
 
     # Now MTZ
-
     sim_args_copy = sc.dcp(sim_args)
     sim_args_copy["interventions"] += [mtz]
     sim = ss.Sim(**sim_args_copy)
     sim.meta = sc.objdict(
         tx_name="MTZ",
-        duration=None,
+        duration_tx=None,
         px_name='No Oleic Acid',
+        duration_px=None,
         prenatal_screening=False,
         )
     sims.append(sim)
     sim.run()
             
-    # Now Oleic Acid with LBP
-    for dur in duration:
+    # Now LBP
+    for dur_lbp in duration:
         lbp_copy = sc.dcp(lbp)
-        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur_lbp, "month")
         sim_args_copy = sc.dcp(sim_args)
         sim_args_copy["interventions"] += [lbp_copy]
         sim = ss.Sim(**sim_args_copy)
         sim.meta = sc.objdict(
             tx_name="LBP",
-            duration=dur,
+            duration_tx=dur_lbp,
             px_name='No Oleic Acid',
+            duration_px=None,
             prenatal_screening=False,
             )
         sims.append(sim)
 
     # Now Oleic Acid with MTZ
-
-    sim_args_copy = sc.dcp(sim_args)
-    sim_args_copy["interventions"] += [mtz, oleic_with_mtz]
-    sim = ss.Sim(**sim_args_copy)
-    sim.meta = sc.objdict(
-        tx_name="MTZ",
-        duration=None,
-        px_name='Oleic Acid w/ Tx',
-        prenatal_screening=False,
-        )
-    sims.append(sim)
-            # sim.run()
-            
-    # Now Oleic Acid with LBP
-    for dur in duration:
-        lbp_copy = sc.dcp(lbp)
-        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+    for dur_px in duration:
+        oleic_with_mtz_copy = sc.dcp(oleic_with_mtz)
+        oleic_with_mtz_copy.pars["dur_stable_cst_change"] = ss.dur(dur_px, "month")
         sim_args_copy = sc.dcp(sim_args)
-        sim_args_copy["interventions"] += [lbp_copy, oleic_with_lbp]
+        sim_args_copy["interventions"] += [mtz, oleic_with_mtz_copy]
         sim = ss.Sim(**sim_args_copy)
         sim.meta = sc.objdict(
-            tx_name="LBP",
-            duration=dur,
+            tx_name="MTZ",
+            duration_tx=None,
             px_name='Oleic Acid w/ Tx',
+            duration_px=dur_px,
             prenatal_screening=False,
             )
         sims.append(sim)
-                # sim.run()
+            # sim.run()
             
+    # Now Oleic Acid with LBP
+    for dur_tx in duration:
+        for dur_px in duration:
+            lbp_copy = sc.dcp(lbp)
+            lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur_tx, "month")
+            oleic_with_lbp_copy = sc.dcp(oleic_with_lbp)
+            oleic_with_lbp_copy.pars["dur_stable_cst_change"] = ss.dur(dur_px, "month")
+            sim_args_copy = sc.dcp(sim_args)
+            sim_args_copy["interventions"] += [lbp_copy, oleic_with_lbp_copy]
+            sim = ss.Sim(**sim_args_copy)
+            sim.meta = sc.objdict(
+                tx_name="LBP",
+                duration_tx=dur_tx,
+                px_name='Oleic Acid w/ Tx',
+                duration_px=dur_px,
+                prenatal_screening=False,
+                )
+            sims.append(sim)
+            # sim.run()            
     
     # Now Oleic Acid with MTZ Prenatal Screening+Tx
-    sim_args_copy = sc.dcp(sim_args)
-    sim_args_copy["interventions"] += [mtz_prenatal, oleic_prenatal]
-    sim = ss.Sim(**sim_args_copy)
-    sim.meta = sc.objdict(
-        tx_name="MTZ",
-        duration=None,
-        px_name='Oleic Acid w/ Tx and Px',
-        prenatal_screening=True,
-            )
-    sims.append(sim)
+    for dur_px in duration:
+        oleic_prenatal_copy = sc.dcp(oleic_prenatal)
+        oleic_prenatal_copy.pars["dur_stable_cst_change"] = ss.dur(dur_px, "month")
+        sim_args_copy = sc.dcp(sim_args)
+        sim_args_copy["interventions"] += [mtz_prenatal, oleic_prenatal_copy]
+        sim = ss.Sim(**sim_args_copy)
+        sim.meta = sc.objdict(
+            tx_name="MTZ",
+            duration_pt=None,
+            px_name='Oleic Acid w/ Tx and Px',
+            duration_px=dur_px,
+            prenatal_screening=True,
+                )
+        sims.append(sim)
     # sim.run() 
             
     # Now Oleic Acid with LBP Prenatal Screening+Tx
-    for dur in duration:
-        lbp_prenatal_copy = sc.dcp(lbp_prenatal)
-        lbp_prenatal_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
-        sim_args_copy = sc.dcp(sim_args)
-        sim_args_copy["interventions"] += [lbp_prenatal_copy, oleic_prenatal]
-        sim = ss.Sim(**sim_args_copy)
-        sim.meta = sc.objdict(
-            tx_name="LBP",
-            duration=dur,
-            px_name='Oleic Acid w/ Tx and Px',
-            prenatal_screening=True,
-            )
-        sims.append(sim)                
+    for dur_tx in duration:
+        for dur_px in duration:
+            lbp_prenatal_copy = sc.dcp(lbp_prenatal)
+            lbp_prenatal_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur_tx, "month")
+            oleic_prenatal_copy = sc.dcp(oleic_prenatal)
+            oleic_prenatal_copy.pars["dur_stable_cst_change"] = ss.dur(dur_px, "month")
+            sim_args_copy = sc.dcp(sim_args)
+            sim_args_copy["interventions"] += [lbp_prenatal_copy, oleic_prenatal_copy]
+            sim = ss.Sim(**sim_args_copy)
+            sim.meta = sc.objdict(
+                tx_name="LBP",
+                duration_tx=dur_tx,
+                px_name='Oleic Acid w/ Tx and Px',
+                duration_px=dur_px,
+                prenatal_screening=True,
+                )
+            sims.append(sim)                
         
     # Now Placebo Syndromic
     sim_args_copy = sc.dcp(sim_args)
@@ -877,8 +898,9 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     sim = ss.Sim(**sim_args_copy)
     sim.meta = sc.objdict(
         tx_name="Placebo",
-        duration=None,
+        duration_tx=None,
         px_name='Placebo Tx',
+        duration_px=None,
         prenatal_screening=False,
     )
     sims.append(sim)
@@ -889,8 +911,9 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     sim = ss.Sim(**sim_args_copy)
     sim.meta = sc.objdict(
         tx_name="Placebo",
-        duration=None,
+        duration_tx=None,
         px_name='Placebo Tx/Px',
+        duration_px=None,
         prenatal_screening=False,
     )
     sims.append(sim)
@@ -898,10 +921,11 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     ss.parallel(sims)
     for sim in sims:
         tx_name = sim.meta.tx_name
-        dur = sim.meta.duration
+        dur_tx = sim.meta.duration_tx
         px_name = sim.meta.px_name
+        dur_px = sim.meta.duration_px
         prenatal_screening = sim.meta.prenatal_screening
-        simulations[(tx_name, dur, px_name, prenatal_screening)] = sim.to_df(resample='year', use_years=True, sep='_')  # Export results aggregated annually for comparability with data
+        simulations[(tx_name, dur_tx, px_name, dur_px, prenatal_screening)] = sim.to_df(resample='year', use_years=True, sep='_')  # Export results aggregated annually for comparability with data
     return simulations
     
     
@@ -909,13 +933,14 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
 if __name__ == "__main__":
     
     
-    calib_file = 'southafrica_calib_BV_may29'
-    sim = run_simple_sim(use_calib=True, calib_file=calib_file, n_agents=10e3)
+    # calib_file = 'southafrica_calib_BV_may29'
+    # sim = run_simple_sim(use_calib=True, calib_file=calib_file, n_agents=10e3)
     
     for calib_date in ['may29']:#, 'may29']:
         calib_file = f'southafrica_calib_BV_{calib_date}'
         sims = run_sensitivity(calib_file=calib_file, n_agents=50e3)
-        sc.saveobj(f"results/sens_{calib_file}.obj", sims)
+        today = 'july18'
+        sc.saveobj(f"results/sens_{today}.obj", sims)
     
     # calib_dates = ['may29', 'jun24']
     # for calib_date in ['jun24']:#, 'may29']:

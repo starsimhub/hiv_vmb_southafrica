@@ -18,6 +18,7 @@ class Pregnancy(ss.Pregnancy):
             ss.State("ptb", default=False, label="Preterm birth"),
             ss.FloatArr("trimester", default=0),
             ss.FloatArr("ti_stable_cst_change", default=np.nan, label="Time of stable CST change"),
+            ss.FloatArr("dur_refractory", default=np.nan, label="Duration of refractory period"),
         )
 
         self.define_pars(
@@ -93,6 +94,7 @@ class Pregnancy(ss.Pregnancy):
         # Pull out women who delivered on this timestep for refractory period
         postpartum = self.pregnant & (self.ti_delivery <= self.ti)
         dur_refractory = self.pars.dur_refractory(postpartum)
+        self.dur_refractory[postpartum] = dur_refractory
         bv.stable_cst[postpartum] = 4  # Set stable CST to 4 for postpartum women
         bv.ti_return_stable_cst[postpartum] = np.round(self.ti + dur_refractory) # Set time to return to stable CST after end of refractory period
         
