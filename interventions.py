@@ -395,7 +395,7 @@ class prevent_BV(ss.Intervention):
                 if len(tx_effective):
                     bv.stable_cst[tx_effective] = 1  # Set stable CST to 1 for those who are effectively treated
                     bv.cst[tx_effective] = 1  # Set current CST to 1 for those who are effectively treated
-                    dur_stable_cst_change = self.pars.dur_stable_cst_change(tx_effective)
+                    dur_stable_cst_change = self.pars.dur_stable_cst_change
                     bv.ti_return_stable_cst[tx_effective] = np.maximum(np.round( # TODO: make this the maximum of existing date and new date (in case it's already been set)
                                         self.ti + dur_stable_cst_change
                                     ), bv.ti_return_stable_cst[tx_effective])

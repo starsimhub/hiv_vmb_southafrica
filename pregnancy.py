@@ -62,7 +62,7 @@ class Pregnancy(ss.Pregnancy):
             
             # determine when individuals will change stable CST during pregnancy
             responders = bv.basal_crispatus.uids.intersect(uids)
-            dur_stable_cst_change = self.pars.dur_stable_cst_change(responders)
+            dur_stable_cst_change = self.pars.dur_stable_cst_change.rvs(responders)
             self.ti_stable_cst_change[responders] = np.round(self.ti + dur_stable_cst_change)
             # bv.stable_cst[responders] = 1  # Set stable CST to 1 for responders
 
@@ -93,7 +93,7 @@ class Pregnancy(ss.Pregnancy):
         
         # Pull out women who delivered on this timestep for refractory period
         postpartum = self.pregnant & (self.ti_delivery <= self.ti)
-        dur_refractory = self.pars.dur_refractory(postpartum)
+        dur_refractory = self.pars.dur_refractory.rvs(postpartum)
         self.dur_refractory[postpartum] = dur_refractory
         bv.stable_cst[postpartum] = 4  # Set stable CST to 4 for postpartum women
         bv.ti_return_stable_cst[postpartum] = np.round(self.ti + dur_refractory) # Set time to return to stable CST after end of refractory period
