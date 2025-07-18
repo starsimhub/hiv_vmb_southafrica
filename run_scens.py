@@ -865,7 +865,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
         sim = ss.Sim(**sim_args_copy)
         sim.meta = sc.objdict(
             tx_name="MTZ",
-            duration_pt=None,
+            duration_tx=None,
             px_name='Oleic Acid w/ Tx and Px',
             duration_px=dur_px,
             prenatal_screening=True,
