@@ -569,13 +569,39 @@ def run_simple_sim(use_calib=True, calib_file=None, n_agents=10e3):
         mtz_pars=mtz_pars,
         hiv_enabled=False,
     )
-    
+    sim_args['analyzers'][1].pars['start_year'] = 2010
     sim_args['analyzers'] += [pregnancy_tracker()]
     sim_args['demographics'][0].pars['burnin'] = False
     
     sim = ss.Sim(sim_args)
     sim.run()
     
+    simres = sim.to_df(resample='year', use_years=True, sep='_')  # Export results aggregated annually for comparability with data
+    
+    ptb_prevalence_cst1= simres.cohort_tracker_ptb_prevalence_cst1.mean(),
+    ptb_prevalence_cst3= simres.cohort_tracker_ptb_prevalence_cst3.mean(),
+    ptb_prevalence_cst4= simres.cohort_tracker_ptb_prevalence_cst4.mean(),
+            
+    df_ptb_prev = pd.DataFrame({
+        'CST Type': ['CST1', 'CST3', 'CST4'],
+        'PTB Prevalence': [
+            100*ptb_prevalence_cst1,
+            100*ptb_prevalence_cst3,
+            100*ptb_prevalence_cst4
+        ]
+    })
+    fig, ax = plt.subplots(figsize=(6, 8))
+    # Plot the bar chart for PTB prevalence by CST type horizontally
+    sns.barplot(data=df_ptb_prev, x='PTB Prevalence', y='CST Type', ax=ax, palette=['#2ca02c', '#ff7f0e',  '#1f77b4'])
+    # add text labels on the right side of the bars
+    for i, v in enumerate(df_ptb_prev['PTB Prevalence']):
+        ax.text(v + 0.5, i, f"{v:.1f}%", ha='left', va='center')
+    ax.set_title("PTB Prevalence by CST Type")
+    ax.set_xlabel("PTB Prevalence (%)")
+    ax.set_xlim(0, 40)
+    plt.tight_layout()
+    plt.savefig(f"figures/ptb_prev_cst_type_{calib_file}.png", dpi=150)
+
     # pull out pregnancy dataframe
     pregnancy_df = sim.analyzers['pregnancy_tracker'].df
     
@@ -584,7 +610,6 @@ def run_simple_sim(use_calib=True, calib_file=None, n_agents=10e3):
     
     plot_cst_sankey(pregnancy_only_df)
     plot_cst_sankey(pregnancy_df, output_file='figures/pregnancy_postpartum_cst_dynamics.html')
-    
     
     # plot each index of the dataframe with column names as x axis and value as y axis
     fig, ax = plt.subplots(figsize=(10, 6))
@@ -933,8 +958,8 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
 if __name__ == "__main__":
     
     
-    # calib_file = 'southafrica_calib_BV_may29'
-    # sim = run_simple_sim(use_calib=True, calib_file=calib_file, n_agents=10e3)
+    calib_file = 'southafrica_calib_BV_may29'
+    sim = run_simple_sim(use_calib=True, calib_file=calib_file, n_agents=10e3)
     
     for calib_date in ['may29']:#, 'may29']:
         calib_file = f'southafrica_calib_BV_{calib_date}'

@@ -312,23 +312,36 @@ class cohort_tracker(ss.Analyzer):
 
     def update_results(self):
             """Update results"""
+            def cond_prob(num, denom):
+                n_num = np.count_nonzero(num & denom)
+                n_denom = np.count_nonzero(denom)
+                return sc.safedivide(n_num, n_denom)
+
+            
             ti = self.ti
             if ti >= self.pars.start_year:
+                # PTBs
+                pregnancy = self.sim.demographics.pregnancy
+                pregnant = pregnancy.pregnant
+                ptbs = pregnancy.ptb 
+                vmb = self.sim.diseases.bv
+                stable_cst4 = vmb.stable_cst4
+                stable_cst3 = vmb.stable_cst3
+                stable_cst1 = vmb.stable_cst1
+                stable_cst4_pregnant = stable_cst4 & pregnant
+                stable_cst3_pregnant = stable_cst3 & pregnant
+                stable_cst1_pregnant = stable_cst1 & pregnant
+                self.results['ptb_prevalence_cst1'][self.ti] = cond_prob(ptbs, stable_cst1_pregnant)
+                self.results['ptb_prevalence_cst3'][self.ti] = cond_prob(ptbs, stable_cst3_pregnant)
+                self.results['ptb_prevalence_cst4'][self.ti] = cond_prob(ptbs, stable_cst4_pregnant)
+                
                 if len(self.treated.uids):
-                    vmb = self.sim.diseases.bv
-                    def cond_prob(num, denom):
-                        n_num = np.count_nonzero(num & denom)
-                        n_denom = np.count_nonzero(denom)
-                        return sc.safedivide(n_num, n_denom)
+                    
                     
                     # Stable CST distribution in CST 3 and CST 4
                     cst1 = vmb.cst1
                     cst4 = vmb.cst4
                     cst3 = vmb.cst3
-                    stable_cst4 = vmb.stable_cst4
-                    stable_cst3 = vmb.stable_cst3
-                    stable_cst1 = vmb.stable_cst1
-                    
                     self.results['stablecst1_prevalence'][ti] = cond_prob(stable_cst1, self.treated)
                     self.results['stablecst3_prevalence'][ti] = cond_prob(stable_cst3, self.treated)
                     self.results['stablecst4_prevalence'][ti] = cond_prob(stable_cst4, self.treated)
@@ -336,22 +349,14 @@ class cohort_tracker(ss.Analyzer):
                     self.results['cst3_prevalence'][ti] = cond_prob(cst3, self.treated)
                     self.results['cst4_prevalence'][ti] = cond_prob(cst4, self.treated)
                     
-                    # PTBs
-                    pregnancy = self.sim.demographics.pregnancy
-                    pregnant = pregnancy.pregnant
-                    ptbs = pregnancy.ptb 
-                    stable_cst4_pregnant = stable_cst4 & pregnant
-                    stable_cst3_pregnant = stable_cst3 & pregnant
-                    stable_cst1_pregnant = stable_cst1 & pregnant
+                
+                
                     ptbs_treated = ptbs & self.treated
                     ptbs_bv = ptbs_treated & vmb.cst4
                     self.results["ptbs"][self.ti] = np.count_nonzero(ptbs_treated)
                     self.results["ptbs_bv"][self.ti] = np.count_nonzero(ptbs_bv)
                     self.results['pregnant'][self.ti] = np.count_nonzero(pregnancy.pregnant & self.treated)
                     
-                    self.results['ptb_prevalence_cst1'][self.ti] = cond_prob(ptbs, stable_cst1_pregnant)
-                    self.results['ptb_prevalence_cst3'][self.ti] = cond_prob(ptbs, stable_cst3_pregnant)
-                    self.results['ptb_prevalence_cst4'][self.ti] = cond_prob(ptbs, stable_cst4_pregnant)
                     
                     # Number of agents treated with any BV intervention
                     self.results['n_treated'][self.ti] = np.count_nonzero(self.treated)

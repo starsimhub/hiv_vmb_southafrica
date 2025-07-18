@@ -259,7 +259,7 @@ def plot_sensitivities(calib_file=None, start_year=2025, end_year=2035):
     
     sens_sims = sc.loadobj(f"results/sens_{calib_file}.obj")
     rows = []
-    for (tx_name, dur, px_name, prenatal_screening), sim in sens_sims.items():
+    for (tx_name, dur_tx, px_name, dur_px, prenatal_screening), sim in sens_sims.items():
             
         yearvec = sim.timevec
         t_start = sc.findfirst(yearvec, start_year)
@@ -272,18 +272,21 @@ def plot_sensitivities(calib_file=None, start_year=2025, end_year=2035):
         n_treated = np.sum(sim.cohort_tracker_n_treated[t_start:t_end])
         print(f"tx: {tx_name}, px: {px_name}, ptb_prev: {round(ptb_prevalence,2)}%, ptb_bv_prev: {round(paf_bv,2)}%")
         if 'LBP' in tx_name:
-            tx_name = tx_name.replace("LBP", f"LBP {dur}m")
+            tx_name = tx_name.replace("LBP", f"LBP {dur_tx}m")
+        if 'Oleic Acid w/' in px_name:
+            px_name = px_name.replace("Oleic Acid", f"Oleic Acid {dur_px}m")
         tx_categories = {
             'No Oleic Acid': 'Syndromic', 
-            'Oleic Acid w/ Tx': 'Syndromic + Oleic Acid', 
-            'Oleic Acid w/ Tx and Px': 'Prenatal Tx + Oleic Acid',
+            f'Oleic Acid {dur_px}m w/ Tx': f'Syndromic + Oleic Acid {dur_px}m', 
+            f'Oleic Acid {dur_px}m w/ Tx and Px': f'Prenatal Tx + Oleic Acid {dur_px}m',
             'Placebo Tx': 'Placebo Syndromic',
             'Placebo Tx/Px': 'Placebo Prenatal'
             }
         rows.append(dict(
             tx=tx_name,
-            duration=dur if dur else None,
+            duration_tx=dur_tx if dur_tx else None,
             px=tx_categories[px_name],
+            duration_px=dur_px if dur_px else None,
             prenatal_screening=prenatal_screening,
             n_treated=n_treated,
             ptbs=ptbs,
@@ -572,6 +575,7 @@ if __name__ == "__main__":
     calib_dates = ['may29', 'jun24']
     for calib_date in ['may29']:
         calib_file = f'southafrica_calib_BV_{calib_date}'
+        calib_file='july18'
         plot_sensitivities(calib_file=calib_file)
     
     for calib_date in ['may29', 'jun24']:
