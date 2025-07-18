@@ -801,7 +801,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
         prenatal_screening=False,
         )
     sims.append(sim)
-    sim.run()
+    # sim.run()
             
     # Now LBP
     for dur_lbp in duration:
