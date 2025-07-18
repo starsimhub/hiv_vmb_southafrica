@@ -578,9 +578,9 @@ def run_simple_sim(use_calib=True, calib_file=None, n_agents=10e3):
     
     simres = sim.to_df(resample='year', use_years=True, sep='_')  # Export results aggregated annually for comparability with data
     
-    ptb_prevalence_cst1= simres.cohort_tracker_ptb_prevalence_cst1.mean(),
-    ptb_prevalence_cst3= simres.cohort_tracker_ptb_prevalence_cst3.mean(),
-    ptb_prevalence_cst4= simres.cohort_tracker_ptb_prevalence_cst4.mean(),
+    ptb_prevalence_cst1= np.mean(simres.cohort_tracker_ptb_prevalence_cst1)
+    ptb_prevalence_cst3= np.mean(simres.cohort_tracker_ptb_prevalence_cst3)
+    ptb_prevalence_cst4= np.mean(simres.cohort_tracker_ptb_prevalence_cst4)
             
     df_ptb_prev = pd.DataFrame({
         'CST Type': ['CST1', 'CST3', 'CST4'],
@@ -958,8 +958,8 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
 if __name__ == "__main__":
     
     
-    calib_file = 'southafrica_calib_BV_may29'
-    sim = run_simple_sim(use_calib=True, calib_file=calib_file, n_agents=10e3)
+    # calib_file = 'southafrica_calib_BV_may29'
+    # sim = run_simple_sim(use_calib=True, calib_file=calib_file, n_agents=10e3)
     
     for calib_date in ['may29']:#, 'may29']:
         calib_file = f'southafrica_calib_BV_{calib_date}'
