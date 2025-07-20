@@ -161,6 +161,7 @@ class treat_BV(ss.Intervention):
             durable_cst1_change=False,
             rr_douching=0.5,  # Relative risk of stably transitioning to CST 1 due to douching
             rr_poor_menstrual_hygiene=0.5,  # Relative risk of stably transitioning to CST 1 due to poor menstrual hygiene
+            basal_crispatus=ss.bernoulli(p=0.5),  # Probability of establishing basal crispatus among responders
             baseline_dur_stable_cst_change=ss.dur(
                 6, "month"
             ),  # Duration of stable CST change - based on preliminary LACTIN V results
@@ -279,6 +280,8 @@ class treat_BV(ss.Intervention):
                 if self.pars.durable_cst1_change:
                     bv.cst[stable_cst34] = 1
                     if len(stable_cst34):
+                        basal_crispatus = self.pars.basal_crispatus.filter(stable_cst34)
+                        bv.basal_crispatus[basal_crispatus] = True
                         bv.stable_cst[stable_cst34] = 1
                         dur_stable_cst_change = (
                                         self.tx_cst1_change_duration(stable_cst34)
@@ -348,17 +351,17 @@ class prevent_BV(ss.Intervention):
         dur_stable_cst_change = np.full_like(
             uids, fill_value=self.pars.dur_stable_cst_change, dtype=float
         )
-        # Adjust duration based on agent-specific characteristics
-        douching = self.sim.diseases.bv.douching[uids]
-        poor_hygiene = self.sim.diseases.bv.poor_menstrual_hygiene[uids]
-        dur_stable_cst_change[
-            douching
-        ] *= self.pars.rr_douching  # halves the duration of stable CST change
-        dur_stable_cst_change[
-            poor_hygiene
-        ] *= (
-            self.pars.rr_poor_menstrual_hygiene
-        )  # halves the duration of stable CST change
+        # # Adjust duration based on agent-specific characteristics
+        # douching = self.sim.diseases.bv.douching[uids]
+        # poor_hygiene = self.sim.diseases.bv.poor_menstrual_hygiene[uids]
+        # dur_stable_cst_change[
+        #     douching
+        # ] *= self.pars.rr_douching  # halves the duration of stable CST change
+        # dur_stable_cst_change[
+        #     poor_hygiene
+        # ] *= (
+        #     self.pars.rr_poor_menstrual_hygiene
+        # )  # halves the duration of stable CST change
         return dur_stable_cst_change
 
     def init_results(self):
@@ -420,7 +423,7 @@ class prevent_BV(ss.Intervention):
                     dur_stable_cst_change = self.cst1_change_duration(tx_effective)
                     # maximum of existing date and new date except for np.nan
 
-                    bv.ti_return_stable_cst[tx_effective] = np.fmax(np.round( # TODO: make this the maximum of existing date and new date (in case it's already been set)
+                    bv.ti_return_stable_cst[tx_effective] = np.fmax(np.round( 
                                         self.ti + dur_stable_cst_change
                                     ), bv.ti_return_stable_cst[tx_effective])
                     self.results["new_doses"][self.ti] += len(seeks_care)

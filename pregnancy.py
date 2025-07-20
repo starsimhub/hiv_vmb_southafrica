@@ -90,7 +90,7 @@ class Pregnancy(ss.Pregnancy):
             self.rel_sus_ptb[stable_cst_change] = 1
             self.set_prognoses(stable_cst_change, bv_update=True)
             
-            bv.ti_return_stable_cst[stable_cst_change] = np.maximum(
+            bv.ti_return_stable_cst[stable_cst_change] = np.fmax(
                 self.ti_delivery[stable_cst_change],
                 bv.ti_return_stable_cst[stable_cst_change]
             )
