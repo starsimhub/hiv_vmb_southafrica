@@ -74,3 +74,30 @@ class BV(sti.BV):
         if len(new_stable):
             self.stable_cst[new_stable] = self.orig_stable_cst[new_stable]
             self.ti_return_stable_cst[new_stable] = np.nan  # Reset
+            
+    def clear_infection(self, uids):
+        """
+        Override the clear_infection method to reset basal crispatus levels.
+        """
+        super().clear_infection(uids)
+        self.update_pregnancy(uids, cleared=True)
+        
+    
+    def update_pregnancy(self, uids, cleared=False):
+        pregnancy = self.sim.demographics.pregnancy
+        if cleared:  # Update PTB risk for those who have cleared infection
+            pregnancy.rel_sus_ptb[uids] = 1
+            pregnant = uids.intersect(pregnancy.pregnant.uids)
+            pregnant_ptbs = pregnant[pregnancy.ptb[pregnant]]
+            pregnancy.set_prognoses(pregnant_ptbs, bv_update=True)
+
+        else:  # Update PTB risk for those who are newly infected
+            bv_pregnant = uids.intersect(pregnancy.pregnant.uids)
+            bv_not_pregnant = np.setdiff1d(uids, bv_pregnant)
+            pregnancy.rel_sus_ptb[bv_not_pregnant] = self.pars.or_ptb[1]
+            # calculate trimester of pregnancy
+            if len(bv_pregnant):
+                trimester = pregnancy.trimester[bv_pregnant]
+                trimester_or_ptb = [self.pars.or_ptb[i] for i in trimester]
+                pregnancy.rel_sus_ptb[bv_pregnant] = trimester_or_ptb
+                pregnancy.set_prognoses(bv_pregnant, bv_update=True)

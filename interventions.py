@@ -303,9 +303,10 @@ class treat_BV(ss.Intervention):
                     cst_pregnant_uids = tx_effective[
                                 self.sim.demographics.pregnancy.pregnant[tx_effective]
                             ]
-                    if len(cst_pregnant_uids):
+                    ptb_change = cst_pregnant_uids[self.sim.demographics.pregnancy.ptb[cst_pregnant_uids]]
+                    if len(ptb_change):
                         self.sim.demographics.pregnancy.set_prognoses(
-                                    cst_pregnant_uids, bv_update=True
+                                    ptb_change, bv_update=True
                                 )
 
             # Increment the number of courses for treated agents
@@ -451,8 +452,13 @@ class prevent_BV(ss.Intervention):
                                     self.sim.demographics.pregnancy.pregnant[tx_effective]
                                 ]
                         if len(cst_pregnant_uids):
-                            self.sim.demographics.pregnancy.set_prognoses(
-                                        cst_pregnant_uids, bv_update=True
-                                    )
+                            ptb_change = cst_pregnant_uids[
+                                self.sim.demographics.pregnancy.ptb[cst_pregnant_uids]
+                            ]
+                            if len(ptb_change):
+                                # Update prognoses for these women
+                                self.sim.demographics.pregnancy.set_prognoses(
+                                            ptb_change, bv_update=True
+                                        )
 
         return
