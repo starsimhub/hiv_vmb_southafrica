@@ -297,9 +297,7 @@ class treat_BV(ss.Intervention):
 
                 # Update pregnancy module
                 if "pregnancy" in self.sim.demographics:
-                    self.sim.demographics.pregnancy.rel_sus_ptb[
-                                tx_effective
-                            ] = 1
+                    
                     cst_pregnant_uids = tx_effective[
                                 self.sim.demographics.pregnancy.pregnant[tx_effective]
                             ]
@@ -308,7 +306,9 @@ class treat_BV(ss.Intervention):
                         self.sim.demographics.pregnancy.set_prognoses(
                                     ptb_change, bv_update=True
                                 )
-
+                    self.sim.demographics.pregnancy.rel_sus_ptb[
+                                tx_effective
+                            ] = 1
             # Increment the number of courses for treated agents
             self.n_courses[done_treated] += 1
 
@@ -445,9 +445,7 @@ class prevent_BV(ss.Intervention):
                     
                     # Update pregnancy module
                     if "pregnancy" in self.sim.demographics:
-                        self.sim.demographics.pregnancy.rel_sus_ptb[
-                                    tx_effective
-                                ] = 1
+                        
                         cst_pregnant_uids = tx_effective[
                                     self.sim.demographics.pregnancy.pregnant[tx_effective]
                                 ]
@@ -460,5 +458,8 @@ class prevent_BV(ss.Intervention):
                                 self.sim.demographics.pregnancy.set_prognoses(
                                             ptb_change, bv_update=True
                                         )
+                        self.sim.demographics.pregnancy.rel_sus_ptb[
+                                    tx_effective
+                                ] = 1
 
         return

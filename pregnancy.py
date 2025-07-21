@@ -64,7 +64,6 @@ class Pregnancy(ss.Pregnancy):
             responders = bv.basal_crispatus.uids.intersect(uids)
             dur_stable_cst_change = self.pars.dur_stable_cst_change.rvs(responders)
             self.ti_stable_cst_change[responders] = np.round(self.ti + dur_stable_cst_change)
-            # bv.stable_cst[responders] = 1  # Set stable CST to 1 for responders
 
         
         # Determine pre-term birth
@@ -88,7 +87,8 @@ class Pregnancy(ss.Pregnancy):
             
             # update PTB risk
             self.rel_sus_ptb[stable_cst_change] = 1
-            self.set_prognoses(stable_cst_change, bv_update=True)
+            ptb_change = stable_cst_change[self.ptb[stable_cst_change]]
+            self.set_prognoses(ptb_change, bv_update=True)
             
             bv.ti_return_stable_cst[stable_cst_change] = np.fmax(
                 self.ti_delivery[stable_cst_change],
