@@ -86,14 +86,14 @@ class Pregnancy(ss.Pregnancy):
             bv.cst[stable_cst_change] = 1
             
             # update PTB risk
-            self.rel_sus_ptb[stable_cst_change] = 1
             ptb_change = stable_cst_change[self.ptb[stable_cst_change]]
-            self.set_prognoses(ptb_change, bv_update=True)
+            self.set_prognoses(stable_cst_change, bv_update=True)
             
             bv.ti_return_stable_cst[stable_cst_change] = np.fmax(
                 self.ti_delivery[stable_cst_change],
                 bv.ti_return_stable_cst[stable_cst_change]
             )
+            self.rel_sus_ptb[stable_cst_change] = 1
             self.ti_stable_cst_change[stable_cst_change] = np.nan  # Reset the stable CST change time
         
         # Pull out women who delivered on this timestep for refractory period

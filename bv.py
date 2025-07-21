@@ -89,7 +89,7 @@ class BV(sti.BV):
             pregnant = uids.intersect(pregnancy.pregnant.uids)
             # TODO: figure out if this should be all pregnant women or just those who were going to have ptbs
             pregnant_ptbs = pregnant[pregnancy.ptb[pregnant]] 
-            pregnancy.set_prognoses(pregnant_ptbs, bv_update=True)
+            pregnancy.set_prognoses(pregnant, bv_update=True)
             pregnancy.rel_sus_ptb[uids] = 1
 
         else:  # Update PTB risk for those who are newly infected
