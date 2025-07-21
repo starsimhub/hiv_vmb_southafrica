@@ -896,7 +896,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
             prenatal_screening=True,
                 )
         sims.append(sim)
-    # sim.run() 
+        # sim.run() 
             
     # Now Oleic Acid with LBP Prenatal Screening+Tx
     for dur_tx in duration:
@@ -964,7 +964,7 @@ if __name__ == "__main__":
     for calib_date in ['may29']:#, 'may29']:
         calib_file = f'southafrica_calib_BV_{calib_date}'
         sims = run_sensitivity(calib_file=calib_file, n_agents=50e3)
-        today = 'july20'
+        today = 'july21'
         sc.saveobj(f"results/sens_{today}.obj", sims)
     
     # calib_dates = ['may29', 'jun24']
