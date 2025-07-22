@@ -87,7 +87,7 @@ class Pregnancy(ss.Pregnancy):
             
             # update PTB risk
             ptb_change = stable_cst_change[self.ptb[stable_cst_change]]
-            self.set_prognoses(stable_cst_change, bv_update=True)
+            self.set_prognoses(ptb_change, bv_update=True)
             
             bv.ti_return_stable_cst[stable_cst_change] = np.fmax(
                 self.ti_delivery[stable_cst_change],
