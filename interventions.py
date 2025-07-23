@@ -257,7 +257,52 @@ class treat_BV(ss.Intervention):
                 )
                 bv.results["new_treated"][self.ti] += len(seeks_care)
                 self.results["new_treated"][self.ti] += len(seeks_care)
-                
+                responders = self.responder.uids.intersect(seeks_care)
+                tx_effective = self.p_tx_effectiveness.filter(responders)
+                # Process each CST state
+                if len(tx_effective):
+                    # Get the stable CST values for the treated agents
+                    stable_cst_val = sc.dcp(bv.stable_cst[tx_effective])
+                    stable_cst1 = tx_effective[stable_cst_val == 1]
+                    stable_cst34 = tx_effective[(stable_cst_val == 3) | (stable_cst_val == 4)]
+                    bv.cst[stable_cst1] = 1
+                    bv.cst[stable_cst34] = 3
+                    if self.pars.durable_cst1_change:
+                        bv.cst[stable_cst34] = 1
+                        if len(stable_cst34):
+                            basal_crispatus = self.pars.basal_crispatus.filter(stable_cst34)
+                            bv.basal_crispatus[basal_crispatus] = True
+                            bv.stable_cst[stable_cst34] = 1
+                            dur_stable_cst_change = (
+                                            self.tx_cst1_change_duration(stable_cst34)
+                                        )
+                            bv.ti_return_stable_cst[stable_cst34] = np.fmax(np.round(
+                                            self.ti + dur_stable_cst_change
+                                        ), bv.ti_return_stable_cst[stable_cst34])
+                            
+                    # Update symptomatic and clearance times
+                    bv.infected[tx_effective] = False
+                    bv.susceptible[tx_effective] = True
+                    bv.symptomatic[tx_effective] = False
+                    bv.asymptomatic[tx_effective] = False
+                    self.ti_clearance[tx_effective] = np.nan
+                    bv.ti_clearance[tx_effective] = np.nan
+
+                    # Update pregnancy module
+                    if "pregnancy" in self.sim.demographics:
+                        
+                        cst_pregnant_uids = stable_cst34[
+                                    self.sim.demographics.pregnancy.pregnant[stable_cst34]
+                                ]
+                        ptb_change = cst_pregnant_uids[self.sim.demographics.pregnancy.ptb[cst_pregnant_uids]]
+                        if len(ptb_change):
+                            # Update prognoses for those destined to have PTBs
+                            self.sim.demographics.pregnancy.set_prognoses(
+                                            ptb_change, bv_update=True, resample=True
+                                        )
+                        self.sim.demographics.pregnancy.rel_sus_ptb[
+                                    tx_effective
+                                ] = 1
 
         # Identify agents who have completed treatment
         done_treated = (self.on_tx & (self.ti_treated < self.ti)).uids
@@ -267,52 +312,6 @@ class treat_BV(ss.Intervention):
             self.on_tx[done_treated] = False
             bv.on_tx[done_treated] = False
             self.ti_treated[done_treated] = np.nan
-            responders = self.responder.uids.intersect(done_treated)
-            tx_effective = self.p_tx_effectiveness.filter(responders)
-            # Process each CST state
-            if len(tx_effective):
-                # Get the stable CST values for the treated agents
-                stable_cst_val = sc.dcp(bv.stable_cst[tx_effective])
-                stable_cst1 = tx_effective[stable_cst_val == 1]
-                stable_cst34 = tx_effective[(stable_cst_val == 3) | (stable_cst_val == 4)]
-                bv.cst[stable_cst1] = 1
-                bv.cst[stable_cst34] = 3
-                if self.pars.durable_cst1_change:
-                    bv.cst[stable_cst34] = 1
-                    if len(stable_cst34):
-                        basal_crispatus = self.pars.basal_crispatus.filter(stable_cst34)
-                        bv.basal_crispatus[basal_crispatus] = True
-                        bv.stable_cst[stable_cst34] = 1
-                        dur_stable_cst_change = (
-                                        self.tx_cst1_change_duration(stable_cst34)
-                                    )
-                        bv.ti_return_stable_cst[stable_cst34] = np.fmax(np.round(
-                                        self.ti + dur_stable_cst_change
-                                    ), bv.ti_return_stable_cst[stable_cst34])
-                        
-                # Update symptomatic and clearance times
-                bv.infected[tx_effective] = False
-                bv.susceptible[tx_effective] = True
-                bv.symptomatic[tx_effective] = False
-                bv.asymptomatic[tx_effective] = False
-                self.ti_clearance[tx_effective] = np.nan
-                bv.ti_clearance[tx_effective] = np.nan
-
-                # Update pregnancy module
-                if "pregnancy" in self.sim.demographics:
-                    
-                    cst_pregnant_uids = stable_cst34[
-                                self.sim.demographics.pregnancy.pregnant[stable_cst34]
-                            ]
-                    ptb_change = cst_pregnant_uids[self.sim.demographics.pregnancy.ptb[cst_pregnant_uids]]
-                    if len(ptb_change):
-                        # Update prognoses for those destined to have PTBs
-                        self.sim.demographics.pregnancy.set_prognoses(
-                                        ptb_change, bv_update=True, resample=True
-                                    )
-                    self.sim.demographics.pregnancy.rel_sus_ptb[
-                                tx_effective
-                            ] = 1
             # Increment the number of courses for treated agents
             self.n_courses[done_treated] += 1
 
@@ -396,7 +395,6 @@ class prevent_BV(ss.Intervention):
             return (self.sim.people.female).uids
         else:
             return self.eligibility(self.sim)
-        
         
     
     def step(self):
