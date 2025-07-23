@@ -21,7 +21,7 @@ class BV(sti.BV):
             basal_crispatus={
                 "stable_cst1": 1,  # Probability of basal crispatus in stable CST1
                 "stable_cst3": 0.5,  # Probability of basal crispatus in stable CST3
-                "stable_cst4": 0.05,  # Probability of basal crispatus in stable CST4
+                "stable_cst4": 0.01,  # Probability of basal crispatus in stable CST4
             }
         )
         self.update_pars(pars, **kwargs)
@@ -77,7 +77,7 @@ class BV(sti.BV):
             
     def clear_infection(self, uids):
         """
-        Override the clear_infection method to reset basal crispatus levels.
+        Override the clear_infection method to update pregnancy.
         """
         super().clear_infection(uids)
         self.update_pregnancy(uids, cleared=True)
@@ -89,7 +89,8 @@ class BV(sti.BV):
             pregnant = uids.intersect(pregnancy.pregnant.uids)
             # TODO: figure out if this should be all pregnant women or just those who were going to have ptbs
             pregnant_ptbs = pregnant[pregnancy.ptb[pregnant]] 
-            pregnancy.set_prognoses(pregnant_ptbs, bv_update=True)
+            if len(pregnant_ptbs):
+                pregnancy.set_prognoses(pregnant_ptbs, bv_update=True, resample=True)
             pregnancy.rel_sus_ptb[uids] = 1
 
         else:  # Update PTB risk for those who are newly infected

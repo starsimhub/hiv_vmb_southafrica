@@ -291,20 +291,25 @@ class treat_BV(ss.Intervention):
                                     ), bv.ti_return_stable_cst[stable_cst34])
                         
                 # Update symptomatic and clearance times
+                bv.infected[tx_effective] = False
+                bv.susceptible[tx_effective] = True
                 bv.symptomatic[tx_effective] = False
+                bv.asymptomatic[tx_effective] = False
                 self.ti_clearance[tx_effective] = np.nan
                 bv.ti_clearance[tx_effective] = np.nan
 
                 # Update pregnancy module
                 if "pregnancy" in self.sim.demographics:
                     
-                    cst_pregnant_uids = tx_effective[
-                                self.sim.demographics.pregnancy.pregnant[tx_effective]
+                    cst_pregnant_uids = stable_cst34[
+                                self.sim.demographics.pregnancy.pregnant[stable_cst34]
                             ]
                     ptb_change = cst_pregnant_uids[self.sim.demographics.pregnancy.ptb[cst_pregnant_uids]]
-                    self.sim.demographics.pregnancy.set_prognoses(
-                                    ptb_change, bv_update=True
-                                )
+                    if len(ptb_change):
+                        # Update prognoses for those destined to have PTBs
+                        self.sim.demographics.pregnancy.set_prognoses(
+                                        ptb_change, bv_update=True, resample=True
+                                    )
                     self.sim.demographics.pregnancy.rel_sus_ptb[
                                 tx_effective
                             ] = 1
@@ -406,33 +411,37 @@ class prevent_BV(ss.Intervention):
                 self.on_tx[seeks_care] = True
                 responders = bv.basal_crispatus.uids.intersect(seeks_care)
                 tx_effective = self.pars.p_tx_effectiveness.filter(responders)
-                if len(tx_effective):
-                    bv.stable_cst[tx_effective] = 1  # Set stable CST to 1 for those who are effectively treated
-                    bv.cst[tx_effective] = 1  # Set current CST to 1 for those who are effectively treated
-                    dur_stable_cst_change = self.cst1_change_duration(tx_effective)
+                stable_cst_val = bv.stable_cst[tx_effective]
+                stable_cst34 = tx_effective[(stable_cst_val == 3) | (stable_cst_val == 4)]
+                if len(stable_cst34):
+                    bv.stable_cst[stable_cst34] = 1  # Set stable CST to 1 for those who are effectively treated
+                    bv.cst[stable_cst34] = 1  # Set current CST to 1 for those who are effectively treated
+                    dur_stable_cst_change = self.cst1_change_duration(stable_cst34)
                     # maximum of existing date and new date except for np.nan
 
-                    bv.ti_return_stable_cst[tx_effective] = np.fmax(np.round( 
+                    bv.ti_return_stable_cst[stable_cst34] = np.fmax(np.round( 
                                         self.ti + dur_stable_cst_change
-                                    ), bv.ti_return_stable_cst[tx_effective])
+                                    ), bv.ti_return_stable_cst[stable_cst34])
                     self.results["new_doses"][self.ti] += len(seeks_care)
                     self.results["new_treated"][self.ti] += len(seeks_care)
                     
                     # Update pregnancy module
                     if "pregnancy" in self.sim.demographics:
                         
-                        cst_pregnant_uids = tx_effective[
-                                    self.sim.demographics.pregnancy.pregnant[tx_effective]
+                        cst_pregnant_uids = stable_cst34[
+                                    self.sim.demographics.pregnancy.pregnant[stable_cst34]
                                 ]
                         if len(cst_pregnant_uids):
                             ptb_change = cst_pregnant_uids[
                                 self.sim.demographics.pregnancy.ptb[cst_pregnant_uids]
                             ]
-                            self.sim.demographics.pregnancy.set_prognoses(
-                                            ptb_change, bv_update=True
+                            if len(ptb_change):
+                                # Update prognoses for those destined to have PTBs
+                                self.sim.demographics.pregnancy.set_prognoses(
+                                            ptb_change, bv_update=True, resample=True
                                         )
                         self.sim.demographics.pregnancy.rel_sus_ptb[
-                                    tx_effective
+                                    stable_cst34
                                 ] = 1
 
         return

@@ -544,7 +544,7 @@ def run_single_cohort_scenarios(use_calib=True, calib_file=None, n_agents=10e3):
         simulations[(tx_name, dur, px_name)] = sim.to_df(resample='year', use_years=True, sep='_')  # Export results aggregated annually for comparability with data
     return simulations
 
-def run_simple_sim(use_calib=True, calib_file=None, n_agents=10e3):
+def run_simple_sim(use_calib=True, calib_file=None, n_agents=50e3):
     if use_calib:
         if calib_file is None:
             calib_file = 'southafrica_calib_BV_may29'
@@ -578,16 +578,26 @@ def run_simple_sim(use_calib=True, calib_file=None, n_agents=10e3):
     
     simres = sim.to_df(resample='year', use_years=True, sep='_')  # Export results aggregated annually for comparability with data
     
-    ptb_prevalence_cst1= np.mean(simres.cohort_tracker_ptb_prevalence_cst1)
-    ptb_prevalence_cst3= np.mean(simres.cohort_tracker_ptb_prevalence_cst3)
-    ptb_prevalence_cst4= np.mean(simres.cohort_tracker_ptb_prevalence_cst4)
+    cum_ptb_prevalence_cst1 = np.sum(simres.pregnancy_ptbs_cst1) / np.sum(simres.pregnancy_deliveries_cst1)
+    cum_ptb_prevalence_cst3 = np.sum(simres.pregnancy_ptbs_cst3) / np.sum(simres.pregnancy_deliveries_cst3)
+    cum_ptb_prevalence_cst4 = np.sum(simres.pregnancy_ptbs_cst4) / np.sum(simres.pregnancy_deliveries_cst4)
+    ptb_prevalence_cst1= np.mean(simres.pregnancy_ptb_prevalence_cst1)
+    ptb_prevalence_cst3= np.mean(simres.pregnancy_ptb_prevalence_cst3)
+    ptb_prevalence_cst4= np.mean(simres.pregnancy_ptb_prevalence_cst4)
+    
+    ptb_prevalence_orig_cst1= np.mean(simres.pregnancy_ptb_prevalence_orig_cst1)
+    ptb_prevalence_orig_cst3= np.mean(simres.pregnancy_ptb_prevalence_orig_cst3)
+    ptb_prevalence_orig_cst4= np.mean(simres.pregnancy_ptb_prevalence_orig_cst4)
             
     df_ptb_prev = pd.DataFrame({
         'CST Type': ['CST1', 'CST3', 'CST4'],
         'PTB Prevalence': [
-            100*ptb_prevalence_cst1,
-            100*ptb_prevalence_cst3,
-            100*ptb_prevalence_cst4
+            100*cum_ptb_prevalence_cst1,
+            100*cum_ptb_prevalence_cst3,
+            100*cum_ptb_prevalence_cst4,
+            # 100*ptb_prevalence_orig_cst1,
+            # 100*ptb_prevalence_orig_cst3,
+            # 100*ptb_prevalence_orig_cst4
         ]
     })
     fig, ax = plt.subplots(figsize=(6, 8))
@@ -600,7 +610,7 @@ def run_simple_sim(use_calib=True, calib_file=None, n_agents=10e3):
     ax.set_xlabel("PTB Prevalence (%)")
     ax.set_xlim(0, 40)
     plt.tight_layout()
-    plt.savefig(f"figures/ptb_prev_cst_type_{calib_file}.png", dpi=150)
+    plt.savefig(f"figures/ptb_prev_cst_type.png", dpi=150)
 
     # pull out pregnancy dataframe
     pregnancy_df = sim.analyzers['pregnancy_tracker'].df
@@ -959,12 +969,12 @@ if __name__ == "__main__":
     
     
     # calib_file = 'southafrica_calib_BV_may29'
-    # sim = run_simple_sim(use_calib=True, calib_file=calib_file, n_agents=10e3)
+    # sim = run_simple_sim(use_calib=True, calib_file=calib_file, n_agents=50e3)
     
     for calib_date in ['may29']:#, 'may29']:
         calib_file = f'southafrica_calib_BV_{calib_date}'
         sims = run_sensitivity(calib_file=calib_file, n_agents=50e3)
-        today = 'july21'
+        today = 'july23'
         sc.saveobj(f"results/sens_{today}.obj", sims)
     
     # calib_dates = ['may29', 'jun24']
