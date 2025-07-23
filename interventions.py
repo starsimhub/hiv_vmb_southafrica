@@ -247,6 +247,8 @@ class treat_BV(ss.Intervention):
             eligible_inds = self.check_eligibility()
             seeks_care = self.pars.p_seek_care.filter(eligible_inds)
             if len(seeks_care):
+                # Add all agents who have completed treatment to the list of just treated
+                self.just_treated = seeks_care
                 self.ti_treated[seeks_care] = self.ti
                 bv.ti_treated[seeks_care] = self.ti
                 self.on_tx[seeks_care] = True
@@ -307,8 +309,7 @@ class treat_BV(ss.Intervention):
         # Identify agents who have completed treatment
         done_treated = (self.on_tx & (self.ti_treated < self.ti)).uids
         if len(done_treated):
-            # Add all agents who have completed treatment to the list of just treated
-            self.just_treated = done_treated
+
             self.on_tx[done_treated] = False
             bv.on_tx[done_treated] = False
             self.ti_treated[done_treated] = np.nan
