@@ -10,7 +10,6 @@ import pandas as pd
 import numpy as np
 
 
-
 # %% Interventions
 def hiv_testing(time_units=None):
     """
@@ -78,23 +77,29 @@ def hiv_testing(time_units=None):
 
     return fsw_testing, other_testing, low_cd4_testing
 
+
 def hiv_intvs(art_coverage=0.97, time_units=None):
     n_art = pd.read_csv(f"data/p_art.csv").set_index("year")
     n_vmmc = pd.read_csv(f"data/n_vmmc.csv").set_index("year")
     fsw_testing, other_testing, low_cd4_testing = hiv_testing(time_units)
-    art = sti.ART(coverage_data=n_art, future_coverage={'year': 2024, 'prop': art_coverage}, **time_units)
+    art = sti.ART(
+        coverage_data=n_art,
+        future_coverage={"year": 2024, "prop": art_coverage},
+        **time_units,
+    )
     vmmc = sti.VMMC(coverage_data=n_vmmc, **time_units)
     prep = sti.Prep(**time_units)
     interventions = [fsw_testing, other_testing, low_cd4_testing, art, prep, vmmc]
 
     return interventions
 
+
 def make_intvs(mtz_pars=None, art_coverage=None, time_units=None):
     hiv = hiv_intvs(art_coverage=art_coverage, time_units=time_units)
     mtz = treat_BV(pars=mtz_pars, **time_units)
-    
+
     interventions = hiv + [mtz]
-    return interventions 
+    return interventions
 
 
 class treat_BV(ss.Intervention):
@@ -105,17 +110,21 @@ class treat_BV(ss.Intervention):
     @staticmethod
     def p_tx_effectiveness(self, sim, uids):
         # Get the efficacy based on stable CST
-        efficacy = np.full_like(uids, fill_value=self.pars.tx_effectiveness, dtype=float)
+        efficacy = np.full_like(
+            uids, fill_value=self.pars.tx_effectiveness, dtype=float
+        )
         # Calculate treatment effectiveness as a function of the number of courses
         n_courses = self.n_courses[uids]
         # Calculate the decay of treatment effect based on the number of courses
         HGT_decay = self.pars.HGT_decay
-        decay_rate = np.log(2) / HGT_decay if HGT_decay > 0 else 0  # Avoid division by zero
+        decay_rate = (
+            np.log(2) / HGT_decay if HGT_decay > 0 else 0
+        )  # Avoid division by zero
         eff_redux = np.exp(-decay_rate * n_courses)
         p_tx_effect = efficacy * eff_redux  # Apply the decay to the efficacy
-                
+
         return p_tx_effect
-    
+
     @staticmethod
     def p_responder(self, sim, uids):
         """
@@ -124,21 +133,21 @@ class treat_BV(ss.Intervention):
         bv = sim.diseases.bv
         stable_cst_val = bv.stable_cst[uids]
         p_responder = np.zeros_like(uids, dtype=float)
-        
+
         # Apply the treatment response probabilities based on stable CST
         p_responder[stable_cst_val == 1] = self.pars.responders["stable_cst1"]
         p_responder[stable_cst_val == 3] = self.pars.responders["stable_cst3"]
         p_responder[stable_cst_val == 4] = self.pars.responders["stable_cst4"]
-        
+
         return p_responder
-    
+
     def set_responders(self, upper_age=None):
         sim = self.sim
         bv = sim.diseases.bv
         f_uids = bv._get_uids(upper_age=upper_age)
         self.responder[f_uids] = self.p_responder.rvs(f_uids)
         return
-        
+
     def __init__(self, *args, pars=None, eligibility=None, **kwargs):
         super().__init__(*args)
 
@@ -161,7 +170,9 @@ class treat_BV(ss.Intervention):
             durable_cst1_change=False,
             rr_douching=0.5,  # Relative risk of stably transitioning to CST 1 due to douching
             rr_poor_menstrual_hygiene=0.5,  # Relative risk of stably transitioning to CST 1 due to poor menstrual hygiene
-            basal_crispatus=ss.bernoulli(p=0.5),  # Probability of establishing basal crispatus among responders
+            basal_crispatus=ss.bernoulli(
+                p=0.5
+            ),  # Probability of establishing basal crispatus among responders
             baseline_dur_stable_cst_change=ss.dur(
                 6, "month"
             ),  # Duration of stable CST change - based on preliminary LACTIN V results
@@ -170,7 +181,7 @@ class treat_BV(ss.Intervention):
         self.eligibility = eligibility
 
         self.define_states(
-            ss.BoolArr("responder"), # Flag for agents who respond to treatment
+            ss.BoolArr("responder"),  # Flag for agents who respond to treatment
             ss.FloatArr("ti_treated"),
             ss.BoolArr("on_tx"),
             ss.FloatArr("n_courses", 0),  # Number of courses of treatment
@@ -178,7 +189,7 @@ class treat_BV(ss.Intervention):
         )
         self.p_tx_effectiveness = ss.bernoulli(p=self.p_tx_effectiveness)
         self.p_responder = ss.bernoulli(p=self.p_responder)
-        self.just_treated = ss.uids() # List to track agents who have just been treated
+        self.just_treated = ss.uids()  # List to track agents who have just been treated
         return
 
     def init_results(self):
@@ -205,7 +216,7 @@ class treat_BV(ss.Intervention):
 
     def init_post(self):
         super().init_post()
-        
+
         self.set_responders()
 
     def check_eligibility(self):
@@ -237,7 +248,7 @@ class treat_BV(ss.Intervention):
         return dur_stable_cst_change
 
     def step(self):
-        
+
         # Reset list of just treated agents
         self.just_treated = ss.uids()
         bv = self.sim.diseases.bv
@@ -255,7 +266,6 @@ class treat_BV(ss.Intervention):
                 bv.on_tx[seeks_care] = True
                 self.results["new_doses"][self.ti] += (
                     len(seeks_care) * self.pars.tx_doses
-                
                 )
                 bv.results["new_treated"][self.ti] += len(seeks_care)
                 self.results["new_treated"][self.ti] += len(seeks_care)
@@ -266,22 +276,27 @@ class treat_BV(ss.Intervention):
                     # Get the stable CST values for the treated agents
                     stable_cst_val = sc.dcp(bv.stable_cst[tx_effective])
                     stable_cst1 = tx_effective[stable_cst_val == 1]
-                    stable_cst34 = tx_effective[(stable_cst_val == 3) | (stable_cst_val == 4)]
+                    stable_cst34 = tx_effective[
+                        (stable_cst_val == 3) | (stable_cst_val == 4)
+                    ]
                     bv.cst[stable_cst1] = 1
                     bv.cst[stable_cst34] = 3
                     if self.pars.durable_cst1_change:
                         bv.cst[stable_cst34] = 1
                         if len(stable_cst34):
-                            basal_crispatus = self.pars.basal_crispatus.filter(stable_cst34)
+                            basal_crispatus = self.pars.basal_crispatus.filter(
+                                stable_cst34
+                            )
                             bv.basal_crispatus[basal_crispatus] = True
                             bv.stable_cst[stable_cst34] = 1
-                            dur_stable_cst_change = (
-                                            self.tx_cst1_change_duration(stable_cst34)
-                                        )
-                            bv.ti_return_stable_cst[stable_cst34] = np.fmax(np.round(
-                                            self.ti + dur_stable_cst_change
-                                        ), bv.ti_return_stable_cst[stable_cst34])
-                            
+                            dur_stable_cst_change = self.tx_cst1_change_duration(
+                                stable_cst34
+                            )
+                            bv.ti_return_stable_cst[stable_cst34] = np.fmax(
+                                np.round(self.ti + dur_stable_cst_change),
+                                bv.ti_return_stable_cst[stable_cst34],
+                            )
+
                     # Update symptomatic and clearance times
                     bv.infected[tx_effective] = False
                     bv.susceptible[tx_effective] = True
@@ -292,19 +307,19 @@ class treat_BV(ss.Intervention):
 
                     # Update pregnancy module
                     if "pregnancy" in self.sim.demographics:
-                        
-                        cst_pregnant_uids = stable_cst34[
-                                    self.sim.demographics.pregnancy.pregnant[stable_cst34]
-                                ]
-                        ptb_change = cst_pregnant_uids[self.sim.demographics.pregnancy.ptb[cst_pregnant_uids]]
+
+                        cst_pregnant_uids = tx_effective[
+                            self.sim.demographics.pregnancy.pregnant[tx_effective]
+                        ]
+                        ptb_change = cst_pregnant_uids[
+                            self.sim.demographics.pregnancy.ptb[cst_pregnant_uids]
+                        ]
                         if len(ptb_change):
                             # Update prognoses for those destined to have PTBs
                             self.sim.demographics.pregnancy.set_prognoses(
-                                            ptb_change, bv_update=True, resample=True
-                                        )
-                        self.sim.demographics.pregnancy.rel_sus_ptb[
-                                    tx_effective
-                                ] = 1
+                                ptb_change, bv_update=True, resample=True
+                            )
+                        self.sim.demographics.pregnancy.rel_sus_ptb[tx_effective] = 1
 
         # Identify agents who have completed treatment
         done_treated = (self.on_tx & (self.ti_treated < self.ti)).uids
@@ -318,9 +333,9 @@ class treat_BV(ss.Intervention):
 
         return
 
-    
+
 class prevent_BV(ss.Intervention):
-        
+
     def __init__(self, *args, pars=None, eligibility=None, **kwargs):
         super().__init__(*args)
 
@@ -333,10 +348,7 @@ class prevent_BV(ss.Intervention):
             rr_douching=0.5,  # Relative risk of stably transitioning to CST 1 due to douching
             rr_poor_menstrual_hygiene=0.5,  # Relative risk of stably transitioning to CST 1 due to poor menstrual hygiene
             p_tx_effectiveness=ss.bernoulli(p=0.95),
-            dur_stable_cst_change=ss.dur(
-                6, "month"
-            ),  # Duration of stable CST change 
-
+            dur_stable_cst_change=ss.dur(6, "month"),  # Duration of stable CST change
         ),
         self.update_pars(pars, **kwargs)
         self.eligibility = eligibility
@@ -346,7 +358,7 @@ class prevent_BV(ss.Intervention):
             ss.BoolArr("on_tx"),
         )
         return
-    
+
     def cst1_change_duration(self, uids):
         """
         Calculate and set the duration of transitioning to a stable CST 1 based on
@@ -377,7 +389,7 @@ class prevent_BV(ss.Intervention):
         ]
         self.define_results(*results)
         return
-    
+
     def init_pre(self, sim):
         if self.pars.stop_year is None:
             self.pars.stop_year = sim.t.npts - 1
@@ -390,14 +402,13 @@ class prevent_BV(ss.Intervention):
             self.pars.start_year = ti
         super().init_pre(sim)
         return
-    
+
     def check_eligibility(self):
         if self.eligibility is None:
             return (self.sim.people.female).uids
         else:
             return self.eligibility(self.sim)
-        
-    
+
     def step(self):
         bv = self.sim.diseases.bv
 
@@ -411,25 +422,32 @@ class prevent_BV(ss.Intervention):
                 responders = bv.basal_crispatus.uids.intersect(seeks_care)
                 tx_effective = self.pars.p_tx_effectiveness.filter(responders)
                 stable_cst_val = bv.stable_cst[tx_effective]
-                stable_cst34 = tx_effective[(stable_cst_val == 3) | (stable_cst_val == 4)]
+                stable_cst34 = tx_effective[
+                    (stable_cst_val == 3) | (stable_cst_val == 4)
+                ]
                 if len(stable_cst34):
-                    bv.stable_cst[stable_cst34] = 1  # Set stable CST to 1 for those who are effectively treated
-                    bv.cst[stable_cst34] = 1  # Set current CST to 1 for those who are effectively treated
+                    bv.stable_cst[stable_cst34] = (
+                        1  # Set stable CST to 1 for those who are effectively treated
+                    )
+                    bv.cst[stable_cst34] = (
+                        1  # Set current CST to 1 for those who are effectively treated
+                    )
                     dur_stable_cst_change = self.cst1_change_duration(stable_cst34)
                     # maximum of existing date and new date except for np.nan
 
-                    bv.ti_return_stable_cst[stable_cst34] = np.fmax(np.round( 
-                                        self.ti + dur_stable_cst_change
-                                    ), bv.ti_return_stable_cst[stable_cst34])
+                    bv.ti_return_stable_cst[stable_cst34] = np.fmax(
+                        np.round(self.ti + dur_stable_cst_change),
+                        bv.ti_return_stable_cst[stable_cst34],
+                    )
                     self.results["new_doses"][self.ti] += len(seeks_care)
                     self.results["new_treated"][self.ti] += len(seeks_care)
-                    
+
                     # Update pregnancy module
                     if "pregnancy" in self.sim.demographics:
-                        
+
                         cst_pregnant_uids = stable_cst34[
-                                    self.sim.demographics.pregnancy.pregnant[stable_cst34]
-                                ]
+                            self.sim.demographics.pregnancy.pregnant[stable_cst34]
+                        ]
                         if len(cst_pregnant_uids):
                             ptb_change = cst_pregnant_uids[
                                 self.sim.demographics.pregnancy.ptb[cst_pregnant_uids]
@@ -437,10 +455,8 @@ class prevent_BV(ss.Intervention):
                             if len(ptb_change):
                                 # Update prognoses for those destined to have PTBs
                                 self.sim.demographics.pregnancy.set_prognoses(
-                                            ptb_change, bv_update=True, resample=True
-                                        )
-                        self.sim.demographics.pregnancy.rel_sus_ptb[
-                                    stable_cst34
-                                ] = 1
+                                    ptb_change, bv_update=True, resample=True
+                                )
+                        self.sim.demographics.pregnancy.rel_sus_ptb[stable_cst34] = 1
 
         return
