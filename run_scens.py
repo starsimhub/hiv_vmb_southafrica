@@ -819,7 +819,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
 
     # Define interventions
     placebo_syndromic = treat_BV(
-        pars=sc.objdict(start_year=2024, stop_year=2024),
+        pars=sc.mergedicts(sc.objdict(start_year=2024, stop_year=2024), mtz_pars),
         name="Placebo Syndromic Treatment",
     )
 
