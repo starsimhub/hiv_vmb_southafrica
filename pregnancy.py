@@ -62,71 +62,85 @@ class Pregnancy(ss.Pregnancy):
         super().init_results()
         self.define_results(
             ss.Result("ptbs", dtype=int, scale=True, label="New preterm births"),
+            ss.Result("deliveries", dtype=int, scale=True, label="Deliveries"),
             ss.Result(
                 "ptbs_cst1",
                 dtype=int,
                 scale=True,
+                summarize_by="sum",
                 label="New preterm births among stable CST 1",
             ),
             ss.Result(
                 "ptbs_cst3",
                 dtype=int,
                 scale=True,
+                summarize_by="sum",
                 label="New preterm births among stable CST 3",
             ),
             ss.Result(
                 "ptbs_cst4",
                 dtype=int,
                 scale=True,
+                summarize_by="sum",
                 label="New preterm births among stable CST 4",
             ),
             ss.Result(
                 "deliveries_cst1",
                 dtype=int,
                 scale=True,
+                summarize_by="sum",
                 label="Deliveries among stable CST 1",
             ),
             ss.Result(
                 "deliveries_cst3",
                 dtype=int,
                 scale=True,
+                summarize_by="sum",
                 label="Deliveries among stable CST 3",
             ),
             ss.Result(
                 "deliveries_cst4",
                 dtype=int,
                 scale=True,
+                summarize_by="sum",
                 label="Deliveries among stable CST 4",
             ),
+            ss.Result("ptb_prevalence", label="PTB prevalence", scale=False),
             ss.Result(
                 "ptb_prevalence_cst1",
                 label="PTB prevalence in stable CST 1",
+                summarize_by="mean",
                 scale=False,
             ),
             ss.Result(
                 "ptb_prevalence_cst3",
                 label="PTB prevalence in stable CST 3",
                 scale=False,
+                summarize_by="mean",
             ),
             ss.Result(
                 "ptb_prevalence_cst4",
                 label="PTB prevalence in stable CST 4",
                 scale=False,
+                summarize_by="mean",
             ),
             ss.Result(
                 "ptb_prevalence_orig_cst1",
                 label="PTB prevalence in original stable CST 1",
                 scale=False,
+                summarize_by="mean",
             ),
             ss.Result(
                 "ptb_prevalence_orig_cst3",
                 label="PTB prevalence in original stable CST 3",
                 scale=False,
+                summarize_by="mean",
             ),
             ss.Result(
                 "ptb_prevalence_orig_cst4",
                 label="PTB prevalence in original stable CST 4",
                 scale=False,
+                summarize_by="mean",
             ),
         )
         return
@@ -197,6 +211,7 @@ class Pregnancy(ss.Pregnancy):
         self.results["ptbs_cst4"][self.ti] = np.count_nonzero(
             ptb_deliveries & stable_cst4
         )
+
         self.results["deliveries_cst1"][self.ti] = np.count_nonzero(
             deliveries & stable_cst1
         )
@@ -215,7 +230,10 @@ class Pregnancy(ss.Pregnancy):
         self.results["ptb_prevalence_orig_cst4"][self.ti] = self.cond_prob(
             ptb_deliveries, orig_stable_cst4_deliveries
         )
-
+        self.results["ptb_prevalence"][self.ti] = self.cond_prob(
+            ptb_deliveries, deliveries
+        )
+        self.results["deliveries"][self.ti] = np.count_nonzero(deliveries)
         stable_cst4_deliveries = stable_cst4 & deliveries
         stable_cst3_deliveries = stable_cst3 & deliveries
         stable_cst1_deliveries = stable_cst1 & deliveries

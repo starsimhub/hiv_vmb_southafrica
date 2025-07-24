@@ -6,6 +6,7 @@ import sciris as sc
 import pandas as pd
 import matplotlib.pyplot as plt
 
+
 class calibresults(ss.Analyzer):
 
     def __init__(self, *args, **kwargs):
@@ -31,9 +32,9 @@ class calibresults(ss.Analyzer):
                 scale=False,
             ),
             ss.Result(
-                'cst4_prevalence_hiv_neg',
-                label='CST4 prevalence in HIV negative',
-                scale=False
+                "cst4_prevalence_hiv_neg",
+                label="CST4 prevalence in HIV negative",
+                scale=False,
             ),
             # ss.Result(
             #     'cst4_prevalence_hiv_pos',
@@ -41,31 +42,31 @@ class calibresults(ss.Analyzer):
             #     scale=False
             # ),
             ss.Result(
-                'hiv_incidence_bv_pos',
-                label='HIV incidence in BV positive',
-                scale=False
+                "hiv_incidence_bv_pos",
+                label="HIV incidence in BV positive",
+                scale=False,
             ),
             ss.Result(
-                'hiv_incidence_bv_neg',
-                label='HIV incidence in BV negative',
-                scale=False
+                "hiv_incidence_bv_neg",
+                label="HIV incidence in BV negative",
+                scale=False,
             ),
             ss.Result(
-                'cst4_incidence_hiv_pos', 
-                label='CST 4 incidence in HIV positive women each month',
-                scale=False
+                "cst4_incidence_hiv_pos",
+                label="CST 4 incidence in HIV positive women each month",
+                scale=False,
             ),
             ss.Result(
-                'cst4_incidence_3m_hiv_neg', 
-                label='CST 4 incidence at 3m post MTZ in HIV negative CST 3/4',
-                scale=False
+                "cst4_incidence_3m_hiv_neg",
+                label="CST 4 incidence at 3m post MTZ in HIV negative CST 3/4",
+                scale=False,
             ),
             ss.Result(
-                'cst4_prevalence_6m_hiv_neg', 
-                label='CST 4 prevalence at 6m post MTZ in HIV negative CST 3/4',
-                scale=False
+                "cst4_prevalence_6m_hiv_neg",
+                label="CST 4 prevalence at 6m post MTZ in HIV negative CST 3/4",
+                scale=False,
             ),
-            ]
+        ]
         self.define_results(*results)
         return
 
@@ -76,124 +77,169 @@ class calibresults(ss.Analyzer):
         hiv = self.sim.diseases.hiv
         vmb = self.sim.diseases.bv
         age_group_15_49 = (people.age >= 15) & (people.age <= 49)
+
         def cond_prob(num, denom):
             n_num = np.count_nonzero(num & denom)
             n_denom = np.count_nonzero(denom)
             return sc.safedivide(n_num, n_denom)
-        
+
         # CST prevalence in HIV negative & positive women
-        self.results['cst1_prevalence_hiv_neg'][ti] = cond_prob(vmb.cst1, (people.female & ~hiv.infected & age_group_15_49))
-        self.results['cst3_prevalence_hiv_neg'][ti] = cond_prob(vmb.cst3, (people.female & ~hiv.infected & age_group_15_49))
-        self.results['cst4_prevalence_hiv_neg'][ti] = cond_prob(vmb.cst4, (people.female & ~hiv.infected & age_group_15_49))
-        #self.results['cst4_prevalence_hiv_pos'][ti] = cond_prob(vmb.cst4, (people.female & hiv.infected & age_group_15_49))
+        self.results["cst1_prevalence_hiv_neg"][ti] = cond_prob(
+            vmb.cst1, (people.female & ~hiv.infected & age_group_15_49)
+        )
+        self.results["cst3_prevalence_hiv_neg"][ti] = cond_prob(
+            vmb.cst3, (people.female & ~hiv.infected & age_group_15_49)
+        )
+        self.results["cst4_prevalence_hiv_neg"][ti] = cond_prob(
+            vmb.cst4, (people.female & ~hiv.infected & age_group_15_49)
+        )
+        # self.results['cst4_prevalence_hiv_pos'][ti] = cond_prob(vmb.cst4, (people.female & hiv.infected & age_group_15_49))
 
         # BV incidence/prevalence post MTZ HIV negative
-        treated = (vmb.ti_treated == ti) & people.female & ~hiv.infected & (vmb.stable_cst4 | vmb.stable_cst3) & age_group_15_49
+        treated = (
+            (vmb.ti_treated == ti)
+            & people.female
+            & ~hiv.infected
+            & (vmb.stable_cst4 | vmb.stable_cst3)
+            & age_group_15_49
+        )
         self.treated[treated] = True
         self.treated_ti[treated] = ti
 
-        for followup, result_key in zip([3, 6], ['cst4_incidence_3m_hiv_neg', 'cst4_prevalence_6m_hiv_neg']):
+        for followup, result_key in zip(
+            [3, 6], ["cst4_incidence_3m_hiv_neg", "cst4_prevalence_6m_hiv_neg"]
+        ):
             treated_then = (self.treated_ti == (ti - followup)) & self.treated
             prevalence = cond_prob(vmb.cst4, treated_then)
             self.results[result_key][ti] = prevalence
 
         # CST 4 incidence in HIV positive women on monthly basis
-        at_risk = np.count_nonzero(people.female & hiv.infected & ~vmb.cst4 & age_group_15_49)
-        new_cases = np.count_nonzero((vmb.ti_infected == ti) & people.female & hiv.infected & age_group_15_49)
-        self.results['cst4_incidence_hiv_pos'][ti] = sc.safedivide(new_cases, at_risk)
-        
+        at_risk = np.count_nonzero(
+            people.female & hiv.infected & ~vmb.cst4 & age_group_15_49
+        )
+        new_cases = np.count_nonzero(
+            (vmb.ti_infected == ti) & people.female & hiv.infected & age_group_15_49
+        )
+        self.results["cst4_incidence_hiv_pos"][ti] = sc.safedivide(new_cases, at_risk)
+
         # HIV incidence in BV positive and negative women
-        new_cases_bv_pos = np.count_nonzero((hiv.ti_infected == ti) & people.female & vmb.cst4 & age_group_15_49)
-        new_cases_bv_neg = np.count_nonzero((hiv.ti_infected == ti) & people.female & ~vmb.cst4 & age_group_15_49)
-        at_risk_bv_pos = np.count_nonzero(people.female & ~hiv.infected & vmb.cst4 & age_group_15_49)
-        at_risk_bv_neg = np.count_nonzero(people.female & ~hiv.infected & ~vmb.cst4 & age_group_15_49)
-        self.results['hiv_incidence_bv_pos'][ti] = sc.safedivide(new_cases_bv_pos, at_risk_bv_pos)
-        self.results['hiv_incidence_bv_neg'][ti] = sc.safedivide(new_cases_bv_neg, at_risk_bv_neg)
-        
+        new_cases_bv_pos = np.count_nonzero(
+            (hiv.ti_infected == ti) & people.female & vmb.cst4 & age_group_15_49
+        )
+        new_cases_bv_neg = np.count_nonzero(
+            (hiv.ti_infected == ti) & people.female & ~vmb.cst4 & age_group_15_49
+        )
+        at_risk_bv_pos = np.count_nonzero(
+            people.female & ~hiv.infected & vmb.cst4 & age_group_15_49
+        )
+        at_risk_bv_neg = np.count_nonzero(
+            people.female & ~hiv.infected & ~vmb.cst4 & age_group_15_49
+        )
+        self.results["hiv_incidence_bv_pos"][ti] = sc.safedivide(
+            new_cases_bv_pos, at_risk_bv_pos
+        )
+        self.results["hiv_incidence_bv_neg"][ti] = sc.safedivide(
+            new_cases_bv_neg, at_risk_bv_neg
+        )
+
         return
-    
+
     def step(self):
         return
-    
+
 
 class pregnancy_tracker(ss.Analyzer):
     """Analyzer to track cst dynamics during pregnancy"""
-    
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.define_pars(
             unit="month",
-            dur_refractory=ss.dur(18, 'months'),  # Duration of refractory period after delivery
+            dur_refractory=ss.dur(
+                18, "months"
+            ),  # Duration of refractory period after delivery
         )
         self.define_states(
             ss.BoolArr("refractory", default=False, label="In refractory period"),
-            ss.FloatArr("ti_refractory_end", default=np.nan, label="Time of refractory period ends"),
+            ss.FloatArr(
+                "ti_refractory_end",
+                default=np.nan,
+                label="Time of refractory period ends",
+            ),
         )
         # create pandas dataframe to store results with column for each timestep of gestation and indexed by uid
-        self.df = pd.DataFrame(columns=np.arange(0, (9+18)))  # Adjust the range as needed
-        
+        self.df = pd.DataFrame(
+            columns=np.arange(0, (9 + 19))
+        )  # Adjust the range as needed
+
         return
-    
-    
+
     def step(self):
         """Step function to update the pregnancy tracker"""
-        
+
         pregnancy = self.sim.demographics.pregnancy
         bv = self.sim.diseases.bv
-        
+
         # Pull out women who became pregnant on this timestep
         pregnant_today = (pregnancy.ti_pregnant == self.ti).uids
-        
+
         # Remove women who have had a prior pregnancy from the dataframe
         if len(self.df) > 0:
             prior_pregnant = np.intersect1d(self.df.index, pregnant_today)
             if len(prior_pregnant) > 0:
                 self.df.drop(index=prior_pregnant, inplace=True)
-        
+
         # add a new row to the dataframe for each uid
-        df = pd.DataFrame(index=pregnant_today, columns=np.arange(0, (9+18)))
+        df = pd.DataFrame(index=pregnant_today, columns=np.arange(0, (9 + 19)))
         cst = bv.cst[pregnant_today]
-        df[0] = cst 
-        
+        df[0] = cst
+
         # add df to self.df
         self.df = pd.concat([self.df, df], axis=0)
 
         # find pregnant women and update dataframe with current CST and gestation age
         still_pregnant = np.setdiff1d(pregnancy.pregnant.uids, pregnant_today)
         ga = pregnancy.gestational_age[still_pregnant]
-        for ga_i in range(0,9):
+        for ga_i in range(0, 9):
             these_uids = still_pregnant[ga == float(ga_i)]
             if len(these_uids) > 0:
                 self.df.loc[these_uids, ga_i] = bv.cst[these_uids]
-        
+
         # Pull out women who delivered on this timestep
         delivered_today = (pregnancy.ti_delivery == self.ti).uids
         if len(delivered_today) > 0:
             self.refractory[delivered_today] = True
-            self.ti_refractory_end[delivered_today] = np.round(self.ti + self.pars.dur_refractory)
-        
+            self.ti_refractory_end[delivered_today] = np.round(
+                self.ti + self.pars.dur_refractory
+            )
+
         postpartum_uids = self.refractory.uids
         ti_postpartum = self.ti - pregnancy.ti_delivery[postpartum_uids]
         # Update dataframe for postpartum
-        for ga_i in range(9,27):
-            these_uids = postpartum_uids[ti_postpartum == float(ga_i)]
+        for i, ga_i in enumerate(range(9, 28)):
+            these_uids = postpartum_uids[ti_postpartum == float(i)]
             if len(these_uids) > 0:
                 self.df.loc[these_uids, ga_i] = bv.cst[these_uids]
-        
+
         # Find women who are done with refractory period
         refractory_done = (self.refractory & (self.ti_refractory_end <= self.ti)).uids
         self.refractory[refractory_done] = False
         self.ti_refractory_end[refractory_done] = np.nan
-        
+
         return
-    
+
 
 class cohort_tracker(ss.Analyzer):
     """Analyzer to track cohorts getting interventions"""
+
     def __init__(self, start_year=2024, stop_year=2025, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.define_states(
-            ss.BoolArr("treated", default=False, label="Agents treated with any BV intervention"),
+            ss.BoolArr(
+                "treated",
+                default=False,
+                label="Agents treated with any BV intervention",
+            ),
         )
         self.define_pars(
             unit="month",
@@ -201,7 +247,7 @@ class cohort_tracker(ss.Analyzer):
             stop_year=stop_year,  # Day to stop Analyzer
         ),
         return
-    
+
     def init_results(self):
         """Initialize results"""
         super().init_results()
@@ -210,73 +256,79 @@ class cohort_tracker(ss.Analyzer):
                 "stablecst1_prevalence",
                 label="Stable CST 1 prevalence",
                 scale=False,
+                summarize_by="mean",
             ),
-
             ss.Result(
                 "stablecst3_prevalence",
                 label="Stable CST 3 prevalence",
                 scale=False,
+                summarize_by="mean",
             ),
             ss.Result(
                 "stablecst4_prevalence",
                 label="Stable CST 4 prevalence",
                 scale=False,
+                summarize_by="mean",
             ),
-                        
             ss.Result(
                 "cst1_prevalence",
                 label="CST 1 prevalence",
                 scale=False,
+                summarize_by="mean",
             ),
             ss.Result(
                 "cst3_prevalence",
                 label="CST 3 prevalence",
                 scale=False,
+                summarize_by="mean",
             ),
-            ss.Result(
-                'cst4_prevalence',
-                label='CST4 prevalence',
-                scale=False
-            ),
+            ss.Result("cst4_prevalence", label="CST4 prevalence", scale=False),
             ss.Result(
                 "ptbs",
                 label="PTBs",
                 scale=True,
+                summarize_by="mean",
             ),
             ss.Result(
                 "ptb_prevalence_cst1",
                 label="PTB prevalence in stable CST 1",
                 scale=False,
+                summarize_by="mean",
             ),
             ss.Result(
                 "ptb_prevalence_cst3",
                 label="PTB prevalence in stable CST 3",
                 scale=False,
+                summarize_by="mean",
             ),
             ss.Result(
                 "ptb_prevalence_cst4",
                 label="PTB prevalence in stable CST 4",
                 scale=False,
+                summarize_by="mean",
             ),
             ss.Result(
                 "ptbs_bv",
                 label="PTBs attributable to BV",
                 scale=True,
+                summarize_by="sum",
             ),
             ss.Result(
                 "pregnant",
                 label="Pregnancies",
                 scale=True,
-            ),   
+                summarize_by="sum",
+            ),
             ss.Result(
                 "n_treated",
                 label="Number of agents treated with any BV intervention",
                 scale=True,
-            )         
-            ]
+                summarize_by="sum",
+            ),
+        ]
         self.define_results(*results)
         return
-    
+
     def init_pre(self, sim):
         ti_start = sc.findfirst(sim.t.yearvec, self.pars.start_year)
         self.pars.start_year = ti_start
@@ -284,90 +336,92 @@ class cohort_tracker(ss.Analyzer):
         self.pars.stop_year = ti_stop
         super().init_pre(sim)
         return
-    
+
     def step(self):
         """Step function to update the cohort tracker"""
         if self.pars.start_year == self.ti:
-        
+
             intv_list = [
-                'MTZ Treatment',
-                'MTZ Treatment Prenatally',
-                'LBP Treatment',
-                'LBP Treatment Prenatally',
-                'Oleic Acid with LBP Treatment',
-                'Oleic Acid with MTZ Treatment',
-                'Oleic Acid Prenatal Prevention',
-                'Oleic Acid General Prevention',
-                'Placebo Syndromic Treatment',
-                'Placebo Prenatal Prevention'
+                "MTZ Treatment",
+                "MTZ Treatment Prenatally",
+                "LBP Treatment",
+                "LBP Treatment Prenatally",
+                "Oleic Acid with LBP Treatment",
+                "Oleic Acid with MTZ Treatment",
+                "Oleic Acid Prenatal Prevention",
+                "Oleic Acid General Prevention",
+                "Placebo Syndromic Treatment",
+                "Placebo Prenatal Prevention",
             ]
-            
+
             interventions = ss.ndict(self.sim.interventions)
             for intv in intv_list:
                 if intv in interventions:
                     intv_obj = interventions[intv]
-                    if hasattr(intv_obj, 'on_tx'):
+                    if hasattr(intv_obj, "on_tx"):
                         on_tx = intv_obj.on_tx.uids
                         self.treated[on_tx] = True
 
     def update_results(self):
-            """Update results"""
-            def cond_prob(num, denom):
-                n_num = np.count_nonzero(num & denom)
-                n_denom = np.count_nonzero(denom)
-                return sc.safedivide(n_num, n_denom)
+        """Update results"""
 
-            
-            ti = self.ti
-            if ti >= self.pars.start_year:
-                # PTBs
-                pregnancy = self.sim.demographics.pregnancy
-                pregnant = pregnancy.pregnant
-                ptbs = pregnancy.ptb 
-                vmb = self.sim.diseases.bv
-                stable_cst4 = vmb.stable_cst4
-                stable_cst3 = vmb.stable_cst3
-                stable_cst1 = vmb.stable_cst1
-                stable_cst4_pregnant = stable_cst4 & pregnant
-                stable_cst3_pregnant = stable_cst3 & pregnant
-                stable_cst1_pregnant = stable_cst1 & pregnant
-                self.results['ptb_prevalence_cst1'][self.ti] = cond_prob(ptbs, stable_cst1_pregnant)
-                self.results['ptb_prevalence_cst3'][self.ti] = cond_prob(ptbs, stable_cst3_pregnant)
-                self.results['ptb_prevalence_cst4'][self.ti] = cond_prob(ptbs, stable_cst4_pregnant)
-                
-                if len(self.treated.uids):
-                    
-                    
-                    # Stable CST distribution in CST 3 and CST 4
-                    cst1 = vmb.cst1
-                    cst4 = vmb.cst4
-                    cst3 = vmb.cst3
-                    self.results['stablecst1_prevalence'][ti] = cond_prob(stable_cst1, self.treated)
-                    self.results['stablecst3_prevalence'][ti] = cond_prob(stable_cst3, self.treated)
-                    self.results['stablecst4_prevalence'][ti] = cond_prob(stable_cst4, self.treated)
-                    self.results['cst1_prevalence'][ti] = cond_prob(cst1, self.treated)
-                    self.results['cst3_prevalence'][ti] = cond_prob(cst3, self.treated)
-                    self.results['cst4_prevalence'][ti] = cond_prob(cst4, self.treated)
-                    
-                
-                
-                    ptbs_treated = ptbs & self.treated
-                    ptbs_bv = ptbs_treated & vmb.cst4
-                    self.results["ptbs"][self.ti] = np.count_nonzero(ptbs_treated)
-                    self.results["ptbs_bv"][self.ti] = np.count_nonzero(ptbs_bv)
-                    self.results['pregnant'][self.ti] = np.count_nonzero(pregnancy.pregnant & self.treated)
-                    
-                    
-                    # Number of agents treated with any BV intervention
-                    self.results['n_treated'][self.ti] = np.count_nonzero(self.treated)
-                
+        def cond_prob(num, denom):
+            n_num = np.count_nonzero(num & denom)
+            n_denom = np.count_nonzero(denom)
+            return sc.safedivide(n_num, n_denom)
+
+        ti = self.ti
+        if ti >= self.pars.start_year:
+            # PTBs
+            pregnancy = self.sim.demographics.pregnancy
+            pregnant = pregnancy.pregnant
+            ptbs = (
+                pregnancy.ptb
+            )  # TODO: update this to PTB deliveries -- on next timestep?
+            ptb_deliveries = pregnant & ptbs & (pregnancy.ti_delivery == (self.ti + 1))
+            vmb = self.sim.diseases.bv
+            stable_cst4 = vmb.stable_cst4
+            stable_cst3 = vmb.stable_cst3
+            stable_cst1 = vmb.stable_cst1
+
+            if len(self.treated.uids):
+
+                # Stable CST distribution in CST 3 and CST 4
+                cst1 = vmb.cst1
+                cst4 = vmb.cst4
+                cst3 = vmb.cst3
+                self.results["stablecst1_prevalence"][ti] = cond_prob(
+                    stable_cst1, self.treated
+                )
+                self.results["stablecst3_prevalence"][ti] = cond_prob(
+                    stable_cst3, self.treated
+                )
+                self.results["stablecst4_prevalence"][ti] = cond_prob(
+                    stable_cst4, self.treated
+                )
+                self.results["cst1_prevalence"][ti] = cond_prob(cst1, self.treated)
+                self.results["cst3_prevalence"][ti] = cond_prob(cst3, self.treated)
+                self.results["cst4_prevalence"][ti] = cond_prob(cst4, self.treated)
+
+                ptbs_treated = ptb_deliveries & self.treated
+                ptbs_bv = ptbs_treated & vmb.cst4
+                self.results["ptbs"][self.ti] = np.count_nonzero(ptbs_treated)
+                self.results["ptbs_bv"][self.ti] = np.count_nonzero(ptbs_bv)
+                self.results["pregnant"][self.ti] = np.count_nonzero(
+                    pregnant & self.treated
+                )
+
+                # Number of agents treated with any BV intervention
+                self.results["n_treated"][self.ti] = np.count_nonzero(self.treated)
+
+
 class cst_distribution(ss.Analyzer):
     """Analyzer to compute the distribution of CSTs in the population"""
-    
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         return
-    
+
     def init_results(self):
         """Initialize results"""
         super().init_results()
@@ -377,7 +431,6 @@ class cst_distribution(ss.Analyzer):
                 label="Stable CST 1 prevalence",
                 scale=False,
             ),
-
             ss.Result(
                 "stablecst3_prevalence",
                 label="Stable CST 3 prevalence",
@@ -388,7 +441,6 @@ class cst_distribution(ss.Analyzer):
                 label="Stable CST 4 prevalence",
                 scale=False,
             ),
-                        
             ss.Result(
                 "stablecst1_prevalence_cst4",
                 label="Stable CST 1 prevalence in BV",
@@ -400,11 +452,10 @@ class cst_distribution(ss.Analyzer):
                 scale=False,
             ),
             ss.Result(
-                'stablecst4_prevalence_cst4',
-                label='Stable CST4 prevalence in BV',
-                scale=False
+                "stablecst4_prevalence_cst4",
+                label="Stable CST4 prevalence in BV",
+                scale=False,
             ),
-            
             ss.Result(
                 "stablecst1_prevalence_sympcst4",
                 label="Stable CST 1 prevalence in Symptomatic BV",
@@ -416,11 +467,10 @@ class cst_distribution(ss.Analyzer):
                 scale=False,
             ),
             ss.Result(
-                'stablecst4_prevalence_sympcst4',
-                label='Stable CST4 prevalence in Symptomatic BV',
-                scale=False
+                "stablecst4_prevalence_sympcst4",
+                label="Stable CST4 prevalence in Symptomatic BV",
+                scale=False,
             ),
-            
             ss.Result(
                 "stablecst1_prevalence_asympcst4",
                 label="Stable CST 1 prevalence in Asymptomatic BV",
@@ -432,9 +482,9 @@ class cst_distribution(ss.Analyzer):
                 scale=False,
             ),
             ss.Result(
-                'stablecst4_prevalence_asympcst4',
-                label='Stable CST4 prevalence in Asymptomatic BV',
-                scale=False
+                "stablecst4_prevalence_asympcst4",
+                label="Stable CST4 prevalence in Asymptomatic BV",
+                scale=False,
             ),
             ss.Result(
                 "stablecst1_prevalence_cst3",
@@ -447,14 +497,14 @@ class cst_distribution(ss.Analyzer):
                 scale=False,
             ),
             ss.Result(
-                'stablecst4_prevalence_cst3',
-                label='Stable CST4 prevalence in CST3',
-                scale=False
+                "stablecst4_prevalence_cst3",
+                label="Stable CST4 prevalence in CST3",
+                scale=False,
             ),
-            ]
+        ]
         self.define_results(*results)
         return
-    
+
     def step(self):
         pass
 
@@ -463,11 +513,12 @@ class cst_distribution(ss.Analyzer):
         ti = self.ti
         vmb = self.sim.diseases.bv
         women = (self.sim.people.age >= 15) & self.sim.people.female
+
         def cond_prob(num, denom):
             n_num = np.count_nonzero(num & denom)
             n_denom = np.count_nonzero(denom)
             return sc.safedivide(n_num, n_denom)
-        
+
         # Stable CST distribution in CST 3 and CST 4
         cst4 = vmb.cst4
         asymp_bv = vmb.cst4 & vmb.asymptomatic
@@ -476,22 +527,34 @@ class cst_distribution(ss.Analyzer):
         stable_cst4 = vmb.stable_cst4
         stable_cst3 = vmb.stable_cst3
         stable_cst1 = vmb.stable_cst1
-        
-        self.results['stablecst1_prevalence_cst4'][ti] = cond_prob(stable_cst1, cst4)
-        self.results['stablecst3_prevalence_cst4'][ti] = cond_prob(stable_cst3, cst4)
-        self.results['stablecst4_prevalence_cst4'][ti] = cond_prob(stable_cst4, cst4)
-        
-        self.results['stablecst1_prevalence_sympcst4'][ti] = cond_prob(stable_cst1, symp_bv)
-        self.results['stablecst3_prevalence_sympcst4'][ti] = cond_prob(stable_cst3, symp_bv)
-        self.results['stablecst4_prevalence_sympcst4'][ti] = cond_prob(stable_cst4, symp_bv)
-        
-        self.results['stablecst1_prevalence_asympcst4'][ti] = cond_prob(stable_cst1, asymp_bv)
-        self.results['stablecst3_prevalence_asympcst4'][ti] = cond_prob(stable_cst3, asymp_bv)
-        self.results['stablecst4_prevalence_asympcst4'][ti] = cond_prob(stable_cst4, asymp_bv)
-        
-        self.results['stablecst1_prevalence_cst3'][ti] = cond_prob(stable_cst1, cst3)
-        self.results['stablecst3_prevalence_cst3'][ti] = cond_prob(stable_cst3, cst3)
-        self.results['stablecst4_prevalence_cst3'][ti] = cond_prob(stable_cst4, cst3)
-        self.results['stablecst1_prevalence'][ti] = cond_prob(stable_cst1, women)
-        self.results['stablecst3_prevalence'][ti] = cond_prob(stable_cst3, women)
-        self.results['stablecst4_prevalence'][ti] = cond_prob(stable_cst4, women)
+
+        self.results["stablecst1_prevalence_cst4"][ti] = cond_prob(stable_cst1, cst4)
+        self.results["stablecst3_prevalence_cst4"][ti] = cond_prob(stable_cst3, cst4)
+        self.results["stablecst4_prevalence_cst4"][ti] = cond_prob(stable_cst4, cst4)
+
+        self.results["stablecst1_prevalence_sympcst4"][ti] = cond_prob(
+            stable_cst1, symp_bv
+        )
+        self.results["stablecst3_prevalence_sympcst4"][ti] = cond_prob(
+            stable_cst3, symp_bv
+        )
+        self.results["stablecst4_prevalence_sympcst4"][ti] = cond_prob(
+            stable_cst4, symp_bv
+        )
+
+        self.results["stablecst1_prevalence_asympcst4"][ti] = cond_prob(
+            stable_cst1, asymp_bv
+        )
+        self.results["stablecst3_prevalence_asympcst4"][ti] = cond_prob(
+            stable_cst3, asymp_bv
+        )
+        self.results["stablecst4_prevalence_asympcst4"][ti] = cond_prob(
+            stable_cst4, asymp_bv
+        )
+
+        self.results["stablecst1_prevalence_cst3"][ti] = cond_prob(stable_cst1, cst3)
+        self.results["stablecst3_prevalence_cst3"][ti] = cond_prob(stable_cst3, cst3)
+        self.results["stablecst4_prevalence_cst3"][ti] = cond_prob(stable_cst4, cst3)
+        self.results["stablecst1_prevalence"][ti] = cond_prob(stable_cst1, women)
+        self.results["stablecst3_prevalence"][ti] = cond_prob(stable_cst3, women)
+        self.results["stablecst4_prevalence"][ti] = cond_prob(stable_cst4, women)
