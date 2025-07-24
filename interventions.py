@@ -171,7 +171,7 @@ class treat_BV(ss.Intervention):
             rr_douching=0.5,  # Relative risk of stably transitioning to CST 1 due to douching
             rr_poor_menstrual_hygiene=0.5,  # Relative risk of stably transitioning to CST 1 due to poor menstrual hygiene
             basal_crispatus=ss.bernoulli(
-                p=0.5
+                p=0.95
             ),  # Probability of establishing basal crispatus among responders
             baseline_dur_stable_cst_change=ss.dur(
                 6, "month"
