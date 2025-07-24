@@ -314,8 +314,8 @@ class cohort_tracker(ss.Analyzer):
                 summarize_by="sum",
             ),
             ss.Result(
-                "pregnant",
-                label="Pregnancies",
+                "deliveries",
+                label="Deliveries",
                 scale=True,
                 summarize_by="sum",
             ),
@@ -378,7 +378,8 @@ class cohort_tracker(ss.Analyzer):
             ptbs = (
                 pregnancy.ptb
             )  # TODO: update this to PTB deliveries -- on next timestep?
-            ptb_deliveries = pregnant & ptbs & (pregnancy.ti_delivery == (self.ti + 1))
+            deliveries = pregnancy.ti_delivery == (self.ti + 1)
+            ptb_deliveries = pregnant & ptbs & deliveries
             vmb = self.sim.diseases.bv
             stable_cst4 = vmb.stable_cst4
             stable_cst3 = vmb.stable_cst3
@@ -407,8 +408,8 @@ class cohort_tracker(ss.Analyzer):
                 ptbs_bv = ptbs_treated & vmb.cst4
                 self.results["ptbs"][self.ti] = np.count_nonzero(ptbs_treated)
                 self.results["ptbs_bv"][self.ti] = np.count_nonzero(ptbs_bv)
-                self.results["pregnant"][self.ti] = np.count_nonzero(
-                    pregnant & self.treated
+                self.results["deliveries"][self.ti] = np.count_nonzero(
+                    deliveries & self.treated
                 )
 
                 # Number of agents treated with any BV intervention

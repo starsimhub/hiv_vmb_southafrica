@@ -885,7 +885,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
         name="Oleic Acid Prenatal Prevention",
     )
 
-    duration = [3, 120]  # , 24, 120]  # Used for LBP and Oleic Acid
+    duration = [3, 9]  # , 24, 120]  # Used for LBP and Oleic Acid
     simulations = {}
 
     # Create sim base
