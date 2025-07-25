@@ -607,6 +607,7 @@ def run_simple_sim(use_calib=True, calib_file=None, n_agents=50e3):
         vmb_pars = None
         mtz_pars = None
 
+    # mtz_pars["responders"]["stable_cst4"] = 1  # Test setting MTZ responders to 100%
     # Create sim base
     sim_args = make_sim_components(
         n_agents=n_agents,
@@ -617,10 +618,10 @@ def run_simple_sim(use_calib=True, calib_file=None, n_agents=50e3):
         mtz_pars=mtz_pars,
         hiv_enabled=False,
     )
+    sim_args["demographics"][0].pars["p_ptb"] = 0.085
     sim_args["analyzers"][1].pars["start_year"] = 2010
-    sim_args["analyzers"] += [pregnancy_tracker()]
+    # sim_args["analyzers"] += [pregnancy_tracker()]
     sim_args["demographics"][0].pars["burnin"] = False
-
     sim = ss.Sim(sim_args)
     sim.run()
 
@@ -898,6 +899,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
         mtz_pars=mtz_pars,
         hiv_enabled=False,
     )
+    sim_args["demographics"][0].pars["p_ptb"] = 0.085
 
     sims = sc.autolist()
 
@@ -1053,7 +1055,7 @@ if __name__ == "__main__":
     for calib_date in ["may29"]:  # , 'may29']:
         calib_file = f"southafrica_calib_BV_{calib_date}"
         sims = run_sensitivity(calib_file=calib_file, n_agents=50e3)
-        today = "july24"
+        today = "july25"
         sc.saveobj(f"results/sens_{today}.obj", sims)
 
     # calib_dates = ['may29', 'jun24']
