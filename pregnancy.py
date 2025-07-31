@@ -281,6 +281,8 @@ class Pregnancy(ss.Pregnancy):
             # update PTB risk
             ptb_change = stable_cst34[self.ptb[stable_cst34]]
             if len(ptb_change):
+                # TODO: decide what we want to do here -- huge impact on CST 1 PTB prevalence
+                # If we turn this off then CST 1 PTB prevalence is closer to expected level
                 # Update prognoses for women who are destined to have PTBs
                 self.set_prognoses(ptb_change, bv_update=True, resample=True)
 

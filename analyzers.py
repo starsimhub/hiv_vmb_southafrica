@@ -375,9 +375,7 @@ class cohort_tracker(ss.Analyzer):
             # PTBs
             pregnancy = self.sim.demographics.pregnancy
             pregnant = pregnancy.pregnant
-            ptbs = (
-                pregnancy.ptb
-            )  # TODO: update this to PTB deliveries -- on next timestep?
+            ptbs = pregnancy.ptb
             deliveries = pregnancy.ti_delivery == (self.ti + 1)
             ptb_deliveries = pregnant & ptbs & deliveries
             vmb = self.sim.diseases.bv
