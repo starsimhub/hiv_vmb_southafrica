@@ -84,7 +84,7 @@ def hiv_intvs(art_coverage=0.97, time_units=None):
     fsw_testing, other_testing, low_cd4_testing = hiv_testing(time_units)
     art = sti.ART(
         coverage_data=n_art,
-        future_coverage={"year": 2024, "prop": art_coverage},
+        future_coverage={"year": 2025, "prop": art_coverage},
         **time_units,
     )
     vmmc = sti.VMMC(coverage_data=n_vmmc, **time_units)
@@ -96,7 +96,11 @@ def hiv_intvs(art_coverage=0.97, time_units=None):
 
 def make_intvs(mtz_pars=None, art_coverage=None, time_units=None):
     hiv = hiv_intvs(art_coverage=art_coverage, time_units=time_units)
-    mtz = treat_BV(pars=mtz_pars, **time_units)
+    mtz = treat_BV(
+        name="Default_Treatment",
+        pars=sc.mergedicts(dict(stop_year=2024), mtz_pars),
+        **time_units,
+    )
 
     interventions = hiv + [mtz]
     return interventions

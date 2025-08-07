@@ -119,6 +119,7 @@ def make_sim_components(
     if nw_pars is None:
         network_calibration = sc.loadobj("results/southafrica_calib_network_may27.obj")
         nw_pars = network_calibration.df.iloc[0].to_dict()
+        del network_calibration
 
     nw_pars_clean = {
         k.replace("nw_", ""): v for k, v in nw_pars.items() if k.startswith("nw_")
@@ -592,6 +593,48 @@ def run_single_cohort_scenarios(use_calib=True, calib_file=None, n_agents=10e3):
     return simulations
 
 
+def run_hiv_sim(use_calib=True, calib_file=None, n_agents=50e3):
+    if use_calib:
+        if calib_file is None:
+            calib_file = "southafrica_calib_BV_may29"
+
+        calib = sc.loadobj(f"results/{calib_file}.obj")
+        calib_pars = load_calib_pars(calib, i=0)
+        vmb_pars = calib_pars["vmb_pars"]
+        nw_pars = calib_pars["nw_pars"]
+        mtz_pars = calib_pars["mtz_pars"]
+        hiv_pars = calib_pars["hiv_pars"]
+
+        del calib
+
+    else:
+        vmb_pars = None
+        mtz_pars = None
+
+    # mtz_pars["responders"]["stable_cst4"] = 1  # Test setting MTZ responders to 100%
+    # Create sim base
+    sim_args = make_sim_components(
+        n_agents=n_agents,
+        start=2010,
+        stop=2025,
+        vmb_pars=vmb_pars,
+        nw_pars=nw_pars,
+        mtz_pars=mtz_pars,
+        hiv_pars=hiv_pars,
+        hiv_enabled=True,
+    )
+    sim_args["demographics"][0].pars["p_ptb"] = 0.09
+    sim_args["analyzers"][1].pars["start_year"] = 2010
+    # sim_args["analyzers"] += [pregnancy_tracker()]
+    sim_args["demographics"][0].pars["burnin"] = False
+    sim = ss.Sim(sim_args)
+    sim.run()
+
+    simres = sim.to_df(
+        resample="year", use_years=True, sep="_"
+    )  # Export results aggregated annually for comparability with data
+
+
 def run_simple_sim(use_calib=True, calib_file=None, n_agents=50e3):
     if use_calib:
         if calib_file is None:
@@ -618,7 +661,7 @@ def run_simple_sim(use_calib=True, calib_file=None, n_agents=50e3):
         mtz_pars=mtz_pars,
         hiv_enabled=False,
     )
-    sim_args["demographics"][0].pars["p_ptb"] = 0.085
+    sim_args["demographics"][0].pars["p_ptb"] = 0.09
     sim_args["analyzers"][1].pars["start_year"] = 2010
     # sim_args["analyzers"] += [pregnancy_tracker()]
     sim_args["demographics"][0].pars["burnin"] = False
@@ -1049,8 +1092,9 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
 
 if __name__ == "__main__":
 
-    # calib_file = "southafrica_calib_BV_may29"
-    # sim = run_simple_sim(use_calib=True, calib_file=calib_file, n_agents=50e3)
+    calib_file = "southafrica_calib_BV_may29"
+    sim = run_hiv_sim(use_calib=True, calib_file=calib_file, n_agents=50e3)
+    sim = run_simple_sim(use_calib=True, calib_file=calib_file, n_agents=50e3)
 
     for calib_date in ["may29"]:  # , 'may29']:
         calib_file = f"southafrica_calib_BV_{calib_date}"
