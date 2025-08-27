@@ -15,6 +15,7 @@ import matplotlib.pyplot as plt
 import math
 from collections import defaultdict
 import seaborn as sns
+from matplotlib.gridspec import GridSpec
 import matplotlib.lines as mlines
 import matplotlib.patches as mpatches
 
@@ -525,7 +526,7 @@ def run_single_cohort_scenarios(use_calib=True, calib_file=None, n_agents=10e3):
     sim = ss.Sim(**sim_args_copy)
     sim.label = f"MTZ SOC - Oleic Acid w/ Tx"
     sims.append(sim)
-    # sim.run()
+    sim.run()
 
     # Now Oleic Acid with LBP
     for dur in duration:
@@ -593,30 +594,108 @@ def run_single_cohort_scenarios(use_calib=True, calib_file=None, n_agents=10e3):
     return simulations
 
 
-def run_hiv_sim(use_calib=True, calib_file=None, n_agents=50e3):
-    if use_calib:
-        if calib_file is None:
-            calib_file = "southafrica_calib_BV_may29"
+def process_sim_results(simulations, today="aug27"):
 
-        calib = sc.loadobj(f"results/{calib_file}.obj")
-        calib_pars = load_calib_pars(calib, i=0)
-        vmb_pars = calib_pars["vmb_pars"]
-        nw_pars = calib_pars["nw_pars"]
-        mtz_pars = calib_pars["mtz_pars"]
-        hiv_pars = calib_pars["hiv_pars"]
+    # process results into a dataframe to print for IPM processing
+    # Extract PTBs, HIV infections
+    result_names = [
+        "pregnancy_ptbs",
+        "hiv_new_infections_0_15",
+        "hiv_new_infections_15_25",
+        "hiv_new_infections_25_35",
+        "hiv_new_infections_35_50",
+        "hiv_new_infections_50_100",
+        "mtz_new_doses",
+        "lbp_new_doses",
+        "scfa_new_doses",
+    ]
+    results = sc.autolist()
+    for tx_name, simres in simulations.items():
+        result_df = pd.DataFrame()
+        result_df["year"] = simres.timevec
+        for res in result_names:
+            if res in simres.columns:
+                result_df[res] = simres[res]
+            else:
+                result_df[res] = 0
+        result_df["tx_name"] = tx_name
+        results.append(result_df)
 
-        del calib
+    results_df = pd.concat(results, ignore_index=True)
 
-    else:
-        vmb_pars = None
-        mtz_pars = None
+    # Save results to a CSV file
+    results_df.to_csv(f"results/hiv_vmb_results_{today}.csv", index=False)
 
-    # mtz_pars["responders"]["stable_cst4"] = 1  # Test setting MTZ responders to 100%
+    # Extract HIV incidence
+    fig, axes = plt.subplots(
+        nrows=2,
+        ncols=3,
+        figsize=(14, 10),
+        gridspec_kw={"height_ratios": [1, 1]},
+        sharex=True,
+        sharey="row",
+    )
+    axes = axes.flatten()
+    # Merge the top row to a single axis
+    gs = axes[0].get_gridspec()
+    for ax in axes[:3]:
+        ax.remove()
+    ax_top = fig.add_subplot(gs[0, :])
+    # Now ax_top is the single axis in the top row, axes[3], axes[4], axes[5] are the three in the bottom row
+    # fig, axes = plt.subplots(nrows=2, figsize=(12, 10), sharex=True)
+    for tx_name, simres in simulations.items():
+        hiv_incidence = 1000 * simres.hiv_incidence[20:]
+        tvec = simres.timevec[20:]
+        ax_top.plot(tvec, hiv_incidence, marker="o", label=tx_name)
+        axes[3].plot(
+            tvec,
+            100 * simres.bv_cst1_prevalence[20:],
+            marker="o",
+            label=tx_name,
+        )
+        axes[4].plot(
+            tvec,
+            100 * simres.bv_cst3_prevalence[20:],
+            marker="o",
+            label=tx_name,
+        )
+        axes[5].plot(
+            tvec,
+            100 * simres.bv_cst4_prevalence[20:],
+            marker="o",
+            label=tx_name,
+        )
+
+    ax_top.set_title("HIV Incidence Over Time")
+    axes[4].set_xlabel("Year")
+    ax_top.set_ylabel("HIV Incidence (per 1000 person-years)")
+    ax_top.legend()
+    axes[3].set_ylabel("Prevalence (%)")
+    axes[3].set_title("CST I")
+    axes[4].set_title("CST III")
+    axes[5].set_title("CST IV")
+    plt.tight_layout()
+    plt.savefig("figures/hiv_incidence.png", dpi=150)
+    plt.close()
+
+
+def run_hiv_sim(calib_file=None, n_agents=50e3):
+    if calib_file is None:
+        calib_file = "southafrica_calib_BV_may29"
+
+    calib = sc.loadobj(f"results/{calib_file}.obj")
+    calib_pars = load_calib_pars(calib, i=0)
+    vmb_pars = calib_pars["vmb_pars"]
+    nw_pars = calib_pars["nw_pars"]
+    mtz_pars = calib_pars["mtz_pars"]
+    hiv_pars = calib_pars["hiv_pars"]
+    del calib
+
     # Create sim base
     sim_args = make_sim_components(
         n_agents=n_agents,
-        start=2010,
-        stop=2025,
+        start=1990,
+        stop=2050,
         vmb_pars=vmb_pars,
         nw_pars=nw_pars,
         mtz_pars=mtz_pars,
@@ -624,15 +703,75 @@ def run_hiv_sim(use_calib=True, calib_file=None, n_agents=50e3):
         hiv_enabled=True,
     )
     sim_args["demographics"][0].pars["p_ptb"] = 0.09
-    sim_args["analyzers"][1].pars["start_year"] = 2010
-    # sim_args["analyzers"] += [pregnancy_tracker()]
-    sim_args["demographics"][0].pars["burnin"] = False
-    sim = ss.Sim(sim_args)
-    sim.run()
 
-    simres = sim.to_df(
-        resample="year", use_years=True, sep="_"
-    )  # Export results aggregated annually for comparability with data
+    # Define interventions
+    mtz = treat_BV(
+        pars=sc.mergedicts(sc.objdict(start_year=2024), mtz_pars),
+        name="mtz",
+    )
+
+    lbp = treat_BV(
+        pars=sc.mergedicts(
+            sc.objdict(start_year=2024, durable_cst1_change=True),
+            mtz_pars,
+        ),
+        name="lbp",
+    )
+
+    oleic_eligibility_lbp = lambda sim: sim.interventions["LBP Treatment"].just_treated
+    oleic_with_lbp = prevent_BV(
+        pars=sc.objdict(start_year=2024),
+        eligibility=oleic_eligibility_lbp,
+        name="scfa",
+    )
+
+    simulations = {}
+
+    sims = sc.autolist()
+
+    # First SOC MTZ
+    sim_args_copy = sc.dcp(sim_args)
+    sim_args_copy["interventions"] += [mtz]
+    sim = ss.Sim(**sim_args_copy)
+    sim.meta = sc.objdict(
+        tx_name="MTZ",
+    )
+    sims.append(sim)
+    # sim.run()
+
+    # Now LBP lasting 1, 10 years, w/ and without Oleic Acid
+    durations = [12, 120]  # in months
+    for dur in durations:
+        lbp_copy = sc.dcp(lbp)
+        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+        sim_args_copy = sc.dcp(sim_args)
+        sim_args_copy["interventions"] += [lbp_copy]
+        sim = ss.Sim(**sim_args_copy)
+        sim.meta = sc.objdict(tx_name=f"LBP, {dur/12}yrs")
+        sims.append(sim)
+
+    # Now Oleic Acid with LBP
+    for dur in durations:
+        lbp_copy = sc.dcp(lbp)
+        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+        oleic_with_lbp_copy = sc.dcp(oleic_with_lbp)
+        oleic_with_lbp_copy.pars["dur_stable_cst_change"] = ss.dur(dur, "month")
+        sim_args_copy = sc.dcp(sim_args)
+        sim_args_copy["interventions"] += [lbp_copy, oleic_with_lbp_copy]
+        sim = ss.Sim(**sim_args_copy)
+        sim.meta = sc.objdict(
+            tx_name=f"LBP w/ SCFA, {dur/12}yrs",
+        )
+        sims.append(sim)
+
+    ss.parallel(sims)
+    for sim in sims:
+        tx_name = sim.meta.tx_name
+        simulations[tx_name] = sim.to_df(
+            resample="year", use_years=True, sep="_"
+        )  # Export results aggregated annually for comparability with data
+
+    return simulations
 
 
 def run_simple_sim(use_calib=True, calib_file=None, n_agents=50e3):
@@ -1093,14 +1232,18 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
 if __name__ == "__main__":
 
     calib_file = "southafrica_calib_BV_may29"
-    sim = run_hiv_sim(use_calib=True, calib_file=calib_file, n_agents=50e3)
-    sim = run_simple_sim(use_calib=True, calib_file=calib_file, n_agents=50e3)
+    sims = run_hiv_sim(calib_file=calib_file, n_agents=50e3)
+    today = "aug27"
+    process_sim_results(sims, today="aug27")
+    sc.saveobj(f"results/sens_{today}.obj", sims)
 
-    for calib_date in ["may29"]:  # , 'may29']:
-        calib_file = f"southafrica_calib_BV_{calib_date}"
-        sims = run_sensitivity(calib_file=calib_file, n_agents=50e3)
-        today = "july25"
-        sc.saveobj(f"results/sens_{today}.obj", sims)
+    # sim = run_simple_sim(use_calib=True, calib_file=calib_file, n_agents=50e3)
+
+    # for calib_date in ["may29"]:  # , 'may29']:
+    #     calib_file = f"southafrica_calib_BV_{calib_date}"
+    #     sims = run_sensitivity(calib_file=calib_file, n_agents=50e3)
+    #     today = "aug27"
+    #     sc.saveobj(f"results/sens_{today}.obj", sims)
 
     # calib_dates = ['may29', 'jun24']
     # for calib_date in ['jun24']:#, 'may29']:
