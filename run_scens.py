@@ -718,7 +718,7 @@ def run_hiv_sim(calib_file=None, n_agents=50e3):
         name="lbp",
     )
 
-    oleic_eligibility_lbp = lambda sim: sim.interventions["LBP Treatment"].just_treated
+    oleic_eligibility_lbp = lambda sim: sim.interventions["lbp"].just_treated
     oleic_with_lbp = prevent_BV(
         pars=sc.objdict(start_year=2024),
         eligibility=oleic_eligibility_lbp,
