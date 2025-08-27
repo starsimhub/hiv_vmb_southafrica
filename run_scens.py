@@ -637,39 +637,48 @@ def process_sim_results(simulations, today="aug27"):
     )
     axes = axes.flatten()
     # Merge the top row to a single axis
+
     gs = axes[0].get_gridspec()
     for ax in axes[:3]:
         ax.remove()
-    ax_top = fig.add_subplot(gs[0, :])
-    # Now ax_top is the single axis in the top row, axes[3], axes[4], axes[5] are the three in the bottom row
+    ax_topleft = fig.add_subplot(gs[0, :2])
+    ax_topright = fig.add_subplot(gs[0, 2:])
+    # Now ax_topleft is the axis in the top left row, ax_topright top right row, axes[3], axes[4], axes[5] are the three in the bottom row
     # fig, axes = plt.subplots(nrows=2, figsize=(12, 10), sharex=True)
-    for tx_name, simres in simulations.items():
-        hiv_incidence = 1000 * simres.hiv_incidence[20:]
-        tvec = simres.timevec[20:]
-        ax_top.plot(tvec, hiv_incidence, marker="o", label=tx_name)
+    for i, (tx_name, simres) in enumerate(simulations.items()):
+        t_ind = sc.findfirst(simres.timevec, 2024)
+        hiv_incidence = 1000 * simres.hiv_incidence[t_ind:]
+        new_infections = np.sum(simres.hiv_new_infections[t_ind:])
+        ptbs = np.sum(simres.pregnancy_ptbs[t_ind:])
+        tvec = simres.timevec[t_ind:]
+        ax_topleft.plot(tvec, hiv_incidence, marker="o", label=tx_name)
+        # bar plots for new infections
+        ax_topright.bar(i, new_infections, label=tx_name)
         axes[3].plot(
             tvec,
-            100 * simres.bv_cst1_prevalence[20:],
+            100 * simres.bv_cst1_prevalence[t_ind:],
             marker="o",
             label=tx_name,
         )
         axes[4].plot(
             tvec,
-            100 * simres.bv_cst3_prevalence[20:],
+            100 * simres.bv_cst3_prevalence[t_ind:],
             marker="o",
             label=tx_name,
         )
         axes[5].plot(
             tvec,
-            100 * simres.bv_cst4_prevalence[20:],
+            100 * simres.bv_cst4_prevalence[t_ind:],
             marker="o",
             label=tx_name,
         )
 
-    ax_top.set_title("HIV Incidence Over Time")
+    ax_topleft.set_title("HIV Incidence Over Time")
     axes[4].set_xlabel("Year")
-    ax_top.set_ylabel("HIV Incidence (per 1000 person-years)")
-    ax_top.legend()
+    ax_topleft.set_ylabel("HIV Incidence (per 1000 person-years)")
+    ax_topleft.legend()
+    ax_topright.set_title("Cumulative New HIV Infections (2025-2050)")
+    sc.SIticks(ax_topright)
     axes[3].set_ylabel("Prevalence (%)")
     axes[3].set_title("CST I")
     axes[4].set_title("CST III")
@@ -1231,11 +1240,18 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
 
 if __name__ == "__main__":
 
-    calib_file = "southafrica_calib_BV_may29"
-    sims = run_hiv_sim(calib_file=calib_file, n_agents=50e3)
+    do_run = True
+    do_load = False
     today = "aug27"
-    process_sim_results(sims, today="aug27")
-    sc.saveobj(f"results/sens_{today}.obj", sims)
+
+    if do_run:
+        calib_file = "southafrica_calib_BV_may29"
+        sims = run_hiv_sim(calib_file=calib_file, n_agents=50e3)
+        sc.saveobj(f"results/sens_{today}.obj", sims)
+
+    elif do_load:
+        sims = sc.loadobj(f"results/sens_{today}.obj")
+        process_sim_results(sims, today=today)
 
     # sim = run_simple_sim(use_calib=True, calib_file=calib_file, n_agents=50e3)
 
