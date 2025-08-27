@@ -19,10 +19,6 @@ class hiv_bv(ss.Connector):
 
     def step(self):
 
-        # First reset all relative risks to 1
-        self.hiv.rel_trans[:] = 1
-        self.hiv.rel_sus[:] = 1
-
         # Now apply relative risks for those with BV
         cst4 = self.bv.cst4.uids
         self.hiv.rel_trans[cst4] *= self.pars.rel_trans_hiv_bv
