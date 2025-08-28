@@ -626,6 +626,71 @@ def process_sim_results(simulations, today="aug27"):
     # Save results to a CSV file
     results_df.to_csv(f"results/hiv_vmb_results_{today}.csv", index=False)
 
+    # Create figure with two subplots, one for HIV infections over time and one for ART over time
+    fig, axes = plt.subplots(nrows=3, ncols=1, figsize=(10, 14), sharex=True)
+    for tx_name, simres in simulations.items():
+        t_ind = sc.findfirst(simres.timevec, 2024)
+        # art = simres.hiv_on_art[t_ind:]
+        tvec = simres.timevec[t_ind:]
+        axes[0].plot(tvec, simres.hiv_new_infections[t_ind:], marker="o", label=tx_name)
+        axes[1].plot(tvec, simres.hiv_p_on_art[t_ind:], marker="o", label=tx_name)
+        axes[2].plot(tvec, simres.hiv_n_diagnosed[t_ind:], marker="o", label=tx_name)
+
+    axes[0].set_title("New HIV Infections Over Time")
+    axes[1].set_title("% on ART Over Time")
+    axes[2].set_title("Number Diagnosed Over Time")
+    plt.tight_layout()
+    plt.savefig("figures/hiv_debug.png", dpi=150)
+
+    # Create figure with two rows, two columns on top and three columns on bottom
+
+    fig = plt.figure(figsize=(16, 10))
+
+    gs = GridSpec(2, 6, height_ratios=[1, 1], figure=fig)
+
+    # Top row: ax_topleft spans columns 0 and 1 (0:1.5), ax_topright spans column 2 (1.5:)
+    ax_topleft = fig.add_subplot(gs[0, :3])  # columns 0 and 1
+    ax_topright = fig.add_subplot(gs[0, 3:])  # column 2
+
+    # Bottom row: three evenly split subplots
+    ax_bottom1 = fig.add_subplot(gs[1, 0:2])
+    ax_bottom2 = fig.add_subplot(gs[1, 2:4], sharey=ax_bottom1)
+    ax_bottom3 = fig.add_subplot(gs[1, 4:], sharey=ax_bottom1)
+
+    # Example plotting (replace with your actual data)
+    for i, (tx_name, simres) in enumerate(simulations.items()):
+        t_ind = sc.findfirst(simres.timevec, 2024)
+        tvec = simres.timevec[t_ind:]
+        hiv_incidence = 1000 * simres.hiv_incidence[t_ind:]
+        new_infections = np.sum(simres.hiv_new_infections[t_ind:])
+        ptbs = np.sum(simres.pregnancy_ptbs[t_ind:])
+
+        ax_topleft.bar(i, ptbs, label=tx_name)
+        ax_topright.bar(i, new_infections, label=tx_name)
+        ax_bottom1.plot(
+            tvec, 100 * simres.bv_cst1_prevalence[t_ind:], marker="o", label=tx_name
+        )
+        ax_bottom2.plot(
+            tvec, 100 * simres.bv_cst3_prevalence[t_ind:], marker="o", label=tx_name
+        )
+        ax_bottom3.plot(
+            tvec, 100 * simres.bv_cst4_prevalence[t_ind:], marker="o", label=tx_name
+        )
+
+    ax_topleft.set_title("PTBs (2025-2050)")
+    ax_topleft.legend()
+    ax_topright.set_title("Cumulative New HIV Infections (2025-2050)")
+    sc.SIticks(ax_topleft)
+    sc.SIticks(ax_topright)
+    ax_bottom1.set_title("CST I Prevalence (%)")
+    ax_bottom1.set_ylabel("Prevalence (%)")
+    ax_bottom2.set_title("CST III Prevalence (%)")
+    ax_bottom3.set_title("CST IV Prevalence (%)")
+    ax_bottom2.set_xlabel("Year")
+    plt.tight_layout()
+    plt.savefig("figures/hiv_incidence_custom.png", dpi=150)
+    plt.close()
+
     # Extract HIV incidence
     fig, axes = plt.subplots(
         nrows=2,
@@ -652,7 +717,8 @@ def process_sim_results(simulations, today="aug27"):
         ptbs = np.sum(simres.pregnancy_ptbs[t_ind:])
         tvec = simres.timevec[t_ind:]
         ax_topleft.plot(tvec, hiv_incidence, marker="o", label=tx_name)
-        # bar plots for new infections
+        # bar plots for new infections horizontally
+        # ax_topright.barh(ptbs, i, label=tx_name)
         ax_topright.bar(i, new_infections, label=tx_name)
         axes[3].plot(
             tvec,
@@ -712,6 +778,7 @@ def run_hiv_sim(calib_file=None, n_agents=50e3):
         hiv_enabled=True,
     )
     sim_args["demographics"][0].pars["p_ptb"] = 0.09
+    sim_args["demographics"][0].pars["p_refractory"] = ss.bernoulli(p=0)
 
     # Define interventions
     mtz = treat_BV(
@@ -1242,7 +1309,7 @@ if __name__ == "__main__":
 
     do_run = True
     do_load = False
-    today = "aug27"
+    today = "aug27_norefractory"
 
     if do_run:
         calib_file = "southafrica_calib_BV_may29"
