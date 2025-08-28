@@ -626,21 +626,28 @@ def process_sim_results(simulations, today="aug27"):
     # Save results to a CSV file
     results_df.to_csv(f"results/hiv_vmb_results_{today}.csv", index=False)
 
-    # Create figure with two subplots, one for HIV infections over time and one for ART over time
-    fig, axes = plt.subplots(nrows=3, ncols=1, figsize=(10, 14), sharex=True)
-    for tx_name, simres in simulations.items():
-        t_ind = sc.findfirst(simres.timevec, 2024)
-        # art = simres.hiv_on_art[t_ind:]
-        tvec = simres.timevec[t_ind:]
-        axes[0].plot(tvec, simres.hiv_new_infections[t_ind:], marker="o", label=tx_name)
-        axes[1].plot(tvec, simres.hiv_p_on_art[t_ind:], marker="o", label=tx_name)
-        axes[2].plot(tvec, simres.hiv_n_diagnosed[t_ind:], marker="o", label=tx_name)
+    debug_plots = False
 
-    axes[0].set_title("New HIV Infections Over Time")
-    axes[1].set_title("% on ART Over Time")
-    axes[2].set_title("Number Diagnosed Over Time")
-    plt.tight_layout()
-    plt.savefig("figures/hiv_debug.png", dpi=150)
+    if debug_plots:
+        # Create figure with two subplots, one for HIV infections over time and one for ART over time
+        fig, axes = plt.subplots(nrows=3, ncols=1, figsize=(10, 14), sharex=True)
+        for tx_name, simres in simulations.items():
+            t_ind = sc.findfirst(simres.timevec, 2024)
+            # art = simres.hiv_on_art[t_ind:]
+            tvec = simres.timevec[t_ind:]
+            axes[0].plot(
+                tvec, simres.hiv_new_infections[t_ind:], marker="o", label=tx_name
+            )
+            axes[1].plot(tvec, simres.hiv_p_on_art[t_ind:], marker="o", label=tx_name)
+            axes[2].plot(
+                tvec, simres.hiv_n_diagnosed[t_ind:], marker="o", label=tx_name
+            )
+
+        axes[0].set_title("New HIV Infections Over Time")
+        axes[1].set_title("% on ART Over Time")
+        axes[2].set_title("Number Diagnosed Over Time")
+        plt.tight_layout()
+        plt.savefig("figures/hiv_debug.png", dpi=150)
 
     # Create figure with two rows, two columns on top and three columns on bottom
 
@@ -661,12 +668,23 @@ def process_sim_results(simulations, today="aug27"):
     for i, (tx_name, simres) in enumerate(simulations.items()):
         t_ind = sc.findfirst(simres.timevec, 2024)
         tvec = simres.timevec[t_ind:]
-        hiv_incidence = 1000 * simres.hiv_incidence[t_ind:]
+        ptb_prevalence = np.mean(simres.pregnancy_ptb_prevalence[t_ind:])
+
         new_infections = np.sum(simres.hiv_new_infections[t_ind:])
         ptbs = np.sum(simres.pregnancy_ptbs[t_ind:])
 
         ax_topleft.bar(i, ptbs, label=tx_name)
+        ax_topleft.text(
+            i, ptbs + 0.01 * ptbs, f"{ptb_prevalence:.1%}", ha="center", va="bottom"
+        )
         ax_topright.bar(i, new_infections, label=tx_name)
+        ax_topright.text(
+            i,
+            new_infections + 0.01 * new_infections,
+            f"{new_infections/1e6:.2g}M",
+            ha="center",
+            va="bottom",
+        )
         ax_bottom1.plot(
             tvec, 100 * simres.bv_cst1_prevalence[t_ind:], marker="o", label=tx_name
         )
@@ -688,70 +706,10 @@ def process_sim_results(simulations, today="aug27"):
     ax_bottom3.set_title("CST IV Prevalence (%)")
     ax_bottom2.set_xlabel("Year")
     plt.tight_layout()
-    plt.savefig("figures/hiv_incidence_custom.png", dpi=150)
+    plt.savefig(f"figures/vmb_res_{today}.png", dpi=150)
     plt.close()
 
-    # Extract HIV incidence
-    fig, axes = plt.subplots(
-        nrows=2,
-        ncols=3,
-        figsize=(14, 10),
-        gridspec_kw={"height_ratios": [1, 1]},
-        sharex=True,
-        sharey="row",
-    )
-    axes = axes.flatten()
-    # Merge the top row to a single axis
-
-    gs = axes[0].get_gridspec()
-    for ax in axes[:3]:
-        ax.remove()
-    ax_topleft = fig.add_subplot(gs[0, :2])
-    ax_topright = fig.add_subplot(gs[0, 2:])
-    # Now ax_topleft is the axis in the top left row, ax_topright top right row, axes[3], axes[4], axes[5] are the three in the bottom row
-    # fig, axes = plt.subplots(nrows=2, figsize=(12, 10), sharex=True)
-    for i, (tx_name, simres) in enumerate(simulations.items()):
-        t_ind = sc.findfirst(simres.timevec, 2024)
-        hiv_incidence = 1000 * simres.hiv_incidence[t_ind:]
-        new_infections = np.sum(simres.hiv_new_infections[t_ind:])
-        ptbs = np.sum(simres.pregnancy_ptbs[t_ind:])
-        tvec = simres.timevec[t_ind:]
-        ax_topleft.plot(tvec, hiv_incidence, marker="o", label=tx_name)
-        # bar plots for new infections horizontally
-        # ax_topright.barh(ptbs, i, label=tx_name)
-        ax_topright.bar(i, new_infections, label=tx_name)
-        axes[3].plot(
-            tvec,
-            100 * simres.bv_cst1_prevalence[t_ind:],
-            marker="o",
-            label=tx_name,
-        )
-        axes[4].plot(
-            tvec,
-            100 * simres.bv_cst3_prevalence[t_ind:],
-            marker="o",
-            label=tx_name,
-        )
-        axes[5].plot(
-            tvec,
-            100 * simres.bv_cst4_prevalence[t_ind:],
-            marker="o",
-            label=tx_name,
-        )
-
-    ax_topleft.set_title("HIV Incidence Over Time")
-    axes[4].set_xlabel("Year")
-    ax_topleft.set_ylabel("HIV Incidence (per 1000 person-years)")
-    ax_topleft.legend()
-    ax_topright.set_title("Cumulative New HIV Infections (2025-2050)")
-    sc.SIticks(ax_topright)
-    axes[3].set_ylabel("Prevalence (%)")
-    axes[3].set_title("CST I")
-    axes[4].set_title("CST III")
-    axes[5].set_title("CST IV")
-    plt.tight_layout()
-    plt.savefig("figures/hiv_incidence.png", dpi=150)
-    plt.close()
+    return
 
 
 def run_hiv_sim(calib_file=None, n_agents=50e3):
@@ -816,14 +774,14 @@ def run_hiv_sim(calib_file=None, n_agents=50e3):
     # sim.run()
 
     # Now LBP lasting 1, 10 years, w/ and without Oleic Acid
-    durations = [12, 120]  # in months
+    durations = [9, 12, 24]  # in months
     for dur in durations:
         lbp_copy = sc.dcp(lbp)
         lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
         sim_args_copy = sc.dcp(sim_args)
         sim_args_copy["interventions"] += [lbp_copy]
         sim = ss.Sim(**sim_args_copy)
-        sim.meta = sc.objdict(tx_name=f"LBP, {dur/12}yrs")
+        sim.meta = sc.objdict(tx_name=f"LBP, {dur}m")
         sims.append(sim)
 
     # Now Oleic Acid with LBP
@@ -836,7 +794,7 @@ def run_hiv_sim(calib_file=None, n_agents=50e3):
         sim_args_copy["interventions"] += [lbp_copy, oleic_with_lbp_copy]
         sim = ss.Sim(**sim_args_copy)
         sim.meta = sc.objdict(
-            tx_name=f"LBP w/ SCFA, {dur/12}yrs",
+            tx_name=f"LBP w/ SCFA, {dur}m",
         )
         sims.append(sim)
 
