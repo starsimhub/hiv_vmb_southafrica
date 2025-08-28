@@ -736,7 +736,7 @@ def run_hiv_sim(calib_file=None, n_agents=50e3):
         hiv_enabled=True,
     )
     sim_args["demographics"][0].pars["p_ptb"] = 0.09
-    sim_args["demographics"][0].pars["p_refractory"] = ss.bernoulli(p=0)
+    # sim_args["demographics"][0].pars["p_refractory"] = ss.bernoulli(p=0)
 
     # Define interventions
     # mtz is happening in background as part of standard of care
@@ -1266,7 +1266,7 @@ if __name__ == "__main__":
 
     do_run = True
     do_load = False
-    today = "aug28_norefractory"
+    today = "aug28_refractory"
 
     if do_run:
         calib_file = "southafrica_calib_BV_may29"

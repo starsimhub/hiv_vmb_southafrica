@@ -299,6 +299,8 @@ class Pregnancy(ss.Pregnancy):
         refractory_uids = self.pars.p_refractory.rvs(postpartum)
         dur_refractory = self.pars.dur_refractory.rvs(refractory_uids)
         self.dur_refractory[refractory_uids] = dur_refractory
+        bv.cst[refractory_uids] = 4
+        bv.set_prognoses(refractory_uids, new_cst=4)
         bv.stable_cst[refractory_uids] = 4  # Set stable CST to 4 for postpartum women
         bv.ti_return_stable_cst[refractory_uids] = np.round(
             self.ti + dur_refractory
