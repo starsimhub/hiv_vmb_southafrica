@@ -295,9 +295,8 @@ class Pregnancy(ss.Pregnancy):
             )  # Reset the stable CST change time
 
         # Pull out women who delivered on this timestep for refractory period
-        postpartum = self.pregnant & (self.ti_delivery <= self.ti)
-        refractory_uids = self.pars.p_refractory.rvs(postpartum)
-        if len(refractory_uids):
+        refractory_uids = self.pars.p_refractory.filter(deliveries.uids)
+        if len(refractory_uids) > 0:
             dur_refractory = self.pars.dur_refractory.rvs(refractory_uids)
             self.dur_refractory[refractory_uids] = dur_refractory
             bv.cst[refractory_uids] = 4
