@@ -770,7 +770,7 @@ def run_hiv_sim(calib_file=None, n_agents=50e3):
         tx_name="MTZ",
     )
     sims.append(sim)
-    sim.run()
+    # sim.run()
 
     # Now LBP lasting 1, 10 years, w/ and without Oleic Acid
     durations = [9, 12, 24]  # in months
