@@ -11,12 +11,12 @@ import numpy as np
 
 
 # %% Interventions
-def hiv_testing(time_units=None):
+def hiv_testing(time_units=None, year_end=2050):
     """
     Define HIV products and testing interventions
     """
     scaleup_years = np.arange(1990, 2021)  # Years for testing
-    years = np.arange(1990, 2041)  # Years for simulation
+    years = np.arange(1990, year_end + 1)  # Years for simulation
     n_years = len(scaleup_years)
     fsw_prob = np.concatenate(
         [np.linspace(0, 0.75, n_years), np.linspace(0.75, 0.85, len(years) - n_years)]
@@ -84,7 +84,7 @@ def hiv_intvs(art_coverage=0.97, time_units=None):
     fsw_testing, other_testing, low_cd4_testing = hiv_testing(time_units)
     art = sti.ART(
         coverage_data=n_art,
-        # future_coverage={"year": 2025, "prop": art_coverage},
+        future_coverage={"year": 2025, "prop": art_coverage},
         **time_units,
     )
     vmmc = sti.VMMC(coverage_data=n_vmmc, **time_units)
