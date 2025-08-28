@@ -3,7 +3,7 @@ import starsim as ss
 import stisim as sti
 import pandas as pd
 import numpy as np
-from interventions import make_intvs, treat_BV, prevent_BV
+from interventions import make_intvs, treat_BV, treat_BV_LBP, prevent_BV
 from analyzers import cst_distribution, cohort_tracker, pregnancy_tracker
 from bv import BV
 from pregnancy import Pregnancy  # rel_sus_ptb patch for bug
@@ -163,8 +163,8 @@ def make_sim_components(
     else:
         intvs = [
             treat_BV(
-                name="Default_Treatment",
-                pars=sc.mergedicts(dict(stop_year=2024), mtz_pars),
+                name="mtz",
+                pars=mtz_pars,
                 **time_units,
             )
         ]
@@ -607,7 +607,7 @@ def process_sim_results(simulations, today="aug27"):
         "hiv_new_infections_50_100",
         "mtz_new_doses",
         "lbp_new_doses",
-        "scfa_new_doses",
+        "lcfa_new_doses",
     ]
     results = sc.autolist()
     for tx_name, simres in simulations.items():
@@ -739,24 +739,25 @@ def run_hiv_sim(calib_file=None, n_agents=50e3):
     sim_args["demographics"][0].pars["p_refractory"] = ss.bernoulli(p=0)
 
     # Define interventions
-    mtz = treat_BV(
-        pars=sc.mergedicts(sc.objdict(start_year=2024), mtz_pars),
-        name="mtz",
-    )
+    # mtz is happening in background as part of standard of care
 
-    lbp = treat_BV(
+    # Now add in LBP
+    lbp_eligibility = lambda sim: sim.interventions["mtz"].just_treated
+    lbp = treat_BV_LBP(
         pars=sc.mergedicts(
-            sc.objdict(start_year=2024, durable_cst1_change=True),
+            sc.objdict(start_year=2024),
             mtz_pars,
         ),
+        eligibility=lbp_eligibility,
         name="lbp",
     )
 
+    # Now LBP with Oleic Acid
     oleic_eligibility_lbp = lambda sim: sim.interventions["lbp"].just_treated
     oleic_with_lbp = prevent_BV(
         pars=sc.objdict(start_year=2024),
         eligibility=oleic_eligibility_lbp,
-        name="scfa",
+        name="lcfa",
     )
 
     simulations = {}
@@ -764,14 +765,11 @@ def run_hiv_sim(calib_file=None, n_agents=50e3):
     sims = sc.autolist()
 
     # First SOC MTZ
-    sim_args_copy = sc.dcp(sim_args)
-    sim_args_copy["interventions"] += [mtz]
-    sim = ss.Sim(**sim_args_copy)
+    sim = ss.Sim(**sim_args)
     sim.meta = sc.objdict(
         tx_name="MTZ",
     )
     sims.append(sim)
-    # sim.run()
 
     # Now LBP lasting 1, 10 years, w/ and without Oleic Acid
     durations = [9, 12, 24]  # in months
@@ -783,6 +781,7 @@ def run_hiv_sim(calib_file=None, n_agents=50e3):
         sim = ss.Sim(**sim_args_copy)
         sim.meta = sc.objdict(tx_name=f"LBP, {dur}m")
         sims.append(sim)
+        # sim.run()
 
     # Now Oleic Acid with LBP
     for dur in durations:
@@ -794,7 +793,7 @@ def run_hiv_sim(calib_file=None, n_agents=50e3):
         sim_args_copy["interventions"] += [lbp_copy, oleic_with_lbp_copy]
         sim = ss.Sim(**sim_args_copy)
         sim.meta = sc.objdict(
-            tx_name=f"LBP w/ SCFA, {dur}m",
+            tx_name=f"LBP w/ LCFA, {dur}m",
         )
         sims.append(sim)
 
@@ -1267,7 +1266,7 @@ if __name__ == "__main__":
 
     do_run = True
     do_load = False
-    today = "aug27_norefractory"
+    today = "aug28_norefractory"
 
     if do_run:
         calib_file = "southafrica_calib_BV_may29"
