@@ -287,7 +287,7 @@ class cohort_tracker(ss.Analyzer):
                 "ptbs",
                 label="PTBs",
                 scale=True,
-                summarize_by="mean",
+                summarize_by="sum",
             ),
             ss.Result(
                 "ptb_prevalence_cst1",
@@ -342,16 +342,9 @@ class cohort_tracker(ss.Analyzer):
         if self.pars.start_year == self.ti:
 
             intv_list = [
-                "MTZ Treatment",
-                "MTZ Treatment Prenatally",
-                "LBP Treatment",
-                "LBP Treatment Prenatally",
-                "Oleic Acid with LBP Treatment",
-                "Oleic Acid with MTZ Treatment",
-                "Oleic Acid Prenatal Prevention",
-                "Oleic Acid General Prevention",
-                "Placebo Syndromic Treatment",
-                "Placebo Prenatal Prevention",
+                "mtz",
+                "lbp",
+                "lcfa",
             ]
 
             interventions = ss.ndict(self.sim.interventions)

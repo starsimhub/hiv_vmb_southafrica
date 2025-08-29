@@ -78,10 +78,12 @@ def hiv_testing(time_units=None, year_end=2050):
     return fsw_testing, other_testing, low_cd4_testing
 
 
-def hiv_intvs(art_coverage=0.97, time_units=None):
+def hiv_intvs(art_coverage=0.97, time_units=None, year_end=2050):
     n_art = pd.read_csv(f"data/p_art.csv").set_index("year")
     n_vmmc = pd.read_csv(f"data/n_vmmc.csv").set_index("year")
-    fsw_testing, other_testing, low_cd4_testing = hiv_testing(time_units)
+    fsw_testing, other_testing, low_cd4_testing = hiv_testing(
+        time_units=time_units, year_end=year_end
+    )
     art = sti.ART(
         coverage_data=n_art,
         # future_coverage={"year": 2025, "prop": art_coverage},
@@ -94,8 +96,8 @@ def hiv_intvs(art_coverage=0.97, time_units=None):
     return interventions
 
 
-def make_intvs(mtz_pars=None, art_coverage=None, time_units=None):
-    hiv = hiv_intvs(art_coverage=art_coverage, time_units=time_units)
+def make_intvs(mtz_pars=None, art_coverage=None, time_units=None, year_end=2050):
+    hiv = hiv_intvs(art_coverage=art_coverage, time_units=time_units, year_end=year_end)
     mtz = treat_BV(
         name="mtz",
         pars=mtz_pars,
@@ -397,7 +399,6 @@ class treat_BV_LBP(treat_BV):
                     if len(stable_cst34):
                         basal_crispatus = self.pars.basal_crispatus.filter(stable_cst34)
                         bv.basal_crispatus[basal_crispatus] = True
-                        bv.orig_stable_cst[stable_cst34] = 1
                         bv.stable_cst[stable_cst34] = 1
                         bv.cst[stable_cst34] = 1
                         dur_stable_cst_change = self.tx_cst1_change_duration(
@@ -407,6 +408,10 @@ class treat_BV_LBP(treat_BV):
                             np.round(self.ti + dur_stable_cst_change),
                             bv.ti_return_stable_cst[stable_cst34],
                         )
+            # Identify agents who have completed treatment
+            done_treated = (self.on_tx & (self.ti_treated < self.ti)).uids
+            if len(done_treated):
+                self.on_tx[done_treated] = False
 
 
 class prevent_BV(ss.Intervention):
@@ -533,5 +538,10 @@ class prevent_BV(ss.Intervention):
                                     ptb_change, bv_update=True, resample=True
                                 )
                         self.sim.demographics.pregnancy.rel_sus_ptb[stable_cst34] = 1
+
+            # Identify agents who have completed treatment
+            done_treated = (self.on_tx & (self.ti_treated < self.ti)).uids
+            if len(done_treated):
+                self.on_tx[done_treated] = False
 
         return
