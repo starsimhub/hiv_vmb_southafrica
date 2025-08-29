@@ -96,10 +96,7 @@ class BV(sti.BV):
         pregnancy = self.sim.demographics.pregnancy
         if cleared:  # Update PTB risk for those who have cleared infection
             pregnant = uids.intersect(pregnancy.pregnant.uids)
-            stable_cst_val = self.stable_cst[pregnant]
-            cst34_uids = pregnant[(stable_cst_val == 3) | (stable_cst_val == 4)]
-            # TODO: figure out if this should be all pregnant women or just those who were going to have ptbs
-            pregnant_ptbs = cst34_uids[pregnancy.ptb[cst34_uids]]
+            pregnant_ptbs = pregnant[pregnancy.ptb[pregnant]]
             if len(pregnant_ptbs):
                 pregnancy.set_prognoses(pregnant_ptbs, bv_update=True, resample=True)
             pregnancy.rel_sus_ptb[uids] = 1

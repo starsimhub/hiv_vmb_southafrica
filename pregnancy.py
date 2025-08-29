@@ -21,7 +21,7 @@ class Pregnancy(ss.Pregnancy):
         return p_ptb
 
     def __init__(self, pars=None, metadata=None, **kwargs):
-        super().__init__(pars=pars, metadata=metadata, **kwargs)
+        super().__init__(metadata=metadata, **kwargs)
         self.define_states(
             ss.FloatArr("rel_sus_ptb", default=1),
             ss.State("ptb", default=False, label="Preterm birth"),
@@ -47,6 +47,7 @@ class Pregnancy(ss.Pregnancy):
             dur_refractory=ss.uniform(ss.dur(3, "months"), ss.dur(18, "months")),
             trimester_cutoff=2,  # Cutoff for VMB dynamics changing pregnancy outcomes
         )
+        self.update_pars(pars, **kwargs)
 
         self.p_ptb = ss.bernoulli(p=self.p_ptb)
         self.p_resample_ptb = ss.bernoulli(p=self.p_resample_ptb)
@@ -167,21 +168,16 @@ class Pregnancy(ss.Pregnancy):
 
         if resample:
             # Resample PTB outcomes among women who were going to have PTBs
-            prior_ptb = uids[self.ptb[uids]]
-            # if len(prior_ptb):
-            #     print("iamhere")
             ptb, no_ptb = self.p_resample_ptb.split(uids)
-            # if len(self.sim.diseases.bv.cst1[uids]):
-            #     print("iamhere")
+            # print(
+            #     f"Resampling PTB outcomes for {len(uids)} women who were going to have PTBs:\n{len(ptb)} will have PTBs, {len(no_ptb)} will not."
+            # )
 
         else:
+            # Determine PTB outcomes for newly infected pregnant women
             trimester = self.trimester[uids]
             # Determine pre-term birth for women in 1st and 2nd trimester
             ptb_uids = uids[trimester <= self.pars.trimester_cutoff]
-            prior_ptb = ptb_uids[self.ptb[ptb_uids]]
-            if len(prior_ptb):
-                print("iamhere")
-
             ptb, no_ptb = self.p_ptb.split(ptb_uids)
             # if len(self.sim.diseases.bv.cst1[uids]):
             #     print("iamhere")

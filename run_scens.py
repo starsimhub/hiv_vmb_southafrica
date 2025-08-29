@@ -3,7 +3,7 @@ import starsim as ss
 import stisim as sti
 import pandas as pd
 import numpy as np
-from interventions import make_intvs, treat_BV, treat_BV_LBP, prevent_BV
+from interventions import make_intvs, treat_BV, lbp_treatment, prevent_BV
 from analyzers import cst_distribution, cohort_tracker, pregnancy_tracker
 from bv import BV
 from pregnancy import Pregnancy  # rel_sus_ptb patch for bug
@@ -104,7 +104,9 @@ def make_sim_components(
     # Demographic modules
     ####################################################################################################################
     fertility_data = pd.read_csv(f"data/asfr.csv")
-    pregnancy = Pregnancy(fertility_rate=fertility_data, **time_units)
+    pregnancy = Pregnancy(
+        fertility_rate=fertility_data, pars=sc.objdict(p_ptb=0.09), **time_units
+    )
     death_data = pd.read_csv(f"data/deaths.csv")
     death = ss.Deaths(death_rate=death_data, rate_units=1, **time_units)
     demographics = [pregnancy, death]
@@ -436,21 +438,18 @@ def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
         hiv_pars=hiv_pars,
         hiv_enabled=True,
     )
-    sim_args["demographics"][0].pars["p_ptb"] = 0.09
+    # sim_args["demographics"][0].pars["p_ptb"] = 0.09
 
     # Define eligibility criteria
     lbp_eligibility = lambda sim: sim.interventions["mtz"].just_treated
     oleic_eligibility = lambda sim: sim.interventions["lbp"].just_treated
 
     # Define interventions
-    lbp = treat_BV_LBP(
-        pars=sc.mergedicts(
-            sc.objdict(
-                start_year=2024,
-                stop_year=2024,
-                p_seek_care=ss.bernoulli(p=1),
-            ),
-            mtz_pars,
+    lbp = lbp_treatment(
+        pars=sc.objdict(
+            start_year=2024,
+            stop_year=2024,
+            p_seek_care=ss.bernoulli(p=1),
         ),
         eligibility=lbp_eligibility,
         name="lbp",
@@ -462,7 +461,7 @@ def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
         name="lcfa",
     )
 
-    duration = [6, 24]  # Only used for LBP
+    duration = [6, 24, 120]  # Only used for LBP
     simulations = {}
 
     sims = sc.autolist()
@@ -487,7 +486,7 @@ def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
         sims.append(sim)
         # sim.run()
 
-    # Now Oleic Acid with LBP
+    # Now Oleic Acid with LBP (REMOVE THIS FOR NOW, FIRST FOCUS ON DURATION)
     for dur in duration:
         lbp_copy = sc.dcp(lbp)
         lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
@@ -502,7 +501,7 @@ def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
             tx_name=f"LBP w/ LCFA, {dur}m",
         )
         sims.append(sim)
-        # sim.run()
+    # sim.run()
 
     ss.parallel(sims)
     for sim in sims:
@@ -655,7 +654,7 @@ def run_hiv_sim(calib_file=None, n_agents=50e3):
         hiv_pars=hiv_pars,
         hiv_enabled=True,
     )
-    sim_args["demographics"][0].pars["p_ptb"] = 0.09
+    # sim_args["demographics"][0].pars["p_ptb"] = 0.09
     # sim_args["demographics"][0].pars["p_refractory"] = ss.bernoulli(p=0)
 
     # Define interventions
@@ -663,7 +662,7 @@ def run_hiv_sim(calib_file=None, n_agents=50e3):
 
     # Now add in LBP
     lbp_eligibility = lambda sim: sim.interventions["mtz"].just_treated
-    lbp = treat_BV_LBP(
+    lbp = lbp_treatment(
         pars=sc.mergedicts(
             sc.objdict(start_year=2024),
             mtz_pars,
@@ -693,7 +692,7 @@ def run_hiv_sim(calib_file=None, n_agents=50e3):
     # sim.run()
 
     # Now LBP lasting 1, 10 years, w/ and without Oleic Acid
-    durations = [9, 12, 24]  # in months
+    durations = [9, 12, 120]  # in months
     for dur in durations:
         lbp_copy = sc.dcp(lbp)
         lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
@@ -754,7 +753,7 @@ def run_simple_sim(use_calib=True, calib_file=None, n_agents=50e3):
         mtz_pars=mtz_pars,
         hiv_enabled=False,
     )
-    sim_args["demographics"][0].pars["p_ptb"] = 0.09
+    # sim_args["demographics"][0].pars["p_ptb"] = 0.09
     sim_args["analyzers"][1].pars["start_year"] = 2010
     # sim_args["analyzers"] += [pregnancy_tracker()]
     sim_args["demographics"][0].pars["burnin"] = False
@@ -1035,7 +1034,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
         mtz_pars=mtz_pars,
         hiv_enabled=False,
     )
-    sim_args["demographics"][0].pars["p_ptb"] = 0.085
+    # sim_args["demographics"][0].pars["p_ptb"] = 0.085
 
     sims = sc.autolist()
 
@@ -1295,7 +1294,7 @@ if __name__ == "__main__":
 
     do_run = True
     do_load = False
-    today = "aug29_refractory"
+    today = "aug29"
 
     if do_run:
         calib_file = "southafrica_calib_BV_may29"

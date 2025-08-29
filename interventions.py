@@ -110,7 +110,7 @@ def make_intvs(mtz_pars=None, art_coverage=None, time_units=None, year_end=2050)
 
 class treat_BV(ss.Intervention):
     """
-    Treat BV
+    Intervention to treat BV and remove BV microbes
     """
 
     @staticmethod
@@ -233,13 +233,10 @@ class treat_BV(ss.Intervention):
                 # Add all agents who have completed treatment to the list of just treated
                 self.just_treated = seeks_care
                 self.ti_treated[seeks_care] = self.ti
-                bv.ti_treated[seeks_care] = self.ti
                 self.on_tx[seeks_care] = True
-                bv.on_tx[seeks_care] = True
                 self.results["new_doses"][self.ti] += (
                     len(seeks_care) * self.pars.tx_doses
                 )
-                bv.results["new_treated"][self.ti] += len(seeks_care)
                 self.results["new_treated"][self.ti] += len(seeks_care)
                 responders = self.responder.uids.intersect(seeks_care)
                 tx_effective = self.p_tx_effectiveness.filter(responders)
@@ -259,19 +256,24 @@ class treat_BV(ss.Intervention):
                     bv.susceptible[tx_effective] = True
                     bv.symptomatic[tx_effective] = False
                     bv.asymptomatic[tx_effective] = False
-                    self.ti_clearance[tx_effective] = np.nan
                     bv.ti_clearance[tx_effective] = np.nan
 
                     # Update pregnancy module
                     if "pregnancy" in self.sim.demographics:
 
+                        # Pull out women who are pregnant and have been treated
                         cst_pregnant_uids = tx_effective[
                             self.sim.demographics.pregnancy.pregnant[tx_effective]
                         ]
+
+                        # Find women who were going to have PTBs
                         ptb_change = cst_pregnant_uids[
                             self.sim.demographics.pregnancy.ptb[cst_pregnant_uids]
                         ]
                         if len(ptb_change):
+                            # print(
+                            #     f"Updating PTB outcomes for {len(ptb_change)} women who were going to have PTBs prior to BV tx."
+                            # )
                             # Update prognoses for those destined to have PTBs
                             self.sim.demographics.pregnancy.set_prognoses(
                                 ptb_change, bv_update=True, resample=True
@@ -291,27 +293,34 @@ class treat_BV(ss.Intervention):
         return
 
 
-class treat_BV_LBP(treat_BV):
+class lbp_treatment(ss.Intervention):
     """
-    Long-acting probiotic (LBP) to treat BV
-    Inherits from treat_BV class
+    Live biotherapeutic product (LBP) to establish Lactobacillus crispatus
+
     """
 
     @staticmethod
     def p_responder(self, sim, uids):
         """
-        Calculate the probability of responding to treatment based on current CST.
+        Calculate the probability of establishing L. crispatus based on current CST.
         """
         bv = sim.diseases.bv
         cst_val = bv.cst[uids]
         p_responder = np.zeros_like(uids, dtype=float)
 
         # Apply the treatment response probabilities based on current CST
-        p_responder[cst_val == 1] = self.pars.tx_responders["cst1"]
-        p_responder[cst_val == 3] = self.pars.tx_responders["cst3"]
-        p_responder[cst_val == 4] = self.pars.tx_responders["cst4"]
+        p_responder[cst_val == 1] = self.pars.responders["cst1"]
+        p_responder[cst_val == 3] = self.pars.responders["cst3"]
+        p_responder[cst_val == 4] = self.pars.responders["cst4"]
 
         return p_responder
+
+    def set_responders(self, upper_age=None):
+        sim = self.sim
+        bv = sim.diseases.bv
+        f_uids = bv._get_uids(upper_age=upper_age)
+        self.responder[f_uids] = self.p_responder.rvs(f_uids)
+        return
 
     def __init__(self, *args, pars=None, eligibility=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -324,17 +333,13 @@ class treat_BV_LBP(treat_BV):
             p_seek_care=ss.bernoulli(
                 p=0.9
             ),  # Percentage of eligibility women (just got MTZ) who get LBP
-            tx_delay=ss.dur(1, "week"),  # Delay between symptoms and treatment
-            tx_effect_delay=ss.dur(1, "week"),  # Delay between treatment and effect
             tx_doses=14,  # Number of doses of treatment administered (2x/day for 7 days)
-            tx_responders=dict(
-                cst1=1,  # Proportion of agents with stable CST 1 who respond to treatment
-                cst3=1,  # Proportion of agents with stable CST 3 who respond to treatment
-                cst4=0.0,  # Proportion of agents with stable CST 4 who respond to treatment
+            responders=dict(
+                cst1=1,  # Proportion of agents with CST 1 who respond to treatment
+                cst3=1,  # Proportion of agents with CST 3 who respond to treatment
+                cst4=0.0,  # Proportion of agents with CST 4 who respond to treatment
             ),
-            tx_effectiveness=0.95,  # Effectiveness of treatment
-            HGT_decay=0,  # Half-life of treatment effect decay (in number of n_courses), by default no decay
-            durable_cst1_change=True,
+            p_tx_effectiveness=ss.bernoulli(p=0.95),  # Effectiveness of treatment
             rr_douching=1,  # Relative risk of stably transitioning to CST 1 due to douching
             rr_poor_menstrual_hygiene=1,  # Relative risk of stably transitioning to CST 1 due to poor menstrual hygiene
             basal_crispatus=ss.bernoulli(
@@ -346,7 +351,45 @@ class treat_BV_LBP(treat_BV):
         )
         self.update_pars(pars, **kwargs)
         self.eligibility = eligibility
+
+        self.define_states(
+            ss.BoolArr("responder"),  # Flag for agents who respond to treatment
+            ss.FloatArr("ti_treated"),
+            ss.BoolArr("on_tx"),
+            ss.FloatArr("n_courses", 0),  # Number of courses of treatment
+        )
+        self.p_responder = ss.bernoulli(p=self.p_responder)
+        self.just_treated = ss.uids()  # List to track agents who have just been treated
+
         return
+
+    def init_results(self):
+        super().init_results()
+        results = [
+            ss.Result("new_doses", dtype=int, label="New doses administered"),
+            ss.Result("new_treated", dtype=int, label="New people treated"),
+        ]
+        self.define_results(*results)
+        return
+
+    def init_pre(self, sim):
+        if self.pars.stop_year is None:
+            self.pars.stop_year = sim.t.npts - 1
+        else:
+            ti = sc.findfirst(sim.t.yearvec, self.pars.stop_year)
+            self.pars.stop_year = ti
+
+        if self.pars.start_year:
+            ti = sc.findfirst(sim.t.yearvec, self.pars.start_year)
+            self.pars.start_year = ti
+        super().init_pre(sim)
+        return
+
+    def check_eligibility(self):
+        if self.eligibility is None:
+            return (self.sim.diseases.bv.ti_symptomatic == self.ti).uids
+        else:
+            return self.eligibility(self.sim)
 
     def tx_cst1_change_duration(self, uids):
         """
@@ -380,7 +423,7 @@ class treat_BV_LBP(treat_BV):
             eligible_inds = self.check_eligibility()
             seeks_care = self.pars.p_seek_care.filter(eligible_inds)
             if len(seeks_care):
-                # Add all agents who have completed treatment to the list of just treated
+                # Add all agents who receive treatment to the list of just treated
                 self.just_treated = seeks_care
                 self.ti_treated[seeks_care] = self.ti
                 self.on_tx[seeks_care] = True
@@ -389,25 +432,18 @@ class treat_BV_LBP(treat_BV):
                 )
                 self.results["new_treated"][self.ti] += len(seeks_care)
                 responders = self.responder.uids.intersect(seeks_care)
-                tx_effective = self.p_tx_effectiveness.filter(responders)
+                tx_effective = self.pars.p_tx_effectiveness.filter(responders)
                 # Process each CST state
                 if len(tx_effective):
-                    stable_cst_val = sc.dcp(bv.stable_cst[tx_effective])
-                    stable_cst34 = tx_effective[
-                        (stable_cst_val == 3) | (stable_cst_val == 4)
-                    ]
-                    if len(stable_cst34):
-                        basal_crispatus = self.pars.basal_crispatus.filter(stable_cst34)
-                        bv.basal_crispatus[basal_crispatus] = True
-                        bv.stable_cst[stable_cst34] = 1
-                        bv.cst[stable_cst34] = 1
-                        dur_stable_cst_change = self.tx_cst1_change_duration(
-                            stable_cst34
-                        )
-                        bv.ti_return_stable_cst[stable_cst34] = np.fmax(
-                            np.round(self.ti + dur_stable_cst_change),
-                            bv.ti_return_stable_cst[stable_cst34],
-                        )
+                    basal_crispatus = self.pars.basal_crispatus.filter(tx_effective)
+                    bv.basal_crispatus[basal_crispatus] = True
+                    bv.stable_cst[tx_effective] = 1
+                    bv.cst[tx_effective] = 1
+                    dur_stable_cst_change = self.tx_cst1_change_duration(tx_effective)
+                    bv.ti_return_stable_cst[tx_effective] = np.fmax(
+                        np.round(self.ti + dur_stable_cst_change),
+                        bv.ti_return_stable_cst[tx_effective],
+                    )
             # Identify agents who have completed treatment
             done_treated = (self.on_tx & (self.ti_treated < self.ti)).uids
             if len(done_treated):
@@ -491,12 +527,13 @@ class prevent_BV(ss.Intervention):
 
     def step(self):
         bv = self.sim.diseases.bv
-
+        self.just_treated = ss.uids()  # Reset list of just treated agents
         if self.pars.stop_year >= self.ti >= self.pars.start_year:
             # Identify eligible agents for prevention
             eligible_inds = self.check_eligibility()
             seeks_care = self.pars.p_seek_care.filter(eligible_inds)
             if len(seeks_care):
+                self.just_treated = seeks_care
                 self.ti_treated[seeks_care] = self.ti
                 self.on_tx[seeks_care] = True
                 responders = bv.basal_crispatus.uids.intersect(seeks_care)

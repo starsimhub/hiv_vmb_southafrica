@@ -351,9 +351,8 @@ class cohort_tracker(ss.Analyzer):
             for intv in intv_list:
                 if intv in interventions:
                     intv_obj = interventions[intv]
-                    if hasattr(intv_obj, "on_tx"):
-                        on_tx = intv_obj.on_tx.uids
-                        self.treated[on_tx] = True
+                    just_treated = intv_obj.just_treated
+                    self.treated[just_treated] = True
 
     def update_results(self):
         """Update results"""
