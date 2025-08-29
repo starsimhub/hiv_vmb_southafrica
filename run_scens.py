@@ -1333,7 +1333,7 @@ if __name__ == "__main__":
 
     do_run = False
     do_load = True
-    today = "aug29"
+    today = "aug29_sweep"
 
     if do_run:
         calib_file = "southafrica_calib_BV_may29"
