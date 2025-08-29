@@ -461,7 +461,8 @@ def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
         name="lcfa",
     )
 
-    duration = [6, 24, 120]  # Only used for LBP
+    duration = [6, 12, 24, 120]  # Only used for LBP
+    lbp_stable_cst3_eff = [0.5, 0.7, 0.9, 0.95]  # Only used for LBP
     simulations = {}
 
     sims = sc.autolist()
@@ -477,30 +478,40 @@ def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
 
     # Now LBP
     for dur in duration:
-        lbp_copy = sc.dcp(lbp)
-        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
-        sim_args_copy = sc.dcp(sim_args)
-        sim_args_copy["interventions"] += [lbp_copy]
-        sim = ss.Sim(**sim_args_copy)
-        sim.meta = sc.objdict(tx_name=f"LBP, {dur}m")
-        sims.append(sim)
+        for eff in lbp_stable_cst3_eff:
+            lbp_copy = sc.dcp(lbp)
+            lbp_copy.pars["tx_effectiveness"]["stable_cst3"] = eff
+            lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+            sim_args_copy = sc.dcp(sim_args)
+            sim_args_copy["interventions"] += [lbp_copy]
+            sim = ss.Sim(**sim_args_copy)
+            sim.meta = sc.objdict(tx_name=f"LBP, {dur}m, eff {eff}")
+            sims.append(sim)
+            # sim.run()
+        # lbp_copy = sc.dcp(lbp)
+        # lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+        # sim_args_copy = sc.dcp(sim_args)
+        # sim_args_copy["interventions"] += [lbp_copy]
+        # sim = ss.Sim(**sim_args_copy)
+        # sim.meta = sc.objdict(tx_name=f"LBP, {dur}m")
+        # sims.append(sim)
         # sim.run()
 
     # Now Oleic Acid with LBP (REMOVE THIS FOR NOW, FIRST FOCUS ON DURATION)
-    for dur in duration:
-        lbp_copy = sc.dcp(lbp)
-        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
-        oleic_with_lbp_copy = sc.dcp(oleic_with_lbp)
-        oleic_with_lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(
-            dur, "month"
-        )
-        sim_args_copy = sc.dcp(sim_args)
-        sim_args_copy["interventions"] += [lbp_copy, oleic_with_lbp_copy]
-        sim = ss.Sim(**sim_args_copy)
-        sim.meta = sc.objdict(
-            tx_name=f"LBP w/ LCFA, {dur}m",
-        )
-        sims.append(sim)
+    # for dur in duration:
+    #     lbp_copy = sc.dcp(lbp)
+    #     lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+    #     oleic_with_lbp_copy = sc.dcp(oleic_with_lbp)
+    #     oleic_with_lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(
+    #         dur, "month"
+    #     )
+    #     sim_args_copy = sc.dcp(sim_args)
+    #     sim_args_copy["interventions"] += [lbp_copy, oleic_with_lbp_copy]
+    #     sim = ss.Sim(**sim_args_copy)
+    #     sim.meta = sc.objdict(
+    #         tx_name=f"LBP w/ LCFA, {dur}m",
+    #     )
+    #     sims.append(sim)
     # sim.run()
 
     ss.parallel(sims)
@@ -1239,6 +1250,31 @@ def plot_cohort_sims(sims, today="aug29"):
     plt.tight_layout()
     plt.savefig(f"figures/vmb_res_singlecohort_cstprev_{today}.png", dpi=150)
 
+    # Pull out PTBs averted relative to 'MTZ SOC'
+    ptbs_averted = []
+    # Find reference PTBs for 'MTZ SOC'
+    ref_ptbs = None
+    for tx_name, simres in sims.items():
+        if tx_name == "MTZ SOC":
+            t_ind = sc.findfirst(simres.timevec, 2024)
+            ref_ptbs = np.sum(simres.cohort_tracker_ptbs[t_ind:])
+            break
+
+    for tx_name, simres in sims.items():
+        t_ind = sc.findfirst(simres.timevec, 2024)
+        ptbs = np.sum(simres.cohort_tracker_ptbs[t_ind:])
+        if ref_ptbs is not None:
+            ptbs_averted_val = ref_ptbs - ptbs
+        else:
+            ptbs_averted_val = np.nan
+        ptbs_averted.append({"tx_name": tx_name, "ptbs_averted": ptbs_averted_val})
+
+    df_ptbs_averted = pd.DataFrame(ptbs_averted)
+    df_ptbs_averted.to_csv(
+        f"results/ptbs_averted_singlecohort_{today}.csv", index=False
+    )
+    print(df_ptbs_averted)
+
     # Create figure with two rows and three columns
     fig, axes = plt.subplots(nrows=1, ncols=2, figsize=(18, 10))
     axes = axes.flatten()
@@ -1292,8 +1328,11 @@ def plot_cohort_sims(sims, today="aug29"):
 
 if __name__ == "__main__":
 
-    do_run = True
-    do_load = False
+    # TODO: create p_response for LBP based upon stable cst
+    # TODO: oleic acid can either enhance p_response for LBP or duration of LBP
+
+    do_run = False
+    do_load = True
     today = "aug29"
 
     if do_run:

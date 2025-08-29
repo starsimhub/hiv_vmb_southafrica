@@ -300,6 +300,20 @@ class lbp_treatment(ss.Intervention):
     """
 
     @staticmethod
+    def p_tx_effectiveness(self, sim, uids):
+        # Get the efficacy based on stable CST
+        bv = sim.diseases.bv
+        stable_cst_val = bv.stable_cst[uids]
+        p_tx_effect = np.zeros_like(uids, dtype=float)
+
+        # Apply the treatment response probabilities based on current CST
+        p_tx_effect[stable_cst_val == 1] = self.pars.tx_effectiveness["stable_cst1"]
+        p_tx_effect[stable_cst_val == 3] = self.pars.tx_effectiveness["stable_cst3"]
+        p_tx_effect[stable_cst_val == 4] = self.pars.tx_effectiveness["stable_cst4"]
+
+        return p_tx_effect
+
+    @staticmethod
     def p_responder(self, sim, uids):
         """
         Calculate the probability of establishing L. crispatus based on current CST.
@@ -339,7 +353,11 @@ class lbp_treatment(ss.Intervention):
                 cst3=1,  # Proportion of agents with CST 3 who respond to treatment
                 cst4=0.0,  # Proportion of agents with CST 4 who respond to treatment
             ),
-            p_tx_effectiveness=ss.bernoulli(p=0.95),  # Effectiveness of treatment
+            tx_effectiveness=dict(
+                stable_cst1=1,  # Effectiveness of treatment in agents with stable CST 1
+                stable_cst3=0.95,  # Effectiveness of treatment in agents with stable CST 3
+                stable_cst4=0.5,  # Effectiveness of treatment in agents with stable CST 4
+            ),
             rr_douching=1,  # Relative risk of stably transitioning to CST 1 due to douching
             rr_poor_menstrual_hygiene=1,  # Relative risk of stably transitioning to CST 1 due to poor menstrual hygiene
             basal_crispatus=ss.bernoulli(
@@ -359,6 +377,7 @@ class lbp_treatment(ss.Intervention):
             ss.FloatArr("n_courses", 0),  # Number of courses of treatment
         )
         self.p_responder = ss.bernoulli(p=self.p_responder)
+        self.p_tx_effectiveness = ss.bernoulli(p=self.p_tx_effectiveness)
         self.just_treated = ss.uids()  # List to track agents who have just been treated
 
         return
@@ -432,7 +451,7 @@ class lbp_treatment(ss.Intervention):
                 )
                 self.results["new_treated"][self.ti] += len(seeks_care)
                 responders = self.responder.uids.intersect(seeks_care)
-                tx_effective = self.pars.p_tx_effectiveness.filter(responders)
+                tx_effective = self.p_tx_effectiveness.filter(responders)
                 # Process each CST state
                 if len(tx_effective):
                     basal_crispatus = self.pars.basal_crispatus.filter(tx_effective)
@@ -538,23 +557,20 @@ class prevent_BV(ss.Intervention):
                 self.on_tx[seeks_care] = True
                 responders = bv.basal_crispatus.uids.intersect(seeks_care)
                 tx_effective = self.pars.p_tx_effectiveness.filter(responders)
-                stable_cst_val = bv.stable_cst[tx_effective]
-                stable_cst34 = tx_effective[
-                    (stable_cst_val == 3) | (stable_cst_val == 4)
-                ]
-                if len(stable_cst34):
-                    bv.stable_cst[stable_cst34] = (
+
+                if len(tx_effective):
+                    bv.stable_cst[tx_effective] = (
                         1  # Set stable CST to 1 for those who are effectively treated
                     )
-                    bv.cst[stable_cst34] = (
+                    bv.cst[tx_effective] = (
                         1  # Set current CST to 1 for those who are effectively treated
                     )
-                    dur_stable_cst_change = self.cst1_change_duration(stable_cst34)
+                    dur_stable_cst_change = self.cst1_change_duration(tx_effective)
                     # maximum of existing date and new date except for np.nan
 
-                    bv.ti_return_stable_cst[stable_cst34] = np.fmax(
+                    bv.ti_return_stable_cst[tx_effective] = np.fmax(
                         np.round(self.ti + dur_stable_cst_change),
-                        bv.ti_return_stable_cst[stable_cst34],
+                        bv.ti_return_stable_cst[tx_effective],
                     )
                     self.results["new_doses"][self.ti] += len(seeks_care)
                     self.results["new_treated"][self.ti] += len(seeks_care)
@@ -562,8 +578,8 @@ class prevent_BV(ss.Intervention):
                     # Update pregnancy module
                     if "pregnancy" in self.sim.demographics:
 
-                        cst_pregnant_uids = stable_cst34[
-                            self.sim.demographics.pregnancy.pregnant[stable_cst34]
+                        cst_pregnant_uids = tx_effective[
+                            self.sim.demographics.pregnancy.pregnant[tx_effective]
                         ]
                         if len(cst_pregnant_uids):
                             ptb_change = cst_pregnant_uids[
@@ -574,7 +590,7 @@ class prevent_BV(ss.Intervention):
                                 self.sim.demographics.pregnancy.set_prognoses(
                                     ptb_change, bv_update=True, resample=True
                                 )
-                        self.sim.demographics.pregnancy.rel_sus_ptb[stable_cst34] = 1
+                        self.sim.demographics.pregnancy.rel_sus_ptb[tx_effective] = 1
 
             # Identify agents who have completed treatment
             done_treated = (self.on_tx & (self.ti_treated < self.ti)).uids
