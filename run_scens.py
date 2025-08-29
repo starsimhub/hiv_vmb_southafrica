@@ -1331,8 +1331,8 @@ if __name__ == "__main__":
     # TODO: create p_response for LBP based upon stable cst
     # TODO: oleic acid can either enhance p_response for LBP or duration of LBP
 
-    do_run = False
-    do_load = True
+    do_run = True
+    do_load = False
     today = "aug29_sweep"
 
     if do_run:
