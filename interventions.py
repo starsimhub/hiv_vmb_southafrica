@@ -397,6 +397,7 @@ class treat_BV_LBP(treat_BV):
                     if len(stable_cst34):
                         basal_crispatus = self.pars.basal_crispatus.filter(stable_cst34)
                         bv.basal_crispatus[basal_crispatus] = True
+                        bv.orig_stable_cst[stable_cst34] = 1
                         bv.stable_cst[stable_cst34] = 1
                         bv.cst[stable_cst34] = 1
                         dur_stable_cst_change = self.tx_cst1_change_duration(
