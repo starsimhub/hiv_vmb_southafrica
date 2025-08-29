@@ -445,7 +445,11 @@ def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
     # Define interventions
     lbp = treat_BV_LBP(
         pars=sc.mergedicts(
-            sc.objdict(start_year=2024, stop_year=2024),
+            sc.objdict(
+                start_year=2024,
+                stop_year=2024,
+                p_seek_care=ss.bernoulli(p=1),
+            ),
             mtz_pars,
         ),
         eligibility=lbp_eligibility,
@@ -453,9 +457,7 @@ def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
     )
 
     oleic_with_lbp = prevent_BV(
-        pars=sc.objdict(
-            start_year=2024, stop_year=2025, p_seek_care=ss.bernoulli(p=0.95)
-        ),
+        pars=sc.objdict(start_year=2024, stop_year=2024, p_seek_care=ss.bernoulli(p=1)),
         eligibility=oleic_eligibility,
         name="lcfa",
     )
@@ -1181,6 +1183,114 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     return simulations
 
 
+def plot_cohort_sims(sims, today="aug29"):
+
+    # Create figure with two rows and three columns
+    fig, axes = plt.subplots(
+        nrows=2, ncols=3, figsize=(18, 10), sharex=True, sharey=True
+    )
+    axes = axes.flatten()
+    for i, (tx_name, simres) in enumerate(sims.items()):
+        t_ind = sc.findfirst(simres.timevec, 2024)
+        tvec = simres.timevec[t_ind:]
+        axes[0].plot(
+            tvec,
+            100 * simres.cohort_tracker_cst1_prevalence[t_ind:],
+            marker="o",
+            label=tx_name,
+        )
+        axes[1].plot(
+            tvec,
+            100 * simres.cohort_tracker_cst3_prevalence[t_ind:],
+            marker="o",
+        )
+        axes[2].plot(
+            tvec,
+            100 * simres.cohort_tracker_cst4_prevalence[t_ind:],
+            marker="o",
+        )
+        axes[3].plot(
+            tvec,
+            100 * simres.cohort_tracker_stablecst1_prevalence[t_ind:],
+            marker="o",
+            label=tx_name,
+        )
+        axes[4].plot(
+            tvec,
+            100 * simres.cohort_tracker_stablecst3_prevalence[t_ind:],
+            marker="o",
+        )
+        axes[5].plot(
+            tvec,
+            100 * simres.cohort_tracker_stablecst4_prevalence[t_ind:],
+            marker="o",
+        )
+    axes[0].set_title("Current CST I")
+    axes[1].set_title("Current CST III")
+    axes[2].set_title("Current CST IV")
+
+    axes[3].set_title("Stable CST I")
+    axes[4].set_title("Stable CST III")
+    axes[5].set_title("Stable CST IV")
+    axes[0].set_ylabel("Prevalence (%)")
+    axes[3].set_ylabel("Prevalence (%)")
+    axes[0].set_xlabel("Year")
+    axes[0].set_ylim(0, 100)
+    axes[0].legend()
+    plt.tight_layout()
+    plt.savefig(f"figures/vmb_res_singlecohort_cstprev_{today}.png", dpi=150)
+
+    # Create figure with two rows and three columns
+    fig, axes = plt.subplots(nrows=1, ncols=2, figsize=(18, 10))
+    axes = axes.flatten()
+    for i, (tx_name, simres) in enumerate(sims.items()):
+        t_ind = sc.findfirst(simres.timevec, 2024)
+        tvec = simres.timevec[t_ind:]
+        ptbs = np.sum(simres.cohort_tracker_ptbs[t_ind:])
+        deliveries = np.sum(simres.cohort_tracker_deliveries[t_ind:])
+        ptb_prev = 100 * ptbs / deliveries
+        axes[0].bar(i, ptbs, label=tx_name)
+        axes[1].bar(i, ptb_prev)
+        axes[0].text(
+            i, ptbs + 0.01 * ptbs, f"{ptbs/1e3:.1f}K", ha="center", va="bottom"
+        )
+        axes[1].text(i, ptb_prev + 0.1, f"{ptb_prev:.1f}%", ha="center", va="bottom")
+
+    axes[0].set_xticks(range(len(sims)))
+    axes[0].set_xticklabels(
+        [tx_name for tx_name, _ in sims.items()], rotation=45, ha="right"
+    )
+    axes[1].set_xticks(range(len(sims)))
+    axes[1].set_xticklabels(
+        [tx_name for tx_name, _ in sims.items()], rotation=45, ha="right"
+    )
+
+    axes[0].set_title("PTBs")
+    axes[1].set_title("PTB Prevalence")
+
+    axes[0].legend()
+    plt.tight_layout()
+    plt.savefig(f"figures/vmb_res_singlecohort_ptbs_{today}.png", dpi=150)
+
+    # Create figure with two rows and three columns
+    fig, ax = plt.subplots(figsize=(18, 10))
+    for i, (tx_name, simres) in enumerate(sims.items()):
+        t_ind = sc.findfirst(simres.timevec, 2024)
+        tvec = simres.timevec[t_ind:]
+        ptbs = simres.cohort_tracker_ptbs[t_ind:]
+        ptbs_rolling = pd.Series(ptbs).rolling(window=5, min_periods=1).mean()
+        ax.plot(tvec, ptbs_rolling, label=tx_name)
+
+    ax.set_xlabel("Year")
+    ax.set_ylabel("Number of PTBs")
+
+    ax.legend()
+    plt.tight_layout()
+    plt.savefig(f"figures/vmb_res_singlecohort_ptbs_ts_{today}.png", dpi=150)
+
+    return
+
+
 if __name__ == "__main__":
 
     do_run = True
@@ -1196,6 +1306,10 @@ if __name__ == "__main__":
         # sc.saveobj(f"results/sens_{today}.obj", sims)
 
     elif do_load:
+
+        sims = sc.loadobj(f"results/sims_single_year_{today}.obj")
+        plot_cohort_sims(sims, today)
+
         sims = sc.loadobj(f"results/sens_{today}.obj")
         process_sim_results(sims, today=today)
 
