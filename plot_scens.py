@@ -255,9 +255,9 @@ def plot_cohort_sims(start_year=2025, end_year=2040, calib_file=None):
     plt.tight_layout()
     plt.savefig(f"figures/perc_ptbs_averted_single_cohort{calib_file}.png", dpi=150)
         
-def plot_sensitivities(calib_file=None, start_year=2025, end_year=2035):
+def plot_sensitivities(res_file=None, start_year=2025, end_year=2035):
     
-    sens_sims = sc.loadobj(f"results/sens_{calib_file}.obj")
+    sens_sims = sc.loadobj(f"results/sens_{res_file}.obj")
     rows = []
     for (tx_name, dur_tx, px_name, dur_px, prenatal_screening), sim in sens_sims.items():
             
@@ -265,12 +265,11 @@ def plot_sensitivities(calib_file=None, start_year=2025, end_year=2035):
         t_start = sc.findfirst(yearvec, start_year)
         t_end = sc.findlast(yearvec, end_year-1)
         ptbs = np.sum(sim.cohort_tracker_ptbs[t_start:t_end])
-        ptbs_bv = np.sum(sim.cohort_tracker_ptbs_bv[t_start:t_end])
-        paf_bv = 100*ptbs_bv / ptbs if ptbs > 0 else 0
-        pregnancies = np.sum(sim.cohort_tracker_pregnant[t_start:t_end])
-        ptb_prevalence = 100*ptbs / pregnancies if pregnancies > 0 else 0
+        deliveries = np.sum(sim.cohort_tracker_deliveries[t_start:t_end])
+        ptb_prevalence_cohort = ptbs / deliveries if deliveries > 0 else 0
+        ptb_prevalence = sim.pregnancy_ptb_prevalence[t_start:t_end].mean() * 100  # Convert to percentage
         n_treated = np.sum(sim.cohort_tracker_n_treated[t_start:t_end])
-        print(f"tx: {tx_name}, px: {px_name}, ptb_prev: {round(ptb_prevalence,2)}%, ptb_bv_prev: {round(paf_bv,2)}%")
+        print(f"tx: {tx_name}, px: {px_name}, overall ptb_prev: {round(ptb_prevalence,2)}%, ptb prev cohort: {round(ptb_prevalence_cohort,2)}%")
         if 'LBP' in tx_name:
             tx_name = tx_name.replace("LBP", f"LBP {dur_tx}m")
         if 'Oleic Acid w/' in px_name:
@@ -290,7 +289,6 @@ def plot_sensitivities(calib_file=None, start_year=2025, end_year=2035):
             prenatal_screening=prenatal_screening,
             n_treated=n_treated,
             ptbs=ptbs,
-            paf_bv=paf_bv,
             ptb_prevalence=ptb_prevalence,
             ptb_prevalence_cst1= sim.cohort_tracker_ptb_prevalence_cst1[t_start:t_end].mean(),
             ptb_prevalence_cst3= sim.cohort_tracker_ptb_prevalence_cst3[t_start:t_end].mean(),
@@ -338,13 +336,13 @@ def plot_sensitivities(calib_file=None, start_year=2025, end_year=2035):
     axes[0,0].set_ylabel(f"Mean Prevalence ({start_year}–{end_year})")
     axes[1,0].set_ylabel(f"Mean Prevalence ({start_year}–{end_year})")
     plt.tight_layout()
-    plt.savefig(f"figures/cst_prev_sensitivity_{calib_file}.png", dpi=150)
+    plt.savefig(f"figures/cst_prev_sensitivity_{res_file}.png", dpi=150)
     
     
     ptbs_averted = []
     perc_ptbs_averted = []
     for i, row in df.iterrows():
-        if row['px'] == 'Prenatal Tx + Oleic Acid':
+        if 'Prenatal' in row['px']:
             placebo_to_use = "Placebo Prenatal"
         else:
             placebo_to_use = 'Placebo Syndromic'
@@ -356,43 +354,51 @@ def plot_sensitivities(calib_file=None, start_year=2025, end_year=2035):
     df["ptbs_averted"] = ptbs_averted
     df["perc_ptbs_averted"] = perc_ptbs_averted
     
-    
-    fig, ax = plt.subplots(figsize=(10, 6))
-    sns.barplot(data=df_placebo, x="px", y="paf_bv")
-    sc.SIticks(ax)
-    # Format y-axis as percentage
-    ax.set_ylim(0, 100)
-    ax.set_ylabel(f"PTBs associated with BV (%) ({start_year}–{end_year})")
-    ax.set_xlabel(None)
-    plt.tight_layout()
-    plt.savefig(f"figures/paf_bv_{calib_file}.png", dpi=150)
+    px_vals = df["px"].unique()
+    px_syndromic_vals = [val for val in px_vals if 'Syndromic' in val]
+    px_prenatal_vals = [val for val in px_vals if 'Prenatal' in val]
+    # subset df by those with px_syndromic_vals in 'px' column
+    df_syndromic = df[df["px"].isin(px_syndromic_vals)]
+    df_prenatal = df[df["px"].isin(px_prenatal_vals)]
 
-    fig, axes = plt.subplots(ncols=2, figsize=(14, 6))
-    sns.barplot(data=df, x="px", y="ptbs", hue="tx", ax=axes[0], palette="Set2")
-    sns.barplot(data=df, x="px", y="perc_ptbs_averted", hue="tx", ax=axes[1], palette="Set2")
-    axes[0].axhline(df_placebo[df_placebo["px"] == "Placebo Syndromic"]["ptbs"].values[0], color='red', linestyle='--', label='Placebo Syndromic')
-    axes[0].text(0.5, df_placebo[df_placebo["px"] == "Placebo Syndromic"]["ptbs"].values[0] + 100,
+    fig, axes = plt.subplots(ncols=2, nrows=2, figsize=(12, 12))
+    sns.barplot(data=df_syndromic, x="px", y="ptbs", hue="tx", ax=axes[0,0], palette="Set2")
+    sns.barplot(data=df_syndromic, x="px", y="perc_ptbs_averted", hue="tx", ax=axes[0,1], palette="Set2")
+    sns.barplot(data=df_prenatal, x="px", y="ptbs", hue="tx", ax=axes[1,0], palette="Set2")
+    sns.barplot(data=df_prenatal, x="px", y="perc_ptbs_averted", hue="tx", ax=axes[1,1], palette="Set2")
+    axes[0,0].axhline(df_placebo[df_placebo["px"] == "Placebo Syndromic"]["ptbs"].values[0], color='red', linestyle='--', label='Placebo Syndromic')
+    axes[0,0].text(0.25, df_placebo[df_placebo["px"] == "Placebo Syndromic"]["ptbs"].values[0] + 100,
                  'Placebo Syndromic',
                  color='red', ha='center', va='bottom')
-    axes[0].axhline(df_placebo[df_placebo["px"] == "Placebo Prenatal"]["ptbs"].values[0], color='blue', linestyle='--', label='Placebo Tx/Px')
-    axes[0].text(0.5, df_placebo[df_placebo["px"] == "Placebo Prenatal"]["ptbs"].values[0] + 100,
+    axes[1,0].axhline(df_placebo[df_placebo["px"] == "Placebo Prenatal"]["ptbs"].values[0], color='blue', linestyle='--', label='Placebo Tx/Px')
+    axes[1,0].text(0.25, df_placebo[df_placebo["px"] == "Placebo Prenatal"]["ptbs"].values[0] + 100,
                  'Placebo Prenatal',
                  color='blue', ha='center', va='bottom')
-    axes[0].set_title('PTBs')
-    axes[1].set_title('Percent PTBs averted')
-    axes[1].legend(title="Treatment",  loc="upper right", ncols=2)
-    axes[1].set_ylim(0, 100)
+    axes[0,0].set_title('PTBs')
+    axes[0,1].set_title('Percent PTBs averted')
+    axes[0,1].legend(title="Treatment",  loc="upper right", ncols=2)
+    axes[1,1].set_ylim(top=75)
+    axes[0,1].set_ylim(top=75)
             # remove legend
-    axes[0].get_legend().remove()
+    axes[1,0].get_legend().remove()
+    axes[1,1].get_legend().remove()
+    axes[0,0].get_legend().remove()
         
-    sc.SIticks(axes[0])
-    axes[0].set_ylabel(f"PTBs ({start_year}–{end_year})")
-    axes[1].set_ylabel(f"Percent PTBs averted relative to placebo ({start_year}–{end_year})")
-    for ax in axes:
-        ax.set_xlabel(None)
+    sc.SIticks(axes[0,0])
+    sc.SIticks(axes[0,1])
+    sc.SIticks(axes[1,0])
+    sc.SIticks(axes[1,1])
+    axes[0,0].set_ylabel(f"PTBs ({start_year}–{end_year})")
+    axes[1,0].set_ylabel(f"PTBs ({start_year}–{end_year})")
+    axes[0,1].set_ylabel(f"Percent PTBs averted relative to placebo ({start_year}–{end_year})")
+    axes[1,1].set_ylabel(f"Percent PTBs averted relative to placebo ({start_year}–{end_year})")
+    axes[0,0].set_xlabel(None)
+    axes[0,1].set_xlabel(None)
+    axes[1,0].set_xlabel(None)
+    axes[1,1].set_xlabel(None)
 
     plt.tight_layout()
-    plt.savefig(f"figures/ptbs_averted_single_cohort_sensitivity{calib_file}.png", dpi=150)
+    plt.savefig(f"figures/ptbs_averted_single_cohort_sensitivity_{res_file}.png", dpi=150)
 
 
 
@@ -422,12 +428,12 @@ def plot_sensitivities(calib_file=None, start_year=2025, end_year=2035):
     axes[0].set_ylabel(f"Mean prevalence ({start_year}–{end_year})")
     plt.xlabel(None)
     plt.tight_layout()
-    plt.savefig(f"figures/stable_cst_prev_sensitivity_{calib_file}.png", dpi=150)
+    plt.savefig(f"figures/stable_cst_prev_sensitivity_{res_file}.png", dpi=150)
 
 
     fig, axes = plt.subplots(ncols=3, nrows=2, figsize=(14, 12), sharey=True)
     # First subset df by syndromic
-    df_syndromic = df[(df["px"] == "Syndromic") | (df["px"] == "Syndromic + Oleic Acid")]
+    # df_syndromic = df[(df["px"] == "Syndromic") | (df["px"] == "Syndromic + Oleic Acid")]
     sns.barplot(data=df_syndromic, x="px", y="stable_cst1_prevalence", hue="tx", ax=axes[0,0], palette="Set2")
     sns.barplot(data=df_syndromic, x="px", y="stable_cst3_prevalence", hue="tx", ax=axes[0,1], palette="Set2")
     sns.barplot(data=df_syndromic, x="px", y="stable_cst4_prevalence", hue="tx", ax=axes[0,2], palette="Set2")
@@ -439,7 +445,7 @@ def plot_sensitivities(calib_file=None, start_year=2025, end_year=2035):
     axes[0,2].set_title('Stable CST4 Prevalence')
     
     axes[1,2].legend(title="Treatment",  loc="upper left")
-    df_prenatal = df[df['px'] == 'Prenatal Tx + Oleic Acid']
+    # df_prenatal = df[df['px'] == 'Prenatal Tx + Oleic Acid']
     sns.barplot(data=df_prenatal, x="px", y="stable_cst1_prevalence", hue="tx", ax=axes[1,0], palette="Set2")
     sns.barplot(data=df_prenatal, x="px", y="stable_cst3_prevalence", hue="tx", ax=axes[1,1], palette="Set2")
     sns.barplot(data=df_prenatal, x="px", y="stable_cst4_prevalence", hue="tx", ax=axes[1,2], palette="Set2")
@@ -455,20 +461,20 @@ def plot_sensitivities(calib_file=None, start_year=2025, end_year=2035):
     axes[0,0].get_legend().remove()
     axes[0,1].get_legend().remove()
     axes[0,2].legend(title="Treatment", loc="upper right")
-    axes[1,0].get_legend().remove()
-    axes[1,1].get_legend().remove()
-    axes[1,2].get_legend().remove()
+    # axes[1,0].get_legend().remove()
+    # axes[1,1].get_legend().remove()
+    # axes[1,2].get_legend().remove()
     
     axes[0,0].set_ylabel(f"Mean prevalence ({start_year}–{end_year})")
     axes[1,0].set_ylabel(f"Mean prevalence ({start_year}–{end_year})")
     plt.xlabel(None)
     plt.tight_layout()
-    plt.savefig(f"figures/stable_cst_prev_sensitivity_v2_{calib_file}.png", dpi=150)
+    plt.savefig(f"figures/stable_cst_prev_sensitivity_v2_{res_file}.png", dpi=150)
 
 
     fig, axes = plt.subplots(ncols=3, nrows=2, figsize=(14, 12), sharey=True)
     # First subset df by syndromic
-    df_syndromic = df[(df["px"] == "Syndromic") | (df["px"] == "Syndromic + Oleic Acid")]
+    # df_syndromic = df[(df["px"] == "Syndromic") | (df["px"] == "Syndromic + Oleic Acid")]
     sns.barplot(data=df_syndromic, x="px", y="stable_cst1_prevalence_short", hue="tx", ax=axes[0,0], palette="Set2")
     sns.barplot(data=df_syndromic, x="px", y="stable_cst3_prevalence_short", hue="tx", ax=axes[0,1], palette="Set2")
     sns.barplot(data=df_syndromic, x="px", y="stable_cst4_prevalence_short", hue="tx", ax=axes[0,2], palette="Set2")
@@ -480,7 +486,7 @@ def plot_sensitivities(calib_file=None, start_year=2025, end_year=2035):
     axes[0,2].set_title('Stable CST4 Prevalence')
     
     axes[1,2].legend(title="Treatment",  loc="upper left")
-    df_prenatal = df[df['px'] == 'Prenatal Tx + Oleic Acid']
+    # df_prenatal = df[df['px'] == 'Prenatal Tx + Oleic Acid']
     sns.barplot(data=df_prenatal, x="px", y="stable_cst1_prevalence_short", hue="tx", ax=axes[1,0], palette="Set2")
     sns.barplot(data=df_prenatal, x="px", y="stable_cst3_prevalence_short", hue="tx", ax=axes[1,1], palette="Set2")
     sns.barplot(data=df_prenatal, x="px", y="stable_cst4_prevalence_short", hue="tx", ax=axes[1,2], palette="Set2")
@@ -504,11 +510,11 @@ def plot_sensitivities(calib_file=None, start_year=2025, end_year=2035):
     axes[1,0].set_ylabel(f"Mean prevalence ({start_year}–{start_year+1})")
     plt.xlabel(None)
     plt.tight_layout()
-    plt.savefig(f"figures/stable_cst_prev_short_sensitivity_{calib_file}.png", dpi=150)
+    plt.savefig(f"figures/stable_cst_prev_short_sensitivity_{res_file}.png", dpi=150)
 
     fig, axes = plt.subplots(ncols=3, nrows=2, figsize=(14, 12), sharey=True)
     # First subset df by syndromic
-    df_syndromic = df[(df["px"] == "Syndromic") | (df["px"] == "Syndromic + Oleic Acid")]
+    # df_syndromic = df[(df["px"] == "Syndromic") | (df["px"] == "Syndromic + Oleic Acid")]
     sns.barplot(data=df_syndromic, x="px", y="cst1_prevalence", hue="tx", ax=axes[0,0], palette="Set2")
     sns.barplot(data=df_syndromic, x="px", y="cst3_prevalence", hue="tx", ax=axes[0,1], palette="Set2")
     sns.barplot(data=df_syndromic, x="px", y="cst4_prevalence", hue="tx", ax=axes[0,2], palette="Set2")
@@ -520,7 +526,7 @@ def plot_sensitivities(calib_file=None, start_year=2025, end_year=2035):
     axes[0,2].set_title('Current CST4 Prevalence')
     
     axes[1,2].legend(title="Treatment",  loc="upper left")
-    df_prenatal = df[df['px'] == 'Prenatal Tx + Oleic Acid']
+    # df_prenatal = df[df['px'] == 'Prenatal Tx + Oleic Acid']
     sns.barplot(data=df_prenatal, x="px", y="cst1_prevalence", hue="tx", ax=axes[1,0], palette="Set2")
     sns.barplot(data=df_prenatal, x="px", y="cst3_prevalence", hue="tx", ax=axes[1,1], palette="Set2")
     sns.barplot(data=df_prenatal, x="px", y="cst4_prevalence", hue="tx", ax=axes[1,2], palette="Set2")
@@ -544,18 +550,16 @@ def plot_sensitivities(calib_file=None, start_year=2025, end_year=2035):
     axes[1,0].set_ylabel(f"Mean prevalence ({start_year}–{end_year})")
     plt.xlabel(None)
     plt.tight_layout()
-    plt.savefig(f"figures/cst_prev_sensitivity_v2_{calib_file}.png", dpi=150)
+    plt.savefig(f"figures/cst_prev_sensitivity_v2_{res_file}.png", dpi=150)
 
     return
 
 
 if __name__ == "__main__":
     
-    calib_dates = ['may29', 'jun24']
-    for calib_date in ['may29']:
-        calib_file = f'southafrica_calib_BV_{calib_date}'
-        calib_file='july18'
-        plot_sensitivities(calib_file=calib_file)
+
+    file_to_plot='july25'
+    plot_sensitivities(res_file=file_to_plot, end_year=2035)
     
     for calib_date in ['may29', 'jun24']:
         calib_file = f'southafrica_calib_BV_{calib_date}'
