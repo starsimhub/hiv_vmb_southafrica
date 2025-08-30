@@ -1252,24 +1252,45 @@ def plot_cohort_sims(sims, today="aug29"):
     plt.tight_layout()
     plt.savefig(f"figures/vmb_res_singlecohort_cstprev_{today}.png", dpi=150)
 
-    # Pull out PTBs averted relative to 'MTZ SOC'
+    # Pull out PTBs and HIV infections averted relative to 'MTZ SOC'
     ptbs_averted = []
     # Find reference PTBs for 'MTZ SOC'
     ref_ptbs = None
+    ref_hiv_infs = None
+    ref_hiv_infs_pop = None
     for tx_name, simres in sims.items():
         if tx_name == "MTZ SOC":
             t_ind = sc.findfirst(simres.timevec, 2024)
             ref_ptbs = np.sum(simres.cohort_tracker_ptbs[t_ind:])
+            ref_hiv_infs = np.sum(simres.cohort_tracker_new_hiv_infections[t_ind:])
+            ref_hiv_infs_pop = np.sum(simres.hiv_new_infections[t_ind:])
             break
 
     for tx_name, simres in sims.items():
         t_ind = sc.findfirst(simres.timevec, 2024)
         ptbs = np.sum(simres.cohort_tracker_ptbs[t_ind:])
+        hiv_infs = np.sum(simres.cohort_tracker_new_hiv_infections[t_ind:])
+        hiv_infs_pop = np.sum(simres.hiv_new_infections[t_ind:])
+        n_treated = simres.cohort_tracker_n_treated[t_ind]
+        print(f"Number treated ({tx_name}): {n_treated}")
         if ref_ptbs is not None:
             ptbs_averted_val = ref_ptbs - ptbs
+            hiv_infections_averted_val = ref_hiv_infs - hiv_infs
+            hiv_infections_averted_pop_val = ref_hiv_infs_pop - hiv_infs_pop
         else:
             ptbs_averted_val = np.nan
-        ptbs_averted.append({"tx_name": tx_name, "ptbs_averted": ptbs_averted_val})
+            hiv_infections_averted_val = np.nan
+            hiv_infections_averted_pop_val = np.nan
+
+        ptbs_averted.append(
+            {
+                "tx_name": tx_name,
+                "ptbs_averted": ptbs_averted_val,
+                "hiv_infections_averted": hiv_infections_averted_val,
+                "hiv_infections_averted_pop": hiv_infections_averted_pop_val,
+                "n_treated": n_treated,
+            }
+        )
 
     df_ptbs_averted = pd.DataFrame(ptbs_averted)
     df_ptbs_averted.to_csv(
@@ -1283,10 +1304,12 @@ def plot_cohort_sims(sims, today="aug29"):
     durations = []
     efficacies = []
     ptbs_averted_vals = []
+    hiv_infs_averted_vals = []
 
     for entry in ptbs_averted:
         tx_name = entry["tx_name"]
         ptbs_averted_val = entry["ptbs_averted"]
+        hiv_infs_averted_val = entry["hiv_infections_averted_pop"]
         # Match pattern: "LBP, {duration}m, eff {efficacy}"
         match = re.match(r"LBP, (\d+)m, eff ([\d\.]+)", tx_name)
         if match:
@@ -1295,6 +1318,7 @@ def plot_cohort_sims(sims, today="aug29"):
             durations.append(duration)
             efficacies.append(efficacy)
             ptbs_averted_vals.append(ptbs_averted_val)
+            hiv_infs_averted_vals.append(hiv_infs_averted_val)
 
     # Create DataFrame for heatmap
     heatmap_df = pd.DataFrame(
@@ -1313,12 +1337,43 @@ def plot_cohort_sims(sims, today="aug29"):
 
     plt.figure(figsize=(8, 6))
     sns.heatmap(heatmap_pivot, annot=True, fmt=".0f", cmap="viridis")
-    plt.title("PTBs Averted by LBP Duration and Efficacy")
-    plt.xlabel("LBP Duration (months)")
-    plt.ylabel("LBP Efficacy")
+    plt.title(
+        f"PTBs Averted by LBP Duration and Efficacy ({tvec.values[0]}-{tvec.values[-1]})"
+    )
+    plt.xlabel("Duration of L. crispatus-dominance (months)")
+    plt.ylabel("Effectiveness Establishing L. crispatus-dominance")
     plt.tight_layout()
     plt.savefig(
         f"figures/vmb_res_singlecohort_ptbs_averted_heatmap_{today}.png", dpi=150
+    )
+    plt.close()
+
+    # Create DataFrame for heatmap
+    heatmap_df = pd.DataFrame(
+        {
+            "Duration": durations,
+            "Efficacy": efficacies,
+            "HIV Infections Averted": hiv_infs_averted_vals,
+        }
+    )
+
+    # Pivot for heatmap
+    heatmap_df_sorted = heatmap_df.sort_values("Efficacy", ascending=False)
+    heatmap_pivot = heatmap_df_sorted.pivot(
+        index="Efficacy", columns="Duration", values="HIV Infections Averted"
+    )
+
+    plt.figure(figsize=(8, 6))
+    sns.heatmap(heatmap_pivot, annot=True, fmt=".0f", cmap="viridis")
+    plt.title(
+        f"HIV Infections Averted by LBP Duration and Efficacy ({tvec.values[0]}-{tvec.values[-1]})"
+    )
+    plt.xlabel("Duration of L. crispatus-dominance (months)")
+    plt.ylabel("Effectiveness Establishing L. crispatus-dominance")
+    plt.tight_layout()
+    plt.savefig(
+        f"figures/vmb_res_singlecohort_hiv_infections_averted_heatmap_{today}.png",
+        dpi=150,
     )
     plt.close()
     # Create figure with two rows and three columns
@@ -1377,8 +1432,8 @@ if __name__ == "__main__":
     # TODO: create p_response for LBP based upon stable cst
     # TODO: oleic acid can either enhance p_response for LBP or duration of LBP
 
-    do_run = True
-    do_load = False
+    do_run = False
+    do_load = True
     today = "aug30_sweep"
 
     if do_run:
@@ -1394,8 +1449,8 @@ if __name__ == "__main__":
         sims = sc.loadobj(f"results/sims_single_year_{today}.obj")
         plot_cohort_sims(sims, today)
 
-        sims = sc.loadobj(f"results/sens_{today}.obj")
-        process_sim_results(sims, today=today)
+        # sims = sc.loadobj(f"results/sens_{today}.obj")
+        # process_sim_results(sims, today=today)
 
     # sim = run_simple_sim(use_calib=True, calib_file=calib_file, n_agents=50e3)
 
