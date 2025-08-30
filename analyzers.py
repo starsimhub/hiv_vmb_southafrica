@@ -253,6 +253,12 @@ class cohort_tracker(ss.Analyzer):
         super().init_results()
         results = [
             ss.Result(
+                "new_hiv_infections",
+                label="New HIV infections",
+                scale=True,
+                summarize_by="sum",
+            ),
+            ss.Result(
                 "stablecst1_prevalence",
                 label="Stable CST 1 prevalence",
                 scale=False,
@@ -375,7 +381,15 @@ class cohort_tracker(ss.Analyzer):
             stable_cst3 = vmb.stable_cst3
             stable_cst1 = vmb.stable_cst1
 
+            # HIV infections
+            hiv = self.sim.diseases.hiv
+            new_hiv_infections = hiv.ti_infected == self.ti
+
             if len(self.treated.uids):
+
+                self.results["new_hiv_infections"][ti] = np.count_nonzero(
+                    new_hiv_infections & self.treated
+                )
 
                 # Stable CST distribution in CST 3 and CST 4
                 cst1 = vmb.cst1
@@ -396,14 +410,14 @@ class cohort_tracker(ss.Analyzer):
 
                 ptbs_treated = ptb_deliveries & self.treated
                 ptbs_bv = ptbs_treated & vmb.cst4
-                self.results["ptbs"][self.ti] = np.count_nonzero(ptbs_treated)
-                self.results["ptbs_bv"][self.ti] = np.count_nonzero(ptbs_bv)
-                self.results["deliveries"][self.ti] = np.count_nonzero(
+                self.results["ptbs"][ti] = np.count_nonzero(ptbs_treated)
+                self.results["ptbs_bv"][ti] = np.count_nonzero(ptbs_bv)
+                self.results["deliveries"][ti] = np.count_nonzero(
                     deliveries & self.treated
                 )
 
                 # Number of agents treated with any BV intervention
-                self.results["n_treated"][self.ti] = np.count_nonzero(self.treated)
+                self.results["n_treated"][ti] = np.count_nonzero(self.treated)
 
 
 class cst_distribution(ss.Analyzer):
