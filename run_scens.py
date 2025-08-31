@@ -1566,9 +1566,9 @@ if __name__ == "__main__":
     # TODO: oleic acid can either enhance p_response for LBP or duration of LBP
 
     do_run = True
-    do_load = True
+    do_load = False
     today = "aug31_sweep"
-    run_pregnant = True
+    run_pregnant = False
 
     if do_run:
         calib_file = "southafrica_calib_BV_may29"
@@ -1579,7 +1579,7 @@ if __name__ == "__main__":
             )
             sc.saveobj(f"results/sims_single_year_pregnant_{today}.obj", sims)
         else:
-            sims = run_single_cohort_scenarios(calib_file=calib_file, n_agents=100e3)
+            sims = run_single_cohort_scenarios(calib_file=calib_file, n_agents=200e3)
             sc.saveobj(f"results/sims_single_year_{today}.obj", sims)
 
         # sims = run_hiv_sim(calib_file=calib_file, n_agents=50e3)
