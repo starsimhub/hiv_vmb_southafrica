@@ -1293,7 +1293,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     return simulations
 
 
-def plot_cohort_sims(sims, today="aug29"):
+def plot_cohort_sims(sims, today="aug29", filestem=""):
 
     # Create figure with two rows and three columns
     fig, axes = plt.subplots(
@@ -1395,7 +1395,7 @@ def plot_cohort_sims(sims, today="aug29"):
 
     df_ptbs_averted = pd.DataFrame(ptbs_averted)
     df_ptbs_averted.to_csv(
-        f"results/ptbs_averted_singlecohort_{today}.csv", index=False
+        f"results/ptbs_averted_singlecohort_{filestem}{today}.csv", index=False
     )
     print(df_ptbs_averted)
 
@@ -1448,7 +1448,8 @@ def plot_cohort_sims(sims, today="aug29"):
     plt.ylabel("Effectiveness Establishing L. crispatus-dominance")
     plt.tight_layout()
     plt.savefig(
-        f"figures/vmb_res_singlecohort_ptbs_averted_heatmap_{today}.png", dpi=150
+        f"figures/vmb_res_singlecohort_ptbs_averted_heatmap_{filestem}{today}.png",
+        dpi=150,
     )
     plt.close()
 
@@ -1476,7 +1477,8 @@ def plot_cohort_sims(sims, today="aug29"):
     plt.ylabel("Effectiveness Establishing L. crispatus-dominance")
     plt.tight_layout()
     plt.savefig(
-        f"figures/vmb_res_singlecohort_perc_ptbs_averted_heatmap_{today}.png", dpi=150
+        f"figures/vmb_res_singlecohort_perc_ptbs_averted_heatmap_{filestem}{today}.png",
+        dpi=150,
     )
     plt.close()
 
@@ -1504,7 +1506,7 @@ def plot_cohort_sims(sims, today="aug29"):
     plt.ylabel("Effectiveness Establishing L. crispatus-dominance")
     plt.tight_layout()
     plt.savefig(
-        f"figures/vmb_res_singlecohort_hiv_infections_averted_heatmap_{today}.png",
+        f"figures/vmb_res_singlecohort_hiv_infections_averted_heatmap_{filestem}{today}.png",
         dpi=150,
     )
     plt.close()
@@ -1538,7 +1540,7 @@ def plot_cohort_sims(sims, today="aug29"):
 
     axes[0].legend()
     plt.tight_layout()
-    plt.savefig(f"figures/vmb_res_singlecohort_ptbs_{today}.png", dpi=150)
+    plt.savefig(f"figures/vmb_res_singlecohort_ptbs_{filestem}{today}.png", dpi=150)
 
     # Create figure with two rows and three columns
     fig, ax = plt.subplots(figsize=(18, 10))
@@ -1554,19 +1556,18 @@ def plot_cohort_sims(sims, today="aug29"):
 
     ax.legend()
     plt.tight_layout()
-    plt.savefig(f"figures/vmb_res_singlecohort_ptbs_ts_{today}.png", dpi=150)
+    plt.savefig(f"figures/vmb_res_singlecohort_ptbs_ts_{filestem}{today}.png", dpi=150)
 
     return
 
 
 if __name__ == "__main__":
 
-    # TODO: create p_response for LBP based upon stable cst
     # TODO: oleic acid can either enhance p_response for LBP or duration of LBP
 
     do_run = True
-    do_load = False
-    today = "aug31_pregnant_sweep"
+    do_load = True
+    today = "aug31_sweep"
     run_pregnant = True
 
     if do_run:
@@ -1574,7 +1575,7 @@ if __name__ == "__main__":
 
         if run_pregnant:
             sims = run_single_pregnant_cohort_scenarios(
-                calib_file=calib_file, n_agents=100e3
+                calib_file=calib_file, n_agents=500e3
             )
             sc.saveobj(f"results/sims_single_year_pregnant_{today}.obj", sims)
         else:
@@ -1586,8 +1587,8 @@ if __name__ == "__main__":
 
     elif do_load:
 
-        sims = sc.loadobj(f"results/sims_single_year_{today}.obj")
-        plot_cohort_sims(sims, today)
+        sims = sc.loadobj(f"results/sims_single_year_pregnant_{today}.obj")
+        plot_cohort_sims(sims, today, filestem="pregnant_" if run_pregnant else "")
 
         # sims = sc.loadobj(f"results/sens_{today}.obj")
         # process_sim_results(sims, today=today)
