@@ -232,7 +232,9 @@ class pregnancy_tracker(ss.Analyzer):
 class cohort_tracker(ss.Analyzer):
     """Analyzer to track cohorts getting interventions"""
 
-    def __init__(self, start_year=2024, stop_year=2025, *args, **kwargs):
+    def __init__(
+        self, start_year=2024, stop_year=2025, who_to_track=None, *args, **kwargs
+    ):
         super().__init__(*args, **kwargs)
         self.define_states(
             ss.BoolArr(
@@ -245,6 +247,7 @@ class cohort_tracker(ss.Analyzer):
             unit="month",
             start_year=start_year,  # Day to start Analyzer
             stop_year=stop_year,  # Day to stop Analyzer
+            who_to_track=who_to_track,  # Who to track in the cohort (defaults to intv list)
         ),
         return
 
@@ -340,25 +343,38 @@ class cohort_tracker(ss.Analyzer):
         self.pars.start_year = ti_start
         ti_stop = sc.findfirst(sim.t.yearvec, self.pars.stop_year)
         self.pars.stop_year = ti_stop
+
         super().init_pre(sim)
         return
 
     def step(self):
         """Step function to update the cohort tracker"""
         if self.pars.start_year == self.ti:
+            if self.pars.who_to_track is not None:
+                if isinstance(self.pars.who_to_track, list):
+                    intv_list = self.pars.who_to_track
+                    interventions = ss.ndict(self.sim.interventions)
+                    for intv in intv_list:
+                        if intv in interventions:
+                            intv_obj = interventions[intv]
+                            just_treated = intv_obj.just_treated
+                            self.treated[just_treated] = True
+                elif callable(self.pars.who_to_track):
+                    elig = self.pars.who_to_track(self.sim)
+                    self.treated[elig] = True
+            else:
+                intv_list = [
+                    "mtz",
+                    "lbp",
+                    "lcfa",
+                ]
 
-            intv_list = [
-                "mtz",
-                "lbp",
-                "lcfa",
-            ]
-
-            interventions = ss.ndict(self.sim.interventions)
-            for intv in intv_list:
-                if intv in interventions:
-                    intv_obj = interventions[intv]
-                    just_treated = intv_obj.just_treated
-                    self.treated[just_treated] = True
+                interventions = ss.ndict(self.sim.interventions)
+                for intv in intv_list:
+                    if intv in interventions:
+                        intv_obj = interventions[intv]
+                        just_treated = intv_obj.just_treated
+                        self.treated[just_treated] = True
 
     def update_results(self):
         """Update results"""
