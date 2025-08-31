@@ -1575,7 +1575,7 @@ if __name__ == "__main__":
 
         if run_pregnant:
             sims = run_single_pregnant_cohort_scenarios(
-                calib_file=calib_file, n_agents=500e3
+                calib_file=calib_file, n_agents=200e3
             )
             sc.saveobj(f"results/sims_single_year_pregnant_{today}.obj", sims)
         else:
