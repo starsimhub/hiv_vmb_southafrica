@@ -569,11 +569,16 @@ def run_population_scenarios(calib_file=None, n_agents=10e3):
     mtz_prenatal_eligibility = lambda sim: (
         (sim.demographics.pregnancy.ti_pregnant == sim.ti) & sim.diseases.bv.cst4
     ).uids
-    lbp_prenatal_eligibility = (
-        lambda sim: sim.interventions["mtz prenatal"].just_treated
-        + (
-            (sim.demographics.pregnancy.ti_pregnant == sim.ti) & sim.diseases.bv.cst3
-        ).uids
+    lbp_prenatal_eligibility = lambda sim: ss.uids(
+        np.concatenate(
+            [
+                sim.interventions["mtz prenatal"].just_treated,
+                (
+                    (sim.demographics.pregnancy.ti_pregnant == sim.ti)
+                    & sim.diseases.bv.cst3
+                ).uids,
+            ]
+        )
     )
 
     # Define interventions
@@ -663,6 +668,7 @@ def run_population_scenarios(calib_file=None, n_agents=10e3):
                 tx_name=f"LBP Syndromic + Prenatal, {dur}m, eff {eff}"
             )
             sims.append(sim)
+            # sim.run()
 
     ss.parallel(sims)
     for sim in sims:
