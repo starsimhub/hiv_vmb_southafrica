@@ -534,7 +534,7 @@ def run_population_scenarios(calib_file=None, n_agents=10e3):
         """
         Calculate the probability of care seeking
         """
-        year = sim.t.year
+        year = sim.t.yearvec[sim.ti]
         year_start = 2030
         year_reached = 2035
 
@@ -630,6 +630,7 @@ def run_population_scenarios(calib_file=None, n_agents=10e3):
             sim = ss.Sim(**sim_args_copy)
             sim.meta = sc.objdict(tx_name=f"LBP, {dur}m, eff {eff}")
             sims.append(sim)
+            # sim.run()
 
     # Now MTZ Prenatally
     sim_args_copy = sc.dcp(sim_args)
@@ -1768,7 +1769,7 @@ if __name__ == "__main__":
     run_pregnant = True
     run_population = True
     run_single = False
-
+    n_agents = 100e3
     if do_run:
         calib_file = "southafrica_calib_BV_may29"
 
@@ -1786,7 +1787,7 @@ if __name__ == "__main__":
                 sc.saveobj(f"results/sims_single_year_{today}.obj", sims)
 
         if run_population:
-            sims = run_population_scenarios(calib_file=calib_file, n_agents=100e3)
+            sims = run_population_scenarios(calib_file=calib_file, n_agents=n_agents)
             sc.saveobj(f"results/sims_population_{today}.obj", sims)
         # sims = run_hiv_sim(calib_file=calib_file, n_agents=50e3)
         # sc.saveobj(f"results/sens_{today}.obj", sims)
