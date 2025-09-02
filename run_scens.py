@@ -513,6 +513,166 @@ def run_single_pregnant_cohort_scenarios(calib_file=None, n_agents=10e3):
     return simulations
 
 
+def run_population_scenarios(calib_file=None, n_agents=10e3):
+    if calib_file is None:
+        calib_file = "southafrica_calib_BV_may29"
+    calib = sc.loadobj(f"results/{calib_file}.obj")
+    calib_pars = load_calib_pars(calib, i=0)
+    vmb_pars = calib_pars["vmb_pars"]
+    nw_pars = calib_pars["nw_pars"]
+    mtz_pars = calib_pars["mtz_pars"]
+    hiv_pars = calib_pars["hiv_pars"]
+    del calib
+
+    soc_coverage = 0.3
+    anc_coverage = 0.72  # from lauren: WHO observatory data that I pulled down last year (or earlier this year?) and SA is at 72% screened and treated in ANC for syphilis
+    mtz_pars["p_seek_care"] = ss.bernoulli(
+        p=soc_coverage
+    )  # Coverage/ care-seeking level
+
+    def p_seek_care_scaleup(self, sim, uids):
+        """
+        Calculate the probability of care seeking
+        """
+        year = sim.t.year
+        year_start = 2030
+        year_reached = 2035
+
+        # Linear scale-up from 0% in 2030 to 30% in 2035 and hold at 30% thereafter
+        if year < year_start:
+            p_seek_care = 0
+        elif year > year_reached:
+            p_seek_care = soc_coverage
+        else:
+            # Linear interpolation between 2030 and 2035
+            p_seek_care = (
+                soc_coverage * (year - year_reached) / (year_reached - year_start)
+            )
+        return p_seek_care
+
+    end_year = 2050
+
+    # Create sim base
+    sim_args = make_sim_components(
+        n_agents=n_agents,
+        start=1990,
+        stop=end_year,
+        vmb_pars=vmb_pars,
+        nw_pars=nw_pars,
+        mtz_pars=mtz_pars,
+        hiv_pars=hiv_pars,
+        hiv_enabled=True,
+    )
+
+    # Define eligibility criteria
+    lbp_eligibility = lambda sim: sim.interventions["mtz"].just_treated
+    mtz_prenatal_eligibility = lambda sim: (
+        (sim.demographics.pregnancy.ti_pregnant == sim.ti) & sim.diseases.bv.cst4
+    ).uids
+    lbp_prenatal_eligibility = (
+        lambda sim: sim.interventions["mtz prenatal"].just_treated
+        + (
+            (sim.demographics.pregnancy.ti_pregnant == sim.ti) & sim.diseases.bv.cst3
+        ).uids
+    )
+
+    # Define interventions
+    mtz_pregnant = treat_BV(
+        pars=sc.mergedicts(
+            sc.objdict(start_year=2030),
+            mtz_pars,
+        ),
+        eligibility=mtz_prenatal_eligibility,
+        name="mtz prenatal",
+    )
+
+    lbp = lbp_treatment(
+        pars=sc.objdict(
+            start_year=2030,
+            p_seek_care=ss.bernoulli(p=p_seek_care_scaleup),
+        ),
+        eligibility=lbp_eligibility,
+        name="lbp",
+    )
+
+    lbp_prenatal = lbp_treatment(
+        pars=sc.objdict(
+            start_year=2030,
+            p_seek_care=ss.bernoulli(p=anc_coverage),
+        ),
+        eligibility=lbp_prenatal_eligibility,
+        name="lbp prenatal",
+    )
+
+    duration = [6, 12, 24, 120]  # Only used for LBP
+    lbp_stable_cst3_eff = [0.5, 0.7, 0.9, 0.95]  # Only used for LBP
+    simulations = {}
+
+    sims = sc.autolist()
+
+    # First is MTZ SoC
+    sim_args_copy = sc.dcp(sim_args)
+    sim = ss.Sim(**sim_args_copy)
+    sim.meta = sc.objdict(
+        tx_name="MTZ SOC",
+    )
+    sims.append(sim)
+
+    # Now LBP
+    for dur in duration:
+        for eff in lbp_stable_cst3_eff:
+            lbp_copy = sc.dcp(lbp)
+            lbp_copy.pars["tx_effectiveness"]["stable_cst3"] = eff
+            lbp_copy.pars["tx_effectiveness"]["stable_cst4"] = eff
+            lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+            sim_args_copy = sc.dcp(sim_args)
+            sim_args_copy["interventions"] += [lbp_copy]
+            sim = ss.Sim(**sim_args_copy)
+            sim.meta = sc.objdict(tx_name=f"LBP, {dur}m, eff {eff}")
+            sims.append(sim)
+
+    # Now MTZ Prenatally
+    sim_args_copy = sc.dcp(sim_args)
+    sim_args_copy["interventions"] += [mtz_pregnant]
+    sim = ss.Sim(**sim_args_copy)
+    sim.meta = sc.objdict(tx_name="MTZ Prenatal")
+    sims.append(sim)
+
+    # Now LBP Prenatally
+    for dur in duration:
+        for eff in lbp_stable_cst3_eff:
+            lbp_prenatal_copy = sc.dcp(lbp_prenatal)
+            lbp_prenatal_copy.pars["tx_effectiveness"]["stable_cst3"] = eff
+            lbp_prenatal_copy.pars["tx_effectiveness"]["stable_cst4"] = eff
+            lbp_prenatal_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(
+                dur, "month"
+            )
+            lbp_copy = sc.dcp(lbp)
+            lbp_copy.pars["tx_effectiveness"]["stable_cst3"] = eff
+            lbp_copy.pars["tx_effectiveness"]["stable_cst4"] = eff
+            lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+            sim_args_copy = sc.dcp(sim_args)
+            sim_args_copy["interventions"] += [
+                lbp_copy,
+                mtz_pregnant,
+                lbp_prenatal_copy,
+            ]
+            sim = ss.Sim(**sim_args_copy)
+            sim.meta = sc.objdict(
+                tx_name=f"LBP Syndromic + Prenatal, {dur}m, eff {eff}"
+            )
+            sims.append(sim)
+
+    ss.parallel(sims)
+    for sim in sims:
+        tx_name = sim.meta.tx_name
+        simulations[tx_name] = sim.to_df(
+            resample="year", use_years=True, sep="_"
+        )  # Export results aggregated annually for comparability with data
+
+    return simulations
+
+
 def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
     if calib_file is None:
         calib_file = "southafrica_calib_BV_may29"
@@ -1376,11 +1536,15 @@ def plot_cohort_sims(sims, today="aug29", filestem=""):
             perc_ptbs_averted_val = 100 * (ref_ptbs - ptbs) / ref_ptbs
             hiv_infections_averted_val = ref_hiv_infs - hiv_infs
             hiv_infections_averted_pop_val = ref_hiv_infs_pop - hiv_infs_pop
+            perc_hiv_infections_averted_val = (
+                100 * (ref_hiv_infs_pop - hiv_infs_pop) / ref_hiv_infs_pop
+            )
         else:
             ptbs_averted_val = np.nan
             hiv_infections_averted_val = np.nan
             hiv_infections_averted_pop_val = np.nan
             perc_ptbs_averted_val = np.nan
+            perc_hiv_infections_averted_val = np.nan
 
         ptbs_averted.append(
             {
@@ -1389,6 +1553,7 @@ def plot_cohort_sims(sims, today="aug29", filestem=""):
                 "perc_ptbs_averted": perc_ptbs_averted_val,
                 "hiv_infections_averted": hiv_infections_averted_val,
                 "hiv_infections_averted_pop": hiv_infections_averted_pop_val,
+                "perc_hiv_infections_averted": perc_hiv_infections_averted_val,
                 "n_treated": n_treated,
             }
         )
@@ -1407,12 +1572,14 @@ def plot_cohort_sims(sims, today="aug29", filestem=""):
     ptbs_averted_vals = []
     perc_ptbs_averted_vals = []
     hiv_infs_averted_vals = []
+    perc_hiv_infs_averted_vals = []
 
     for entry in ptbs_averted:
         tx_name = entry["tx_name"]
         ptbs_averted_val = entry["ptbs_averted"]
         perc_ptbs_averted_val = entry["perc_ptbs_averted"]
         hiv_infs_averted_val = entry["hiv_infections_averted_pop"]
+        perc_hiv_infs_averted_val = entry["perc_hiv_infections_averted"]
         # Match pattern: "LBP, {duration}m, eff {efficacy}"
         match = re.match(r"LBP, (\d+)m, eff ([\d\.]+)", tx_name)
         if match:
@@ -1423,6 +1590,7 @@ def plot_cohort_sims(sims, today="aug29", filestem=""):
             ptbs_averted_vals.append(ptbs_averted_val)
             perc_ptbs_averted_vals.append(perc_ptbs_averted_val)
             hiv_infs_averted_vals.append(hiv_infs_averted_val)
+            perc_hiv_infs_averted_vals.append(perc_hiv_infs_averted_val)
 
     # Create DataFrame for heatmap
     heatmap_df = pd.DataFrame(
@@ -1510,6 +1678,35 @@ def plot_cohort_sims(sims, today="aug29", filestem=""):
         dpi=150,
     )
     plt.close()
+
+    # Create DataFrame for heatmap
+    heatmap_df = pd.DataFrame(
+        {
+            "Duration": durations,
+            "Efficacy": efficacies,
+            "% HIV Infections Averted": perc_hiv_infs_averted_vals,
+        }
+    )
+
+    # Pivot for heatmap
+    heatmap_df_sorted = heatmap_df.sort_values("Efficacy", ascending=False)
+    heatmap_pivot = heatmap_df_sorted.pivot(
+        index="Efficacy", columns="Duration", values="% HIV Infections Averted"
+    )
+
+    plt.figure(figsize=(8, 6))
+    sns.heatmap(heatmap_pivot, annot=True, fmt=".2f", cmap="viridis")
+    plt.title(
+        f"Percent of HIV Infections Averted by LBP Duration and Efficacy ({tvec.values[0]}-{tvec.values[-1]})"
+    )
+    plt.xlabel("Duration of L. crispatus-dominance (months)")
+    plt.ylabel("Effectiveness Establishing L. crispatus-dominance")
+    plt.tight_layout()
+    plt.savefig(
+        f"figures/vmb_res_singlecohort_perc_hiv_infections_averted_heatmap_{filestem}{today}.png",
+        dpi=150,
+    )
+    plt.close()
     # Create figure with two rows and three columns
     fig, axes = plt.subplots(nrows=1, ncols=2, figsize=(18, 10))
     axes = axes.flatten()
@@ -1567,28 +1764,38 @@ if __name__ == "__main__":
 
     do_run = True
     do_load = False
-    today = "aug31_sweep"
-    run_pregnant = False
+    today = "sep1"
+    run_pregnant = True
+    run_population = True
+    run_single = False
 
     if do_run:
         calib_file = "southafrica_calib_BV_may29"
 
-        if run_pregnant:
-            sims = run_single_pregnant_cohort_scenarios(
-                calib_file=calib_file, n_agents=200e3
-            )
-            sc.saveobj(f"results/sims_single_year_pregnant_{today}.obj", sims)
-        else:
-            sims = run_single_cohort_scenarios(calib_file=calib_file, n_agents=200e3)
-            sc.saveobj(f"results/sims_single_year_{today}.obj", sims)
+        if run_single:
 
+            if run_pregnant:
+                sims = run_single_pregnant_cohort_scenarios(
+                    calib_file=calib_file, n_agents=200e3
+                )
+                sc.saveobj(f"results/sims_single_year_pregnant_{today}.obj", sims)
+            else:
+                sims = run_single_cohort_scenarios(
+                    calib_file=calib_file, n_agents=200e3
+                )
+                sc.saveobj(f"results/sims_single_year_{today}.obj", sims)
+
+        if run_population:
+            sims = run_population_scenarios(calib_file=calib_file, n_agents=100e3)
+            sc.saveobj(f"results/sims_population_{today}.obj", sims)
         # sims = run_hiv_sim(calib_file=calib_file, n_agents=50e3)
         # sc.saveobj(f"results/sens_{today}.obj", sims)
 
     elif do_load:
-
-        sims = sc.loadobj(f"results/sims_single_year_pregnant_{today}.obj")
-        plot_cohort_sims(sims, today, filestem="pregnant_" if run_pregnant else "")
+        # filestem = 'pregnant_'
+        filestem = ""
+        sims = sc.loadobj(f"results/sims_single_year_{filestem}{today}.obj")
+        plot_cohort_sims(sims, today, filestem=filestem)
 
         # sims = sc.loadobj(f"results/sens_{today}.obj")
         # process_sim_results(sims, today=today)
