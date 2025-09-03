@@ -728,7 +728,7 @@ def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
     )
 
     duration = [6, 12, 24, 120]  # Only used for LBP
-    lbp_stable_cst3_eff = [0.5, 0.7, 0.9, 0.95]  # Only used for LBP
+    lbp_stable_cst3_eff = [0.3, 0.5, 0.7, 0.9]  # Only used for LBP
     simulations = {}
 
     sims = sc.autolist()
@@ -1770,16 +1770,13 @@ if __name__ == "__main__":
 
         if run_single:
 
-            if run_pregnant:
-                sims = run_single_pregnant_cohort_scenarios(
-                    calib_file=calib_file, n_agents=200e3
-                )
-                sc.saveobj(f"results/sims_single_year_pregnant_{today}.obj", sims)
-            else:
-                sims = run_single_cohort_scenarios(
-                    calib_file=calib_file, n_agents=200e3
-                )
-                sc.saveobj(f"results/sims_single_year_{today}.obj", sims)
+            sims = run_single_pregnant_cohort_scenarios(
+                calib_file=calib_file, n_agents=n_agents
+            )
+            sc.saveobj(f"results/sims_single_year_pregnant_{today}.obj", sims)
+
+            sims = run_single_cohort_scenarios(calib_file=calib_file, n_agents=200e3)
+            sc.saveobj(f"results/sims_single_year_{today}.obj", sims)
 
         if run_population:
             sims = run_population_scenarios(calib_file=calib_file, n_agents=n_agents)
