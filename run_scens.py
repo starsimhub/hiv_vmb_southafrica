@@ -1504,7 +1504,7 @@ def plot_cohort_sims(sims, today="aug29", filestem=""):
     axes[0].set_ylim(0, 100)
     axes[0].legend()
     plt.tight_layout()
-    plt.savefig(f"figures/vmb_res_singlecohort_cstprev_{today}.png", dpi=150)
+    plt.savefig(f"figures/vmb_res_singlecohort_cstprev_{filestem}{today}.png", dpi=150)
 
     # Pull out PTBs and HIV infections averted relative to 'MTZ SOC'
     ptbs_averted = []
@@ -1764,7 +1764,7 @@ if __name__ == "__main__":
     run_pregnant = True
     run_population = False
     run_single = True
-    n_agents = 200e3
+    n_agents = 300e3
     if do_run:
         calib_file = "southafrica_calib_BV_may29"
 
@@ -1792,12 +1792,13 @@ if __name__ == "__main__":
             sims = sc.loadobj(f"results/sims_population_{today}.obj")
             save_sim_results(sims, today)
             process_sim_results(sims, today=today)
-        # filestem = 'pregnant_'
+        else:
+            filestem = "pregnant_"
 
-        filestem = ""
-        today = "aug30_sweep"
-        sims = sc.loadobj(f"results/sims_single_year_{filestem}{today}.obj")
-        plot_cohort_sims(sims, today, filestem=filestem)
+            # filestem = ""
+            # today = "aug30_sweep"
+            sims = sc.loadobj(f"results/sims_single_year_{filestem}{today}.obj")
+            plot_cohort_sims(sims, today, filestem=filestem)
 
         # sims = sc.loadobj(f"results/sens_{today}.obj")
         # process_sim_results(sims, today=today)
