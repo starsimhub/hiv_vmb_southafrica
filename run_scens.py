@@ -490,7 +490,7 @@ def run_single_pregnant_cohort_scenarios(calib_file=None, n_agents=10e3):
     sims.append(sim)
 
     duration = [6, 12, 24, 120]  # Only used for LBP
-    lbp_stable_cst3_eff = [0.5, 0.7, 0.9, 0.95]  # Only used for LBP
+    lbp_stable_cst3_eff = [0.3, 0.5, 0.7, 0.9]  # Only used for LBP
     for dur in duration:
         for eff in lbp_stable_cst3_eff:
             lbp_copy = sc.dcp(lbp)
@@ -791,8 +791,7 @@ def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
     return simulations
 
 
-def process_sim_results(simulations, today="aug27"):
-
+def save_sim_results(simulations, today="aug27"):
     # process results into a dataframe to print for IPM processing
     # Extract PTBs, HIV infections
     result_names = [
@@ -804,7 +803,8 @@ def process_sim_results(simulations, today="aug27"):
         "hiv_new_infections_50_100",
         "mtz_new_doses",
         "lbp_new_doses",
-        "lcfa_new_doses",
+        "mtz prenatal_new_doses",
+        "lbp prenatal_new_doses",
     ]
     results = sc.autolist()
     for tx_name, simres in simulations.items():
@@ -823,30 +823,8 @@ def process_sim_results(simulations, today="aug27"):
     # Save results to a CSV file
     results_df.to_csv(f"results/hiv_vmb_results_{today}.csv", index=False)
 
-    debug_plots = False
 
-    if debug_plots:
-        # Create figure with two subplots, one for HIV infections over time and one for ART over time
-        fig, axes = plt.subplots(nrows=3, ncols=1, figsize=(10, 14), sharex=True)
-        for tx_name, simres in simulations.items():
-            t_ind = sc.findfirst(simres.timevec, 2024)
-            # art = simres.hiv_on_art[t_ind:]
-            tvec = simres.timevec[t_ind:]
-            axes[0].plot(
-                tvec, simres.hiv_new_infections[t_ind:], marker="o", label=tx_name
-            )
-            axes[1].plot(tvec, simres.hiv_p_on_art[t_ind:], marker="o", label=tx_name)
-            axes[2].plot(
-                tvec, simres.hiv_n_diagnosed[t_ind:], marker="o", label=tx_name
-            )
-
-        axes[0].set_title("New HIV Infections Over Time")
-        axes[1].set_title("% on ART Over Time")
-        axes[2].set_title("Number Diagnosed Over Time")
-        plt.tight_layout()
-        plt.savefig("figures/hiv_debug.png", dpi=150)
-
-    # Create figure with two rows, two columns on top and three columns on bottom
+def process_sim_results(simulations, today="aug27"):
 
     fig = plt.figure(figsize=(16, 10))
 
@@ -1464,53 +1442,64 @@ def plot_cohort_sims(sims, today="aug29", filestem=""):
 
     # Create figure with two rows and three columns
     fig, axes = plt.subplots(
-        nrows=2, ncols=3, figsize=(18, 10), sharex=True, sharey=True
+        nrows=1, ncols=3, figsize=(12, 8), sharex=True, sharey=True
     )
+
+    scens_to_plot = [
+        "MTZ SOC",
+        "LBP, 6m, eff 0.5",
+        "LBP, 24m, eff 0.5",
+        "LBP, 120m, eff 0.5",
+        "LBP, 6m, eff 0.95",
+        "LBP, 24m, eff 0.95",
+        "LBP, 120m, eff 0.95",
+    ]
     axes = axes.flatten()
     for i, (tx_name, simres) in enumerate(sims.items()):
-        t_ind = sc.findfirst(simres.timevec, 2024)
-        tvec = simres.timevec[t_ind:]
-        axes[0].plot(
-            tvec,
-            100 * simres.cohort_tracker_cst1_prevalence[t_ind:],
-            marker="o",
-            label=tx_name,
-        )
-        axes[1].plot(
-            tvec,
-            100 * simres.cohort_tracker_cst3_prevalence[t_ind:],
-            marker="o",
-        )
-        axes[2].plot(
-            tvec,
-            100 * simres.cohort_tracker_cst4_prevalence[t_ind:],
-            marker="o",
-        )
-        axes[3].plot(
-            tvec,
-            100 * simres.cohort_tracker_stablecst1_prevalence[t_ind:],
-            marker="o",
-            label=tx_name,
-        )
-        axes[4].plot(
-            tvec,
-            100 * simres.cohort_tracker_stablecst3_prevalence[t_ind:],
-            marker="o",
-        )
-        axes[5].plot(
-            tvec,
-            100 * simres.cohort_tracker_stablecst4_prevalence[t_ind:],
-            marker="o",
-        )
+        if tx_name in scens_to_plot:
+            t_ind = sc.findfirst(simres.timevec, 2024)
+            tvec = simres.timevec[t_ind:]
+            axes[0].plot(
+                tvec,
+                100 * simres.cohort_tracker_cst1_prevalence[t_ind:],
+                marker="o",
+                label=tx_name,
+            )
+            axes[1].plot(
+                tvec,
+                100 * simres.cohort_tracker_cst3_prevalence[t_ind:],
+                marker="o",
+            )
+            axes[2].plot(
+                tvec,
+                100 * simres.cohort_tracker_cst4_prevalence[t_ind:],
+                marker="o",
+            )
+            # axes[3].plot(
+            #     tvec,
+            #     100 * simres.cohort_tracker_stablecst1_prevalence[t_ind:],
+            #     marker="o",
+            #     label=tx_name,
+            # )
+            # axes[4].plot(
+            #     tvec,
+            #     100 * simres.cohort_tracker_stablecst3_prevalence[t_ind:],
+            #     marker="o",
+            # )
+            # axes[5].plot(
+            #     tvec,
+            #     100 * simres.cohort_tracker_stablecst4_prevalence[t_ind:],
+            #     marker="o",
+            # )
     axes[0].set_title("Current CST I")
     axes[1].set_title("Current CST III")
     axes[2].set_title("Current CST IV")
 
-    axes[3].set_title("Stable CST I")
-    axes[4].set_title("Stable CST III")
-    axes[5].set_title("Stable CST IV")
+    # axes[3].set_title("Stable CST I")
+    # axes[4].set_title("Stable CST III")
+    # axes[5].set_title("Stable CST IV")
     axes[0].set_ylabel("Prevalence (%)")
-    axes[3].set_ylabel("Prevalence (%)")
+    axes[0].set_ylabel("Prevalence (%)")
     axes[0].set_xlabel("Year")
     axes[0].set_ylim(0, 100)
     axes[0].legend()
@@ -1771,11 +1760,11 @@ if __name__ == "__main__":
 
     do_run = True
     do_load = False
-    today = "sep1"
+    today = "sep3"
     run_pregnant = True
-    run_population = True
-    run_single = False
-    n_agents = 100e3
+    run_population = False
+    run_single = True
+    n_agents = 200e3
     if do_run:
         calib_file = "southafrica_calib_BV_may29"
 
@@ -1799,8 +1788,14 @@ if __name__ == "__main__":
         # sc.saveobj(f"results/sens_{today}.obj", sims)
 
     elif do_load:
+        if run_population:
+            sims = sc.loadobj(f"results/sims_population_{today}.obj")
+            save_sim_results(sims, today)
+            process_sim_results(sims, today=today)
         # filestem = 'pregnant_'
+
         filestem = ""
+        today = "aug30_sweep"
         sims = sc.loadobj(f"results/sims_single_year_{filestem}{today}.obj")
         plot_cohort_sims(sims, today, filestem=filestem)
 
