@@ -712,7 +712,9 @@ def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
         np.concatenate(
             [
                 sim.interventions["mtz"].just_treated,
-                (sim.people.age >= age_range[0] & sim.people.age < age_range[1]).uids,
+                (
+                    (sim.people.age >= age_range[0]) & (sim.people.age < age_range[1])
+                ).uids,
             ]
         )
     )
@@ -747,7 +749,7 @@ def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
         tx_name="MTZ SOC",
     )
     sims.append(sim)
-    # sim.run()
+    sim.run()
 
     # Now LBP
     for dur in duration:
@@ -1787,10 +1789,11 @@ if __name__ == "__main__":
     do_run = True
     do_load = False
     today = "sep4"
-    run_pregnant = True
+    run_pregnant = False
     run_population = False
     run_single = True
     n_agents = 300e3
+
     if do_run:
         calib_file = "southafrica_calib_BV_may29"
 
