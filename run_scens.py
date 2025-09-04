@@ -749,7 +749,7 @@ def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
         tx_name="MTZ SOC",
     )
     sims.append(sim)
-    sim.run()
+    # sim.run()
 
     # Now LBP
     for dur in duration:
