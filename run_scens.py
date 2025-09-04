@@ -709,13 +709,9 @@ def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
     # Define eligibility criteria / who to track -- only those treated with MTZ who fall in age range
     age_range = (18, 45)
     inclusion_criteria = lambda sim: ss.uids(
-        np.concatenate(
-            [
-                sim.interventions["mtz"].just_treated,
-                (
-                    (sim.people.age >= age_range[0]) & (sim.people.age < age_range[1])
-                ).uids,
-            ]
+        np.intersect1d(
+            sim.interventions["mtz"].just_treated,
+            ((sim.people.age >= age_range[0]) & (sim.people.age < age_range[1])).uids,
         )
     )
 
