@@ -706,6 +706,19 @@ def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
     )
     # sim_args["demographics"][0].pars["p_ptb"] = 0.09
 
+    # Define eligibility criteria / who to track -- only those treated with MTZ who fall in age range
+    age_range = (18, 45)
+    inclusion_criteria = lambda sim: ss.uids(
+        np.concatenate(
+            [
+                sim.interventions["mtz"].just_treated,
+                (sim.people.age >= age_range[0] & sim.people.age < age_range[1]).uids,
+            ]
+        )
+    )
+
+    sim_args["analyzers"][1].pars["who_to_track"] = inclusion_criteria
+
     # Define eligibility criteria
     lbp_eligibility = lambda sim: sim.interventions["mtz"].just_treated
     oleic_eligibility = lambda sim: sim.interventions["lbp"].just_treated
@@ -719,12 +732,6 @@ def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
         ),
         eligibility=lbp_eligibility,
         name="lbp",
-    )
-
-    oleic_with_lbp = prevent_BV(
-        pars=sc.objdict(start_year=2024, stop_year=2024, p_seek_care=ss.bernoulli(p=1)),
-        eligibility=oleic_eligibility,
-        name="lcfa",
     )
 
     duration = [6, 12, 24, 120]  # Only used for LBP
@@ -1447,12 +1454,12 @@ def plot_cohort_sims(sims, today="aug29", filestem=""):
 
     scens_to_plot = [
         "MTZ SOC",
-        "LBP, 6m, eff 0.5",
-        "LBP, 24m, eff 0.5",
-        "LBP, 120m, eff 0.5",
-        "LBP, 6m, eff 0.95",
-        "LBP, 24m, eff 0.95",
-        "LBP, 120m, eff 0.95",
+        "LBP, 6m, eff 0.3",
+        "LBP, 24m, eff 0.3",
+        "LBP, 120m, eff 0.3",
+        "LBP, 6m, eff 0.9",
+        "LBP, 24m, eff 0.9",
+        "LBP, 120m, eff 0.9",
     ]
     axes = axes.flatten()
     for i, (tx_name, simres) in enumerate(sims.items()):
@@ -1516,17 +1523,31 @@ def plot_cohort_sims(sims, today="aug29", filestem=""):
         if tx_name == "MTZ SOC":
             t_ind = sc.findfirst(simres.timevec, 2024)
             ref_ptbs = np.sum(simres.cohort_tracker_ptbs[t_ind:])
-            ref_hiv_infs = np.sum(simres.cohort_tracker_new_hiv_infections[t_ind:])
-            ref_hiv_infs_pop = np.sum(simres.hiv_new_infections[t_ind:])
+            ref_hiv_infs = np.sum(
+                simres.cohort_tracker_new_hiv_infections[t_ind : t_ind + 2]
+            )
+            ref_hiv_infs_pop = np.sum(simres.hiv_new_infections[t_ind : t_ind + 2])
             break
-
+    fig, ax = plt.subplots(figsize=(6, 6))
     for tx_name, simres in sims.items():
         t_ind = sc.findfirst(simres.timevec, 2024)
+        tvec = simres.timevec[t_ind:]
         ptbs = np.sum(simres.cohort_tracker_ptbs[t_ind:])
-        hiv_infs = np.sum(simres.cohort_tracker_new_hiv_infections[t_ind:])
-        hiv_infs_pop = np.sum(simres.hiv_new_infections[t_ind:])
+        hiv_infs = np.sum(simres.cohort_tracker_new_hiv_infections[t_ind : t_ind + 2])
+        hiv_infs_pop = np.sum(simres.hiv_new_infections[t_ind : t_ind + 2])
         n_treated = simres.cohort_tracker_n_treated[t_ind]
-        print(f"Number treated ({tx_name}): {n_treated}")
+        n_pregnancies = simres.cohort_tracker_deliveries[t_ind:]
+        total_pregnancies = np.sum(n_pregnancies)
+        perc_pregnant = 100 * total_pregnancies / n_treated
+        ax.plot(
+            tvec,
+            n_pregnancies,
+            marker="o",
+            color="black",
+            linewidth=2,
+            label=tx_name,
+        )
+        print(f"Number treated ({tx_name}): {n_treated}, {perc_pregnant:.1f}% pregnant")
         if ref_ptbs is not None:
             ptbs_averted_val = ref_ptbs - ptbs
             perc_ptbs_averted_val = 100 * (ref_ptbs - ptbs) / ref_ptbs
@@ -1553,6 +1574,11 @@ def plot_cohort_sims(sims, today="aug29", filestem=""):
                 "n_treated": n_treated,
             }
         )
+    ax.legend()
+    sc.SIticks(ax)
+    plt.tight_layout()
+    plt.savefig(f"figures/vmb_res_cohort_pregnancies_{filestem}{today}.png", dpi=150)
+    plt.close()
 
     df_ptbs_averted = pd.DataFrame(ptbs_averted)
     df_ptbs_averted.to_csv(
@@ -1664,7 +1690,7 @@ def plot_cohort_sims(sims, today="aug29", filestem=""):
     plt.figure(figsize=(8, 6))
     sns.heatmap(heatmap_pivot, annot=True, fmt=".0f", cmap="viridis")
     plt.title(
-        f"HIV Infections Averted by LBP Duration and Efficacy ({tvec.values[0]}-{tvec.values[-1]})"
+        f"HIV Infections Averted by LBP Duration and Efficacy ({tvec.values[0]}-{tvec.values[2]})"
     )
     plt.xlabel("Duration of L. crispatus-dominance (months)")
     plt.ylabel("Effectiveness Establishing L. crispatus-dominance")
@@ -1693,7 +1719,7 @@ def plot_cohort_sims(sims, today="aug29", filestem=""):
     plt.figure(figsize=(8, 6))
     sns.heatmap(heatmap_pivot, annot=True, fmt=".2f", cmap="viridis")
     plt.title(
-        f"Percent of HIV Infections Averted by LBP Duration and Efficacy ({tvec.values[0]}-{tvec.values[-1]})"
+        f"Percent of HIV Infections Averted by LBP Duration and Efficacy ({tvec.values[0]}-{tvec.values[2]})"
     )
     plt.xlabel("Duration of L. crispatus-dominance (months)")
     plt.ylabel("Effectiveness Establishing L. crispatus-dominance")
@@ -1760,7 +1786,7 @@ if __name__ == "__main__":
 
     do_run = True
     do_load = False
-    today = "sep3"
+    today = "sep4"
     run_pregnant = True
     run_population = False
     run_single = True
@@ -1769,13 +1795,13 @@ if __name__ == "__main__":
         calib_file = "southafrica_calib_BV_may29"
 
         if run_single:
+            if run_pregnant:
+                sims = run_single_pregnant_cohort_scenarios(
+                    calib_file=calib_file, n_agents=n_agents
+                )
+                sc.saveobj(f"results/sims_single_year_pregnant_{today}.obj", sims)
 
-            sims = run_single_pregnant_cohort_scenarios(
-                calib_file=calib_file, n_agents=n_agents
-            )
-            sc.saveobj(f"results/sims_single_year_pregnant_{today}.obj", sims)
-
-            sims = run_single_cohort_scenarios(calib_file=calib_file, n_agents=200e3)
+            sims = run_single_cohort_scenarios(calib_file=calib_file, n_agents=n_agents)
             sc.saveobj(f"results/sims_single_year_{today}.obj", sims)
 
         if run_population:
@@ -1786,14 +1812,19 @@ if __name__ == "__main__":
 
     elif do_load:
         if run_population:
+            today = "sep1"
             sims = sc.loadobj(f"results/sims_population_{today}.obj")
             save_sim_results(sims, today)
             process_sim_results(sims, today=today)
         else:
-            filestem = "pregnant_"
+            # filestem = "pregnant_"
 
-            # filestem = ""
+            filestem = ""
             # today = "aug30_sweep"
+            sims = sc.loadobj(f"results/sims_single_year_{filestem}{today}.obj")
+            plot_cohort_sims(sims, today, filestem=filestem)
+
+            filestem = "pregnant_"
             sims = sc.loadobj(f"results/sims_single_year_{filestem}{today}.obj")
             plot_cohort_sims(sims, today, filestem=filestem)
 
