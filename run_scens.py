@@ -1784,8 +1784,8 @@ if __name__ == "__main__":
 
     do_run = True
     do_load = False
-    today = "sep4"
-    run_pregnant = False
+    today = "sep15"
+    run_pregnant = True
     run_population = False
     run_single = True
     n_agents = 300e3
@@ -1822,7 +1822,7 @@ if __name__ == "__main__":
             # today = "aug30_sweep"
             sims = sc.loadobj(f"results/sims_single_year_{filestem}{today}.obj")
             plot_cohort_sims(sims, today, filestem=filestem)
-
+            today = "sep3"
             filestem = "pregnant_"
             sims = sc.loadobj(f"results/sims_single_year_{filestem}{today}.obj")
             plot_cohort_sims(sims, today, filestem=filestem)

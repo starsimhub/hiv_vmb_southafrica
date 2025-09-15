@@ -332,7 +332,7 @@ class cohort_tracker(ss.Analyzer):
                 "n_treated",
                 label="Number of agents treated with any BV intervention",
                 scale=True,
-                summarize_by="sum",
+                summarize_by="mean",
             ),
         ]
         self.define_results(*results)
