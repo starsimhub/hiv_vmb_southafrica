@@ -1526,7 +1526,7 @@ def plot_cohort_sims(sims, today="aug29", filestem=""):
             )
             ref_hiv_infs_pop = np.sum(simres.hiv_new_infections[t_ind : t_ind + 2])
             break
-    fig, ax = plt.subplots(figsize=(6, 6))
+
     for tx_name, simres in sims.items():
         t_ind = sc.findfirst(simres.timevec, 2024)
         tvec = simres.timevec[t_ind:]
@@ -1537,14 +1537,6 @@ def plot_cohort_sims(sims, today="aug29", filestem=""):
         n_pregnancies = simres.cohort_tracker_deliveries[t_ind:]
         total_pregnancies = np.sum(n_pregnancies)
         perc_pregnant = 100 * total_pregnancies / n_treated
-        ax.plot(
-            tvec,
-            n_pregnancies,
-            marker="o",
-            color="black",
-            linewidth=2,
-            label=tx_name,
-        )
         print(f"Number treated ({tx_name}): {n_treated}, {perc_pregnant:.1f}% pregnant")
         if ref_ptbs is not None:
             ptbs_averted_val = ref_ptbs - ptbs
@@ -1572,11 +1564,6 @@ def plot_cohort_sims(sims, today="aug29", filestem=""):
                 "n_treated": n_treated,
             }
         )
-    ax.legend()
-    sc.SIticks(ax)
-    plt.tight_layout()
-    plt.savefig(f"figures/vmb_res_cohort_pregnancies_{filestem}{today}.png", dpi=150)
-    plt.close()
 
     df_ptbs_averted = pd.DataFrame(ptbs_averted)
     df_ptbs_averted.to_csv(
@@ -1784,7 +1771,7 @@ if __name__ == "__main__":
 
     do_run = True
     do_load = False
-    today = "sep15"
+    today = "sep16"
     run_pregnant = True
     run_population = False
     run_single = True
@@ -1820,8 +1807,12 @@ if __name__ == "__main__":
 
             filestem = ""
             # today = "aug30_sweep"
+
+            today = "sep15"
+            # filestem = "pregnant_"
             sims = sc.loadobj(f"results/sims_single_year_{filestem}{today}.obj")
             plot_cohort_sims(sims, today, filestem=filestem)
+
             today = "sep3"
             filestem = "pregnant_"
             sims = sc.loadobj(f"results/sims_single_year_{filestem}{today}.obj")
