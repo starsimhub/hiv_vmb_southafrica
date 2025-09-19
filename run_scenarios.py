@@ -15,14 +15,14 @@ from collections import defaultdict
 import seaborn as sns
 import matplotlib.lines as mlines
 import matplotlib.patches as mpatches
-time_units = dict(unit='month', dt=1)
+time_units = dict(dt=ss.months(1))
 
 def make_hiv(hiv_pars=None, time_units=None):
     """Make HIV arguments for sim"""
     hiv_pars = sc.mergedicts(
         dict(
-            beta_m2f=ss.beta(0.045, "month"),
-            beta_m2c=ss.beta(0.2, "month"),
+            beta_m2f=ss.permonth(0.045),
+            beta_m2c=ss.permonth(0.2),
             eff_condom=0.95,
             rel_init_prev=0.02, 
             dur_on_art=ss.lognorm_ex(ss.years(8), ss.years(5)),
@@ -43,7 +43,7 @@ def make_vmb(pars=None, time_units=None):
             sexual_transmission=True,
             beta_m2c=0,
             rel_beta_f2m=3.5,
-            beta_m2f=ss.beta(0.011,"month"),
+            beta_m2f=ss.permonth(0.011),
             rr_concurrency=1,
             beta=dict(structuredsexual=[1, 1], maternal=[0, 0]),
             p_douching=ss.bernoulli(
@@ -180,7 +180,7 @@ def load_calib_pars(calib, i=0):
     cst1 = None
     for k, v in row.items():
         if k == "hiv_beta":
-            hiv_pars["beta_m2f"] = ss.beta(v, "month")
+            hiv_pars["beta_m2f"] = ss.permonth(v)
         elif k.startswith("hiv_bv_"):
             connector_pars[k.replace("hiv_bv_", "")] = v
         elif k.startswith("hiv_"):
@@ -195,7 +195,7 @@ def load_calib_pars(calib, i=0):
             elif key == "stable_cst_distribution_cst1":
                 cst1 = v
             elif key == 'beta_m2f':
-                vmb_pars[key] = ss.beta(v, "month")
+                vmb_pars[key] = ss.permonth(v)
             else:
                 vmb_pars[key] = v
         elif k.startswith("mtz_"):
@@ -303,7 +303,7 @@ def bv_cases_scenarios_v2(use_calib=True, calib_file=None, n_agents=10e3):
     # Now LBP
     for dur in duration:
         lbp_copy = sc.dcp(lbp)
-        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.months(dur)
         sim_args_copy = sc.dcp(sim_args)
         sim_args_copy["interventions"] += [lbp_copy]
         sim = ss.Sim(**sim_args_copy)
@@ -323,7 +323,7 @@ def bv_cases_scenarios_v2(use_calib=True, calib_file=None, n_agents=10e3):
     # Now Oleic Acid with LBP
     for dur in duration:
         lbp_copy = sc.dcp(lbp)
-        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.months(dur)
         sim_args_copy = sc.dcp(sim_args)
         sim_args_copy["interventions"] += [lbp_copy, oleic_with_lbp]#, oleic_prenatal, oleic_general]
         sim = ss.Sim(**sim_args_copy)
@@ -343,7 +343,7 @@ def bv_cases_scenarios_v2(use_calib=True, calib_file=None, n_agents=10e3):
     # Now Oleic Acid with LBP and Prophylactically
     for dur in duration:
         lbp_copy = sc.dcp(lbp)
-        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.months(dur)
         sim_args_copy = sc.dcp(sim_args)
         sim_args_copy["interventions"] += [lbp_copy, oleic_with_lbp, oleic_prenatal, oleic_general]
         sim = ss.Sim(**sim_args_copy)
@@ -426,7 +426,7 @@ def bv_cases_scenarios(use_calib=True):
 
             if "LBP" in intv.name:
                 for dur in duration:
-                    intv_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+                    intv_copy.pars["baseline_dur_stable_cst_change"] = ss.months(dur)
                     sim_args_copy = sc.dcp(sim_args)
                     sim_args_copy["interventions"] += [intv_copy]
                     sim = ss.Sim(**sim_args_copy)
@@ -509,11 +509,11 @@ def pregnancy_prenatal_scenario(use_calib=True):
         for preg in pregnancy:
             if "LBP" in intv.name:
                 for dur in duration:
-                    intv.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+                    intv.pars["baseline_dur_stable_cst_change"] = ss.months(dur)
                     intvs = [intv]
                     if preg == "pregnant":
                         lbp_prenatal_copy = sc.dcp(lbp_prenatal)  # We mutate its .pars
-                        lbp_prenatal_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+                        lbp_prenatal_copy.pars["baseline_dur_stable_cst_change"] = ss.months(dur)
                         intvs.append(lbp_prenatal_copy)
 
                     sim_args_copy = sc.dcp(sim_args)  # Always safe to copy this for interventions
@@ -599,7 +599,7 @@ def hiv_scenario(use_calib=True):
                     intv_copy.eligibility = asymptomatic_eligibility
             if "LBP" in intv.name:
                 for dur in durations:
-                    intv_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+                    intv_copy.pars["baseline_dur_stable_cst_change"] = ss.months(dur)
                     sim_args_copy = sc.dcp(sim_args)
                     sim_args_copy["interventions"].append(intv_copy)
                     sim = ss.Sim(**sim_args_copy)

@@ -4,7 +4,8 @@ import stisim as sti
 import pandas as pd
 import numpy as np
 from interventions import make_intvs, treat_BV, lbp_treatment, prevent_BV
-from analyzers import cst_distribution, cohort_tracker, pregnancy_tracker
+from analyzers import cst_distribution, cohort_tracker, pregnancy_tracker, cst_tracker
+import analyzers as an
 from bv import BV
 from pregnancy import Pregnancy  # rel_sus_ptb patch for bug
 from connectors import hiv_bv  # rel_sus rel_trans patch for bug
@@ -20,15 +21,15 @@ import re
 import matplotlib.lines as mlines
 import matplotlib.patches as mpatches
 
-time_units = dict(unit="month", dt=1)
+time_units = dict(dt=ss.months(1))
 
 
 def make_hiv(hiv_pars=None, time_units=None):
     """Make HIV arguments for sim"""
     hiv_pars = sc.mergedicts(
         dict(
-            beta_m2f=ss.beta(0.045, "month"),
-            beta_m2c=ss.beta(0.2, "month"),
+            beta_m2f=ss.permonth(0.045),
+            beta_m2c=ss.permonth(0.2),
             eff_condom=0.95,
             rel_init_prev=0.02,
             dur_on_art=ss.lognorm_ex(ss.years(8), ss.years(5)),
@@ -50,7 +51,7 @@ def make_vmb(pars=None, time_units=None):
             sexual_transmission=True,
             beta_m2c=0,
             rel_beta_f2m=3.5,
-            beta_m2f=ss.beta(0.011, "month"),
+            beta_m2f=ss.permonth(0.011),
             rr_concurrency=1,
             beta=dict(structuredsexual=[1, 1], maternal=[0, 0]),
             p_douching=ss.bernoulli(
@@ -209,7 +210,7 @@ def load_calib_pars(calib, i=0):
     cst1 = None
     for k, v in row.items():
         if k == "hiv_beta":
-            hiv_pars["beta_m2f"] = ss.beta(v, "month")
+            hiv_pars["beta_m2f"] = ss.permonth(v)
         elif k.startswith("hiv_bv_"):
             connector_pars[k.replace("hiv_bv_", "")] = v
         elif k.startswith("hiv_"):
@@ -224,7 +225,7 @@ def load_calib_pars(calib, i=0):
             elif key == "stable_cst_distribution_cst1":
                 cst1 = v
             elif key == "beta_m2f":
-                vmb_pars[key] = ss.beta(v, "month")
+                vmb_pars[key] = ss.permonth(v)
             else:
                 vmb_pars[key] = v
         elif k.startswith("mtz_"):
@@ -341,7 +342,7 @@ def run_scenarios(use_calib=True, calib_file=None, stop_year=None, n_agents=10e3
     # Now LBP
     for dur in duration:
         lbp_copy = sc.dcp(lbp)
-        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.months(dur)
         sim_args_copy = sc.dcp(sim_args)
         sim_args_copy["interventions"] += [lbp_copy]
         sim = ss.Sim(**sim_args_copy)
@@ -363,7 +364,7 @@ def run_scenarios(use_calib=True, calib_file=None, stop_year=None, n_agents=10e3
     # Now Oleic Acid with LBP
     for dur in duration:
         lbp_copy = sc.dcp(lbp)
-        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.months(dur)
         sim_args_copy = sc.dcp(sim_args)
         sim_args_copy["interventions"] += [
             lbp_copy,
@@ -385,7 +386,7 @@ def run_scenarios(use_calib=True, calib_file=None, stop_year=None, n_agents=10e3
     # Now Oleic Acid with LBP and Prophylactically
     for dur in duration:
         lbp_copy = sc.dcp(lbp)
-        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.months(dur)
         sim_args_copy = sc.dcp(sim_args)
         sim_args_copy["interventions"] += [lbp_copy, oleic_with_lbp, oleic_prenatal]
         sim = ss.Sim(**sim_args_copy)
@@ -496,7 +497,7 @@ def run_single_pregnant_cohort_scenarios(calib_file=None, n_agents=10e3):
             lbp_copy = sc.dcp(lbp)
             lbp_copy.pars["tx_effectiveness"]["stable_cst3"] = eff
             lbp_copy.pars["tx_effectiveness"]["stable_cst4"] = eff
-            lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+            lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.months(dur)
             sim_args_copy = sc.dcp(sim_args)
             sim_args_copy["interventions"] += [mtz_pregnant, lbp_copy]
             sim = ss.Sim(**sim_args_copy)
@@ -629,7 +630,7 @@ def run_population_scenarios(calib_file=None, n_agents=10e3):
             lbp_copy = sc.dcp(lbp)
             lbp_copy.pars["tx_effectiveness"]["stable_cst3"] = eff
             lbp_copy.pars["tx_effectiveness"]["stable_cst4"] = eff
-            lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+            lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.months(dur)
             sim_args_copy = sc.dcp(sim_args)
             sim_args_copy["interventions"] += [lbp_copy]
             sim = ss.Sim(**sim_args_copy)
@@ -650,13 +651,11 @@ def run_population_scenarios(calib_file=None, n_agents=10e3):
             lbp_prenatal_copy = sc.dcp(lbp_prenatal)
             lbp_prenatal_copy.pars["tx_effectiveness"]["stable_cst3"] = eff
             lbp_prenatal_copy.pars["tx_effectiveness"]["stable_cst4"] = eff
-            lbp_prenatal_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(
-                dur, "month"
-            )
+            lbp_prenatal_copy.pars["baseline_dur_stable_cst_change"] = ss.months(dur)
             lbp_copy = sc.dcp(lbp)
             lbp_copy.pars["tx_effectiveness"]["stable_cst3"] = eff
             lbp_copy.pars["tx_effectiveness"]["stable_cst4"] = eff
-            lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+            lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.months(dur)
             sim_args_copy = sc.dcp(sim_args)
             sim_args_copy["interventions"] += [
                 lbp_copy,
@@ -753,7 +752,7 @@ def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
             lbp_copy = sc.dcp(lbp)
             lbp_copy.pars["tx_effectiveness"]["stable_cst3"] = eff
             lbp_copy.pars["tx_effectiveness"]["stable_cst4"] = eff
-            lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+            lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.months(dur)
             sim_args_copy = sc.dcp(sim_args)
             sim_args_copy["interventions"] += [lbp_copy]
             sim = ss.Sim(**sim_args_copy)
@@ -761,7 +760,7 @@ def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
             sims.append(sim)
             # sim.run()
         # lbp_copy = sc.dcp(lbp)
-        # lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+        # lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.months(dur)
         # sim_args_copy = sc.dcp(sim_args)
         # sim_args_copy["interventions"] += [lbp_copy]
         # sim = ss.Sim(**sim_args_copy)
@@ -772,7 +771,7 @@ def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
     # Now Oleic Acid with LBP (REMOVE THIS FOR NOW, FIRST FOCUS ON DURATION)
     # for dur in duration:
     #     lbp_copy = sc.dcp(lbp)
-    #     lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+    #     lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.months(dur)
     #     oleic_with_lbp_copy = sc.dcp(oleic_with_lbp)
     #     oleic_with_lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(
     #         dur, "month"
@@ -956,7 +955,7 @@ def run_hiv_sim(calib_file=None, n_agents=50e3):
     durations = [9, 12, 120]  # in months
     for dur in durations:
         lbp_copy = sc.dcp(lbp)
-        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.months(dur)
         sim_args_copy = sc.dcp(sim_args)
         sim_args_copy["interventions"] += [lbp_copy]
         sim = ss.Sim(**sim_args_copy)
@@ -967,9 +966,9 @@ def run_hiv_sim(calib_file=None, n_agents=50e3):
     # Now Oleic Acid with LBP
     for dur in durations:
         lbp_copy = sc.dcp(lbp)
-        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur, "month")
+        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.months(dur)
         oleic_with_lbp_copy = sc.dcp(oleic_with_lbp)
-        oleic_with_lbp_copy.pars["dur_stable_cst_change"] = ss.dur(dur, "month")
+        oleic_with_lbp_copy.pars["dur_stable_cst_change"] = ss.months(dur)
         sim_args_copy = sc.dcp(sim_args)
         sim_args_copy["interventions"] += [lbp_copy, oleic_with_lbp_copy]
         sim = ss.Sim(**sim_args_copy)
@@ -998,6 +997,7 @@ def run_simple_sim(use_calib=True, calib_file=None, n_agents=50e3):
         vmb_pars = calib_pars["vmb_pars"]
         nw_pars = calib_pars["nw_pars"]
         mtz_pars = calib_pars["mtz_pars"]
+        del calib
 
     else:
         vmb_pars = None
@@ -1008,19 +1008,57 @@ def run_simple_sim(use_calib=True, calib_file=None, n_agents=50e3):
     sim_args = make_sim_components(
         n_agents=n_agents,
         start=2010,
-        stop=2025,
+        stop=2026,
         vmb_pars=vmb_pars,
         nw_pars=nw_pars,
         mtz_pars=mtz_pars,
-        hiv_enabled=False,
+        hiv_enabled=True,
     )
     # sim_args["demographics"][0].pars["p_ptb"] = 0.09
+
+    age_range = (18, 45)
+
+    females_18_45 = lambda sim: (
+        (sim.people.female)
+        & (sim.people.age >= age_range[0])
+        & (sim.people.age < age_range[1])
+    ).uids
+    lbp_treated = lambda sim: sim.interventions["lbp"].just_treated
+
     sim_args["analyzers"][1].pars["start_year"] = 2010
+    cst_analyzer = an.cst_tracker(who_to_track=lbp_treated)
+    sim_args["analyzers"] += [cst_analyzer]
+
+    lbp_eligibility = lambda sim: sim.interventions["mtz"].just_treated
+
+    # Define interventions
+    lbp = lbp_treatment(
+        pars=sc.objdict(
+            start_year=2024,
+            stop_year=2024,
+            p_seek_care=ss.bernoulli(p=1),
+        ),
+        eligibility=lbp_eligibility,
+        name="lbp",
+    )
+    eff = 0.5
+    dur = 6
+    lbp.pars["tx_effectiveness"]["stable_cst3"] = eff
+    lbp.pars["tx_effectiveness"]["stable_cst4"] = eff
+    lbp.pars["baseline_dur_stable_cst_change"] = ss.months(dur)
+    sim_args["interventions"] += [lbp]
+
     # sim_args["analyzers"] += [pregnancy_tracker()]
     sim_args["demographics"][0].pars["burnin"] = False
     sim = ss.Sim(sim_args)
     sim.run()
 
+    cst_tracker = sim.analyzers["cst_tracker"].df
+    plot_cst_sankey(
+        cst_tracker,
+        output_file="figures/cst_dynamics_post_lbp_50_6m.html",
+        title=f"CST Transitions Across Years,\n Women treated with LBP (50% efficacy, 6m duration)",  # Random Sample of 18-45 yo women",
+    )
     simres = sim.to_df(
         resample="year", use_years=True, sep="_"
     )  # Export results aggregated annually for comparability with data
@@ -1097,7 +1135,11 @@ def run_simple_sim(use_calib=True, calib_file=None, n_agents=50e3):
     return sim
 
 
-def plot_cst_sankey(pregnancy_df, output_file="figures/pregnancy_cst_sankey.html"):
+def plot_cst_sankey(
+    pregnancy_df,
+    output_file="figures/pregnancy_cst_sankey.html",
+    title="CST Transitions Across Gestational Months",
+):
     """
     Create a Sankey diagram from pregnancy_df showing CST transitions across gestational months,
     with consistent colors and node order (CST1, CST3, CST4) for each month.
@@ -1177,9 +1219,7 @@ def plot_cst_sankey(pregnancy_df, output_file="figures/pregnancy_cst_sankey.html
         ]
     )
 
-    fig.update_layout(
-        title_text="CST Transitions Across Gestational Months", font_size=10
-    )
+    fig.update_layout(title_text=title, font_size=10)
     fig.write_html(output_file)
     print(f"Sankey diagram saved to {output_file}")
 
@@ -1316,7 +1356,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     # Now LBP
     for dur_lbp in duration:
         lbp_copy = sc.dcp(lbp)
-        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur_lbp, "month")
+        lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.months(dur_lbp)
         sim_args_copy = sc.dcp(sim_args)
         sim_args_copy["interventions"] += [lbp_copy]
         sim = ss.Sim(**sim_args_copy)
@@ -1332,7 +1372,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     # Now Oleic Acid with MTZ
     for dur_px in duration:
         oleic_with_mtz_copy = sc.dcp(oleic_with_mtz)
-        oleic_with_mtz_copy.pars["dur_stable_cst_change"] = ss.dur(dur_px, "month")
+        oleic_with_mtz_copy.pars["dur_stable_cst_change"] = ss.months(dur_px)
         sim_args_copy = sc.dcp(sim_args)
         sim_args_copy["interventions"] += [mtz, oleic_with_mtz_copy]
         sim = ss.Sim(**sim_args_copy)
@@ -1350,9 +1390,9 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     for dur_tx in duration:
         for dur_px in duration:
             lbp_copy = sc.dcp(lbp)
-            lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(dur_tx, "month")
+            lbp_copy.pars["baseline_dur_stable_cst_change"] = ss.months(dur_tx)
             oleic_with_lbp_copy = sc.dcp(oleic_with_lbp)
-            oleic_with_lbp_copy.pars["dur_stable_cst_change"] = ss.dur(dur_px, "month")
+            oleic_with_lbp_copy.pars["dur_stable_cst_change"] = ss.months(dur_px)
             sim_args_copy = sc.dcp(sim_args)
             sim_args_copy["interventions"] += [lbp_copy, oleic_with_lbp_copy]
             sim = ss.Sim(**sim_args_copy)
@@ -1369,7 +1409,7 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     # Now Oleic Acid with MTZ Prenatal Screening+Tx
     for dur_px in duration:
         oleic_prenatal_copy = sc.dcp(oleic_prenatal)
-        oleic_prenatal_copy.pars["dur_stable_cst_change"] = ss.dur(dur_px, "month")
+        oleic_prenatal_copy.pars["dur_stable_cst_change"] = ss.months(dur_px)
         sim_args_copy = sc.dcp(sim_args)
         sim_args_copy["interventions"] += [mtz_prenatal, oleic_prenatal_copy]
         sim = ss.Sim(**sim_args_copy)
@@ -1387,11 +1427,9 @@ def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
     for dur_tx in duration:
         for dur_px in duration:
             lbp_prenatal_copy = sc.dcp(lbp_prenatal)
-            lbp_prenatal_copy.pars["baseline_dur_stable_cst_change"] = ss.dur(
-                dur_tx, "month"
-            )
+            lbp_prenatal_copy.pars["baseline_dur_stable_cst_change"] = ss.months(dur_tx)
             oleic_prenatal_copy = sc.dcp(oleic_prenatal)
-            oleic_prenatal_copy.pars["dur_stable_cst_change"] = ss.dur(dur_px, "month")
+            oleic_prenatal_copy.pars["dur_stable_cst_change"] = ss.months(dur_px)
             sim_args_copy = sc.dcp(sim_args)
             sim_args_copy["interventions"] += [lbp_prenatal_copy, oleic_prenatal_copy]
             sim = ss.Sim(**sim_args_copy)
@@ -1769,13 +1807,16 @@ if __name__ == "__main__":
 
     # TODO: oleic acid can either enhance p_response for LBP or duration of LBP
 
-    do_run = True
-    do_load = False
+    do_run = False
+    do_load = True
     today = "sep16"
-    run_pregnant = True
-    run_population = False
+    run_pregnant = False
+    run_population = True
     run_single = True
     n_agents = 300e3
+
+    calib_file = "southafrica_calib_BV_may29"
+    sim = run_simple_sim(use_calib=True, calib_file=calib_file, n_agents=10e3)
 
     if do_run:
         calib_file = "southafrica_calib_BV_may29"
@@ -1808,20 +1849,18 @@ if __name__ == "__main__":
             filestem = ""
             # today = "aug30_sweep"
 
-            today = "sep15"
-            # filestem = "pregnant_"
+            today = "sep16"
+            filestem = "pregnant_"
             sims = sc.loadobj(f"results/sims_single_year_{filestem}{today}.obj")
             plot_cohort_sims(sims, today, filestem=filestem)
 
-            today = "sep3"
-            filestem = "pregnant_"
+            today = "sep16"
+            filestem = ""
             sims = sc.loadobj(f"results/sims_single_year_{filestem}{today}.obj")
             plot_cohort_sims(sims, today, filestem=filestem)
 
         # sims = sc.loadobj(f"results/sens_{today}.obj")
         # process_sim_results(sims, today=today)
-
-    # sim = run_simple_sim(use_calib=True, calib_file=calib_file, n_agents=50e3)
 
     # for calib_date in ["may29"]:  # , 'may29']:
     #     calib_file = f"southafrica_calib_BV_{calib_date}"

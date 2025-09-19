@@ -148,15 +148,67 @@ class calibresults(ss.Analyzer):
         return
 
 
+class cst_tracker(ss.Analyzer):
+    """Analyzer to track cst dynamics over time for a select group of uids"""
+
+    def __init__(
+        self, start_year=2024, stop_year=2025, who_to_track=None, *args, **kwargs
+    ):
+        super().__init__(*args, **kwargs)
+        self.define_states(
+            ss.BoolArr(
+                "tracked",
+                default=False,
+                label="Agents tracked in this analyzer",
+            ),
+        )
+        self.define_pars(
+            start_year=start_year,  # Day to start Analyzer
+            stop_year=stop_year,  # Day to stop Analyzer
+            who_to_track=who_to_track,  # Who to track in the cohort
+        )
+
+        return
+
+    def init_pre(self, sim):
+        ti_start = sc.findfirst(sim.t.yearvec, self.pars.start_year)
+        self.pars.start_year = ti_start
+        ti_stop = sc.findfirst(sim.t.yearvec, self.pars.stop_year)
+        self.pars.stop_year = ti_stop
+
+        super().init_pre(sim)
+        return
+
+    def step(self):
+        """Step function to update the cohort tracker"""
+        ti = self.ti
+        if self.pars.start_year == ti:
+            if self.pars.who_to_track is not None:
+                if callable(self.pars.who_to_track):
+                    elig = self.pars.who_to_track(self.sim)
+                    self.tracked[elig] = True
+
+                    # create pandas dataframe to store results with column for each timestep and indexed by uid
+                    df = pd.DataFrame(index=elig, columns=np.arange(0, 12))
+                    self.df = df
+
+        if self.pars.stop_year >= ti >= self.pars.start_year:
+            who_to_track = self.tracked.uids
+            if len(who_to_track) > 0:
+                bv = self.sim.diseases.bv
+                cst = bv.cst[who_to_track]
+                self.df[ti - self.pars.start_year] = np.nan
+                self.df.loc[who_to_track, ti - self.pars.start_year] = cst
+
+
 class pregnancy_tracker(ss.Analyzer):
     """Analyzer to track cst dynamics during pregnancy"""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.define_pars(
-            unit="month",
-            dur_refractory=ss.dur(
-                18, "months"
+            dur_refractory=ss.months(
+                18
             ),  # Duration of refractory period after delivery
         )
         self.define_states(
@@ -167,7 +219,8 @@ class pregnancy_tracker(ss.Analyzer):
                 label="Time of refractory period ends",
             ),
         )
-        # create pandas dataframe to store results with column for each timestep of gestation and indexed by uid
+        # create pandas dataframe to store results with column for each timestep and indexed by uid
+
         self.df = pd.DataFrame(
             columns=np.arange(0, (9 + 19))
         )  # Adjust the range as needed
@@ -244,11 +297,10 @@ class cohort_tracker(ss.Analyzer):
             ),
         )
         self.define_pars(
-            unit="month",
             start_year=start_year,  # Day to start Analyzer
             stop_year=stop_year,  # Day to stop Analyzer
             who_to_track=who_to_track,  # Who to track in the cohort (defaults to intv list)
-        ),
+        )
         return
 
     def init_results(self):

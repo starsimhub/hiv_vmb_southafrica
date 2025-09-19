@@ -16,15 +16,15 @@ from analyzers import calibresults
 import matplotlib
 matplotlib.use("Agg") 
 import matplotlib.pyplot as plt
-time_units = dict(unit='month', dt=1)
+time_units = dict(dt=ss.months(1))
 
 
 def make_hiv(hiv_pars=None, time_units=None):
     """Make HIV arguments for sim"""
     hiv_pars = sc.mergedicts(
         dict(
-            beta_m2f=ss.beta(0.04,"month"),
-            beta_m2c=ss.beta(0.2, "month"),
+            beta_m2f=ss.permonth(0.04),
+            beta_m2c=ss.permonth(0.2),
             eff_condom=0.95,
             rel_init_prev=0.02, 
             dur_on_art=ss.lognorm_ex(ss.years(8), ss.years(5)),
@@ -45,7 +45,7 @@ def make_vmb(pars=None, time_units=None):
             sexual_transmission=True,
             beta_m2c=0,
             rel_beta_f2m=2,
-            beta_m2f=ss.beta(0.19,"month"),
+            beta_m2f=ss.permonth(0.19),
             rr_concurrency=1,
             beta=dict(structuredsexual=[1, 1], maternal=[0, 0]),
             p_douching=ss.bernoulli(

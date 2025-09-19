@@ -13,7 +13,9 @@ class BV(sti.BV):
     def __init__(self, pars=None, name="bv", **kwargs):
         super().__init__(name=name, **kwargs)
         self.define_states(
-            ss.State("basal_crispatus", default=False, label="Basal crispatus levels"),
+            ss.BoolState(
+                "basal_crispatus", default=False, label="Basal crispatus levels"
+            ),
             ss.FloatArr("orig_stable_cst", default=np.nan, label="Original stable CST"),
             ss.FloatArr(
                 "ti_return_stable_cst",

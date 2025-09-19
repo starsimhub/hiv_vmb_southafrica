@@ -24,7 +24,7 @@ class Pregnancy(ss.Pregnancy):
         super().__init__(metadata=metadata, **kwargs)
         self.define_states(
             ss.FloatArr("rel_sus_ptb", default=1),
-            ss.State("ptb", default=False, label="Preterm birth"),
+            ss.BoolState("ptb", default=False, label="Preterm birth"),
             ss.FloatArr("trimester", default=0),
             ss.FloatArr(
                 "ti_stable_cst_change",
@@ -42,9 +42,9 @@ class Pregnancy(ss.Pregnancy):
                 p=0.5
             ),  # Probability of agent going into refractory period
             dur_stable_cst_change=ss.uniform(
-                ss.dur(1, "months"), ss.dur(8, "months")
+                ss.months(1), ss.months(8)
             ),  # When in pregnancy stable CST change occurs
-            dur_refractory=ss.uniform(ss.dur(3, "months"), ss.dur(18, "months")),
+            dur_refractory=ss.uniform(ss.months(3), ss.months(18)),
             trimester_cutoff=2,  # Cutoff for VMB dynamics changing pregnancy outcomes
         )
         self.update_pars(pars, **kwargs)

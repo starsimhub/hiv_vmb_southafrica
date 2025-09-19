@@ -158,13 +158,12 @@ class treat_BV(ss.Intervention):
         super().__init__(*args)
 
         self.define_pars(
-            unit="month",
             # Treatment effects
             start_year=0,  # Day to start treatment
             stop_year=None,  # Day to stop treatment
             p_seek_care=ss.bernoulli(p=0.9),  # Distribution of care-seeking behavior
-            tx_delay=ss.dur(1, "week"),  # Delay between symptoms and treatment
-            tx_effect_delay=ss.dur(1, "week"),  # Delay between treatment and effect
+            tx_delay=ss.weeks(1),  # Delay between symptoms and treatment
+            tx_effect_delay=ss.weeks(1),  # Delay between treatment and effect
             tx_doses=14,  # Number of doses of treatment administered (2x/day for 7 days)
             responders=dict(
                 stable_cst1=1,  # Proportion of agents with stable CST 1 who respond to treatment
@@ -183,7 +182,7 @@ class treat_BV(ss.Intervention):
             ss.BoolArr("responder"),  # Flag for agents who respond to treatment
             ss.FloatArr("ti_treated"),
             ss.BoolArr("on_tx"),
-            ss.FloatArr("n_courses", 0),  # Number of courses of treatment
+            ss.FloatArr("n_courses", default=0),  # Number of courses of treatment
             ss.FloatArr("ti_clearance"),
         )
         self.p_tx_effectiveness = ss.bernoulli(p=self.p_tx_effectiveness)
@@ -340,7 +339,6 @@ class lbp_treatment(ss.Intervention):
         super().__init__(*args, **kwargs)
 
         self.define_pars(
-            unit="month",
             # Treatment effects
             start_year=0,  # Day to start treatment
             stop_year=None,  # Day to stop treatment
@@ -363,9 +361,7 @@ class lbp_treatment(ss.Intervention):
             basal_crispatus=ss.bernoulli(
                 p=0.95
             ),  # Probability of establishing basal crispatus among responders
-            baseline_dur_stable_cst_change=ss.dur(
-                12, "month"
-            ),  # Duration of stable CST change - based on preliminary LACTIN V results
+            baseline_dur_stable_cst_change=ss.months(12),  # Duration of stable CST change - based on preliminary LACTIN V results
         )
         self.update_pars(pars, **kwargs)
         self.eligibility = eligibility
@@ -374,7 +370,7 @@ class lbp_treatment(ss.Intervention):
             ss.BoolArr("responder"),  # Flag for agents who respond to treatment
             ss.FloatArr("ti_treated"),
             ss.BoolArr("on_tx"),
-            ss.FloatArr("n_courses", 0),  # Number of courses of treatment
+            ss.FloatArr("n_courses", default=0),  # Number of courses of treatment
         )
         self.p_responder = ss.bernoulli(p=self.p_responder)
         self.p_tx_effectiveness = ss.bernoulli(p=self.p_tx_effectiveness)
@@ -475,7 +471,6 @@ class prevent_BV(ss.Intervention):
         super().__init__(*args)
 
         self.define_pars(
-            unit="month",
             # Prevention effects
             start_year=0,  # Day to start prevention
             stop_year=None,  # Day to stop prevention
@@ -483,7 +478,7 @@ class prevent_BV(ss.Intervention):
             rr_douching=0.5,  # Relative risk of stably transitioning to CST 1 due to douching
             rr_poor_menstrual_hygiene=0.5,  # Relative risk of stably transitioning to CST 1 due to poor menstrual hygiene
             p_tx_effectiveness=ss.bernoulli(p=0.95),
-            dur_stable_cst_change=ss.dur(6, "month"),  # Duration of stable CST change
+            dur_stable_cst_change=ss.months(6),  # Duration of stable CST change
         ),
         self.update_pars(pars, **kwargs)
         self.eligibility = eligibility
