@@ -24,8 +24,8 @@ import numpy as np
 debug = (
     False  # If True, this will do smaller runs that can be run locally for debugging
 )
-n_trials = [5000, 10][debug]  # How many trials to run for calibration
-n_workers = [100, 1][debug]  # How many cores to use
+n_trials = [300, 10][debug]  # How many trials to run for calibration
+n_workers = [50, 1][debug]  # How many cores to use
 storage = None
 
 
@@ -224,7 +224,7 @@ def run_calibration(
 
 if __name__ == "__main__":
     run_stage1_network = True
-    today = "sep20"
+    today = "sep23"
     if run_stage1_network:
         print(" Running Stage 1: HIV + sexual network calibration.")
         do_shrink = True
