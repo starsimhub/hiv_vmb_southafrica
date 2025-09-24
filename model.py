@@ -25,7 +25,7 @@ def make_hiv(hiv_pars=None, time_units=None):
     """Make HIV arguments for sim"""
     hiv_pars = sc.mergedicts(
         dict(
-            beta_m2f=ss.permonth(0.04),
+            beta_m2f=0.04,
             beta_m2c=ss.permonth(0.2),
             eff_condom=0.95,
             rel_init_prev=0.02,
