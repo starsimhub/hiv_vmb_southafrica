@@ -26,7 +26,8 @@ debug = (
 )
 n_trials = [1500, 20][debug]  # How many trials to run for calibration
 n_workers = [100, 1][debug]  # How many cores to use
-storage = None
+study_name = "vmb_calib"
+storage = f"sqlite:///{study_name}.db?timeout=120"  # raises busy timeout to avoid workers writing at the same time
 
 
 def extract_nested(calib_pars, prefix, default_key, default_value):
