@@ -24,8 +24,8 @@ import numpy as np
 debug = (
     False  # If True, this will do smaller runs that can be run locally for debugging
 )
-n_trials = [500, 20][debug]  # How many trials to run for calibration
-n_workers = [10, 1][debug]  # How many cores to use
+n_trials = [2000, 20][debug]  # How many trials to run for calibration
+n_workers = [100, 1][debug]  # How many cores to use
 storage = None
 
 
@@ -227,16 +227,16 @@ if __name__ == "__main__":
     today = "sep24"
     if run_stage1_network:
         print(" Running Stage 1: HIV + sexual network calibration.")
-        do_shrink = True
-        filename = f"results/southafrica_calib_network_sep19.obj"
+        do_shrink = False
+        filename = f"results/southafrica_calib_network_sep24.obj"
         sim1, calib1 = run_calibration(
             n_trials=n_trials, n_workers=n_workers, bv_enabled=False, filename=filename
         )
     else:
         print("Running Stage 2: BV calibration using Stage 1 network parameters.")
-        network_calibration = sc.loadobj("results/southafrica_calib_network_may27.obj")
+        network_calibration = sc.loadobj("results/southafrica_calib_network_sep19.obj")
         do_shrink = False
-        filename = "results/southafrica_calib_BV_jun24.obj"
+        filename = "results/southafrica_calib_BV_sep24.obj"
         nw_pars = network_calibration.df.iloc[0].to_dict()
         sim2, calib2 = run_calibration(
             n_trials=n_trials,

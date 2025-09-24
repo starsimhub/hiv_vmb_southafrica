@@ -25,46 +25,55 @@ class calibresults(ss.Analyzer):
                 "cst1_prevalence_hiv_neg",
                 label="CST I prevalence in HIV negative",
                 scale=False,
+                summarize_by="mean",
             ),
             ss.Result(
                 "cst3_prevalence_hiv_neg",
                 label="CST III prevalence in HIV negative",
                 scale=False,
+                summarize_by="mean",
             ),
             ss.Result(
                 "cst4_prevalence_hiv_neg",
                 label="CST4 prevalence in HIV negative",
                 scale=False,
+                summarize_by="mean",
             ),
             # ss.Result(
             #     'cst4_prevalence_hiv_pos',
             #     label='CST 4 prevalence in HIV negative',
-            #     scale=False
+            #     scale=False,
+            #     summarize_by="mean",
             # ),
             ss.Result(
                 "hiv_incidence_bv_pos",
                 label="HIV incidence in BV positive",
                 scale=False,
+                summarize_by="mean",
             ),
             ss.Result(
                 "hiv_incidence_bv_neg",
                 label="HIV incidence in BV negative",
                 scale=False,
+                summarize_by="mean",
             ),
             ss.Result(
                 "cst4_incidence_hiv_pos",
                 label="CST 4 incidence in HIV positive women each month",
                 scale=False,
+                summarize_by="mean",
             ),
             ss.Result(
                 "cst4_incidence_3m_hiv_neg",
                 label="CST 4 incidence at 3m post MTZ in HIV negative CST 3/4",
                 scale=False,
+                summarize_by="mean",
             ),
             ss.Result(
                 "cst4_prevalence_6m_hiv_neg",
                 label="CST 4 prevalence at 6m post MTZ in HIV negative CST 3/4",
                 scale=False,
+                summarize_by="mean",
             ),
         ]
         self.define_results(*results)

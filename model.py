@@ -103,7 +103,9 @@ def make_sim_components(
     ####################################################################################################################
     fertility_data = pd.read_csv(f"data/asfr.csv")
     if bv_enabled:
-        pregnancy = Pregnancy(fertility_rate=fertility_data, **time_units)
+        pregnancy = Pregnancy(
+            fertility_rate=fertility_data, pars=sc.objdict(p_ptb=0.09), **time_units
+        )
     else:
         pregnancy = ss.Pregnancy(fertility_rate=fertility_data, **time_units)
     death_data = pd.read_csv(f"data/deaths.csv")

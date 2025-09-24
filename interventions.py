@@ -161,7 +161,7 @@ class treat_BV(ss.Intervention):
             # Treatment effects
             start_year=0,  # Day to start treatment
             stop_year=None,  # Day to stop treatment
-            p_seek_care=ss.bernoulli(p=0.9),  # Distribution of care-seeking behavior
+            p_seek_care=ss.bernoulli(p=0.5),  # Distribution of care-seeking behavior
             tx_delay=ss.weeks(1),  # Delay between symptoms and treatment
             tx_effect_delay=ss.weeks(1),  # Delay between treatment and effect
             tx_doses=14,  # Number of doses of treatment administered (2x/day for 7 days)
@@ -361,7 +361,9 @@ class lbp_treatment(ss.Intervention):
             basal_crispatus=ss.bernoulli(
                 p=0.95
             ),  # Probability of establishing basal crispatus among responders
-            baseline_dur_stable_cst_change=ss.months(12),  # Duration of stable CST change - based on preliminary LACTIN V results
+            baseline_dur_stable_cst_change=ss.months(
+                12
+            ),  # Duration of stable CST change - based on preliminary LACTIN V results
         )
         self.update_pars(pars, **kwargs)
         self.eligibility = eligibility
