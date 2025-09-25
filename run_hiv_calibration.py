@@ -18,6 +18,7 @@ import sciris as sc
 import stisim as sti
 import pandas as pd
 from model import make_sim
+import pylab as pl
 import numpy as np
 
 # Run settings
@@ -225,14 +226,21 @@ def run_calibration(
 
 if __name__ == "__main__":
     run_stage1_network = True
-    today = "sep24"
+    today = "sep25"
     if run_stage1_network:
         print(" Running Stage 1: HIV + sexual network calibration.")
         do_shrink = False
-        filename = f"results/southafrica_calib_network_sep24.obj"
+        filename = f"results/southafrica_calib_network_sep25.obj"
         sim1, calib1 = run_calibration(
             n_trials=n_trials, n_workers=n_workers, bv_enabled=False, filename=filename
         )
+        for method in [
+            "plot_optimization_history",
+            "plot_param_importances",
+            "plot_slice",
+        ]:
+            figs = calib1.plot_optuna(method)
+            pl.savefig(f"figures/optuna_{method}.png")
     else:
         print("Running Stage 2: BV calibration using Stage 1 network parameters.")
         network_calibration = sc.loadobj("results/southafrica_calib_network_sep19.obj")
