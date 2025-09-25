@@ -54,20 +54,15 @@ def build_sim(sim, calib_pars, **kwargs):
     interventions = ss.ndict(sim.pars.interventions)
     hiv = diseases.hiv
     nw = nets.structuredsexual
-    mtz = None
-    hiv_bv = None
-    vmb = None
-
-    if "bv" in diseases and "hiv_bv" in connectors:
-        vmb = diseases.bv
-        hiv_bv = connectors.hiv_bv
-        mtz = interventions.treat_bv
-        default_cst1 = vmb.pars.p_cst_change.get("cst1", 0.1)
-        new_vmb_p_cst_change = extract_nested(
-            calib_pars, "vmb_p_cst_change_", "cst1", default_cst1
-        )
-        if new_vmb_p_cst_change:
-            calib_pars["vmb_p_cst_change"] = {"value": new_vmb_p_cst_change}
+    vmb = diseases.bv
+    hiv_bv = connectors.hiv_bv
+    mtz = interventions.mtz
+    default_cst1 = vmb.pars.p_cst_change.get("cst1", 0.1)
+    new_vmb_p_cst_change = extract_nested(
+        calib_pars, "vmb_p_cst_change_", "cst1", default_cst1
+    )
+    if new_vmb_p_cst_change:
+        calib_pars["vmb_p_cst_change"] = {"value": new_vmb_p_cst_change}
 
     # Apply the calibration parameters
     for k, pars in calib_pars.items():  # Loop over the calibration parameters
