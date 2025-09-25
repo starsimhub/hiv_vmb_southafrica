@@ -78,7 +78,7 @@ def make_sim_components(
     hiv_pars=None,
     nw_pars=None,
     mtz_pars=None,
-    bv_enabled=False,
+    bv_enabled=True,
     art_coverage=0.8,
     mtz_coverage=0.5,
 ):
