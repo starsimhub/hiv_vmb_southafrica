@@ -8,6 +8,7 @@ import starsim as ss
 import stisim as sti
 import pandas as pd
 import numpy as np
+from bv import BV
 from pregnancy import Pregnancy  # rel_sus_ptb patch for bug
 from connectors import hiv_bv  # rel_sus rel_trans patch for bug
 from interventions import make_intvs
@@ -64,7 +65,7 @@ def make_vmb(pars=None, time_units=None):
         ),
         pars,
     )
-    vmb = sti.BV(pars=vmb_pars)
+    vmb = BV(pars=vmb_pars)
     return vmb
 
 
