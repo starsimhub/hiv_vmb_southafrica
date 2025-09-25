@@ -80,9 +80,7 @@ def build_sim(sim, calib_pars, **kwargs):
             if vmb is None:
                 continue  # or raise if you want it to fail loudly
             k = k.replace("vmb_", "")
-            if k == "beta_m2f":
-                vmb.pars[k].set(v)
-            elif k in vmb.pars:
+            if k in vmb.pars:
                 vmb.pars[k] = v
         elif "hiv_bv_" in k and hiv_bv is not None:  # Connector parameters
             k = k.replace("hiv_bv_", "")  # As above
@@ -90,10 +88,8 @@ def build_sim(sim, calib_pars, **kwargs):
         elif "hiv_" in k:  # HIV parameters
             k = k.replace("hiv_", "")  # Strip off indentifying part of parameter name
             if k in hiv.pars:
-                # if k == "beta":
-                #     hiv.pars["beta_m2f"].set(v)
-                # elif k in hiv.pars:
-                hiv.pars[k] = v
+                if k in hiv.pars:
+                    hiv.pars[k] = v
             hiv.pars[k] = v
         elif k == "mtz_responders_stablecst4":  # MTZ parameters
             mtz.pars["responders"]["stable_cst4"] = v
