@@ -211,6 +211,7 @@ def run_calibration(
         reseed=False,
         storage=storage,
         save_results=do_save,
+        continue_db=False,
     )
 
     calib.calibrate(load=True)
