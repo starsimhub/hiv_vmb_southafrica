@@ -192,7 +192,7 @@ def make_sim(
     nw_pars=None,
     mtz_pars=None,
     verbose=1 / 12,
-    bv_enabled=False,
+    bv_enabled=True,
     art_coverage=0.9,  # 7,
     mtz_coverage=0.5,
 ):
