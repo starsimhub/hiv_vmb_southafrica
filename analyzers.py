@@ -106,11 +106,7 @@ class calibresults(ss.Analyzer):
 
         # BV incidence/prevalence post MTZ HIV negative
         treated = (
-            (vmb.ti_treated == ti)
-            & people.female
-            & ~hiv.infected
-            & (vmb.stable_cst4 | vmb.stable_cst3)
-            & age_group_15_49
+            (vmb.ti_treated == ti) & people.female & ~hiv.infected & age_group_15_49
         )
         self.treated[treated] = True
         self.treated_ti[treated] = ti
