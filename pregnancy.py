@@ -27,7 +27,7 @@ class Pregnancy(ss.Pregnancy):
             ss.BoolState("ptb", default=False, label="Preterm birth"),
             ss.FloatArr("trimester", default=0),
             ss.FloatArr(
-                "ti_stable_cst_change",
+                "ti_durable_cst_change",
                 default=np.nan,
                 label="Time of stable CST change",
             ),
@@ -41,7 +41,7 @@ class Pregnancy(ss.Pregnancy):
             p_refractory=ss.bernoulli(
                 p=0.5
             ),  # Probability of agent going into refractory period
-            dur_stable_cst_change=ss.uniform(
+            dur_durable_cst_change=ss.uniform(
                 ss.months(1), ss.months(8)
             ),  # When in pregnancy stable CST change occurs
             dur_refractory=ss.uniform(ss.months(3), ss.months(18)),
@@ -128,24 +128,6 @@ class Pregnancy(ss.Pregnancy):
                 scale=False,
                 summarize_by="mean",
             ),
-            ss.Result(
-                "ptb_prevalence_orig_cst1",
-                label="PTB prevalence in original stable CST 1",
-                scale=False,
-                summarize_by="mean",
-            ),
-            ss.Result(
-                "ptb_prevalence_orig_cst3",
-                label="PTB prevalence in original stable CST 3",
-                scale=False,
-                summarize_by="mean",
-            ),
-            ss.Result(
-                "ptb_prevalence_orig_cst4",
-                label="PTB prevalence in original stable CST 4",
-                scale=False,
-                summarize_by="mean",
-            ),
         )
         return
 
@@ -161,9 +143,9 @@ class Pregnancy(ss.Pregnancy):
 
             # determine when individuals will change stable CST during pregnancy
             responders = bv.basal_crispatus.uids.intersect(uids)
-            dur_stable_cst_change = self.pars.dur_stable_cst_change.rvs(responders)
-            self.ti_stable_cst_change[responders] = np.round(
-                self.ti + dur_stable_cst_change
+            dur_durable_cst_change = self.pars.dur_durable_cst_change.rvs(responders)
+            self.ti_durable_cst_change[responders] = np.round(
+                self.ti + dur_durable_cst_change
             )
 
         if resample:
@@ -197,60 +179,33 @@ class Pregnancy(ss.Pregnancy):
 
         deliveries = self.pregnant & (self.ti_delivery <= self.ti)
         bv = self.sim.diseases.bv
-        stable_cst4 = bv.stable_cst4
-        stable_cst3 = bv.stable_cst3
-        stable_cst1 = bv.stable_cst1
-        orig_stable_cst = bv.orig_stable_cst
-        orig_stable_cst1 = orig_stable_cst == 1
-        orig_stable_cst3 = orig_stable_cst == 3
-        orig_stable_cst4 = orig_stable_cst == 4
+        cst4 = bv.cst4
+        cst3 = bv.cst3
+        cst1 = bv.cst1
 
-        orig_stable_cst1_deliveries = orig_stable_cst1 & deliveries
-        orig_stable_cst3_deliveries = orig_stable_cst3 & deliveries
-        orig_stable_cst4_deliveries = orig_stable_cst4 & deliveries
-        self.results["ptbs_cst1"][self.ti] = np.count_nonzero(
-            ptb_deliveries & stable_cst1
-        )
-        self.results["ptbs_cst3"][self.ti] = np.count_nonzero(
-            ptb_deliveries & stable_cst3
-        )
-        self.results["ptbs_cst4"][self.ti] = np.count_nonzero(
-            ptb_deliveries & stable_cst4
-        )
+        self.results["ptbs_cst1"][self.ti] = np.count_nonzero(ptb_deliveries & cst1)
+        self.results["ptbs_cst3"][self.ti] = np.count_nonzero(ptb_deliveries & cst3)
 
-        self.results["deliveries_cst1"][self.ti] = np.count_nonzero(
-            deliveries & stable_cst1
-        )
-        self.results["deliveries_cst3"][self.ti] = np.count_nonzero(
-            deliveries & stable_cst3
-        )
-        self.results["deliveries_cst4"][self.ti] = np.count_nonzero(
-            deliveries & stable_cst4
-        )
-        self.results["ptb_prevalence_orig_cst1"][self.ti] = self.cond_prob(
-            ptb_deliveries, orig_stable_cst1_deliveries
-        )
-        self.results["ptb_prevalence_orig_cst3"][self.ti] = self.cond_prob(
-            ptb_deliveries, orig_stable_cst3_deliveries
-        )
-        self.results["ptb_prevalence_orig_cst4"][self.ti] = self.cond_prob(
-            ptb_deliveries, orig_stable_cst4_deliveries
-        )
+        self.results["ptbs_cst4"][self.ti] = np.count_nonzero(ptb_deliveries & cst4)
+
+        self.results["deliveries_cst1"][self.ti] = np.count_nonzero(deliveries & cst1)
+        self.results["deliveries_cst3"][self.ti] = np.count_nonzero(deliveries & cst3)
+        self.results["deliveries_cst4"][self.ti] = np.count_nonzero(deliveries & cst4)
         self.results["ptb_prevalence"][self.ti] = self.cond_prob(
             ptb_deliveries, deliveries
         )
         self.results["deliveries"][self.ti] = np.count_nonzero(deliveries)
-        stable_cst4_deliveries = stable_cst4 & deliveries
-        stable_cst3_deliveries = stable_cst3 & deliveries
-        stable_cst1_deliveries = stable_cst1 & deliveries
+        cst4_deliveries = cst4 & deliveries
+        cst3_deliveries = cst3 & deliveries
+        cst1_deliveries = cst1 & deliveries
         self.results["ptb_prevalence_cst1"][self.ti] = self.cond_prob(
-            ptb_deliveries, stable_cst1_deliveries
+            ptb_deliveries, cst1_deliveries
         )
         self.results["ptb_prevalence_cst3"][self.ti] = self.cond_prob(
-            ptb_deliveries, stable_cst3_deliveries
+            ptb_deliveries, cst3_deliveries
         )
         self.results["ptb_prevalence_cst4"][self.ti] = self.cond_prob(
-            ptb_deliveries, stable_cst4_deliveries
+            ptb_deliveries, cst4_deliveries
         )
 
         # Make deliveries happen
@@ -258,35 +213,35 @@ class Pregnancy(ss.Pregnancy):
         self.ptb[ptb_deliveries] = False
 
         # Pull out women whose CST changes on this timestep as a result of pregnancy
-        stable_cst_change = (
-            self.pregnant & (self.ti_stable_cst_change <= self.ti)
+        durable_cst_change = (
+            self.pregnant & (self.ti_durable_cst_change <= self.ti)
         ).uids
-        stable_cst_val = bv.stable_cst[stable_cst_change]
-        stable_cst34 = stable_cst_change[(stable_cst_val == 3) | (stable_cst_val == 4)]
+        durable_cst_val = bv.durable_cst[durable_cst_change]
+        durable_cst3 = durable_cst_change[durable_cst_val == 3]
 
-        if len(stable_cst34) > 0:
-            bv.stable_cst[stable_cst34] = 1
-            bv.cst[stable_cst34] = 1
+        if len(durable_cst3) > 0:
+            bv.durable_cst[durable_cst3] = 1
+            bv.cst[durable_cst3] = 1
 
-            bv.infected[stable_cst34] = False
-            bv.susceptible[stable_cst34] = True
-            bv.symptomatic[stable_cst34] = False
-            bv.asymptomatic[stable_cst34] = False
-            bv.ti_clearance[stable_cst34] = np.nan
+            bv.infected[durable_cst3] = False
+            bv.susceptible[durable_cst3] = True
+            bv.symptomatic[durable_cst3] = False
+            bv.asymptomatic[durable_cst3] = False
+            bv.ti_clearance[durable_cst3] = np.nan
 
             # update PTB risk
-            ptb_change = stable_cst34[self.ptb[stable_cst34]]
+            ptb_change = durable_cst3[self.ptb[durable_cst3]]
             if len(ptb_change):
                 # TODO: decide what we want to do here -- huge impact on CST 1 PTB prevalence
                 # If we turn this off then CST 1 PTB prevalence is closer to expected level
                 # Update prognoses for women who are destined to have PTBs
                 self.set_prognoses(ptb_change, bv_update=True, resample=True)
 
-            bv.ti_return_stable_cst[stable_cst34] = np.fmax(  # TODO: is this right?!
-                self.ti_delivery[stable_cst34], bv.ti_return_stable_cst[stable_cst34]
+            bv.ti_return_durable_cst[durable_cst3] = np.fmax(  # TODO: is this right?!
+                self.ti_delivery[durable_cst3], bv.ti_return_durable_cst[durable_cst3]
             )
-            self.rel_sus_ptb[stable_cst34] = 1
-            self.ti_stable_cst_change[stable_cst34] = (
+            self.rel_sus_ptb[durable_cst3] = 1
+            self.ti_durable_cst_change[durable_cst3] = (
                 np.nan
             )  # Reset the stable CST change time
 
@@ -297,10 +252,10 @@ class Pregnancy(ss.Pregnancy):
             self.dur_refractory[refractory_uids] = dur_refractory
             bv.cst[refractory_uids] = 4
             bv.set_prognoses(refractory_uids, new_cst=4)
-            bv.stable_cst[refractory_uids] = (
+            bv.durable_cst[refractory_uids] = (
                 4  # Set stable CST to 4 for postpartum women
             )
-            bv.ti_return_stable_cst[refractory_uids] = np.round(
+            bv.ti_return_durable_cst[refractory_uids] = np.round(
                 self.ti + dur_refractory
             )  # Set time to return to stable CST after end of refractory period
 

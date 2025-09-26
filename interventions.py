@@ -137,13 +137,12 @@ class treat_BV(ss.Intervention):
         Calculate the probability of responding to treatment based on stable CST.
         """
         bv = sim.diseases.bv
-        stable_cst_val = bv.stable_cst[uids]
+        durable_cst_val = bv.durable_cst[uids]
         p_responder = np.zeros_like(uids, dtype=float)
 
         # Apply the treatment response probabilities based on stable CST
-        p_responder[stable_cst_val == 1] = self.pars.responders["stable_cst1"]
-        p_responder[stable_cst_val == 3] = self.pars.responders["stable_cst3"]
-        p_responder[stable_cst_val == 4] = self.pars.responders["stable_cst4"]
+        p_responder[durable_cst_val == 1] = self.pars.responders["durable_cst1"]
+        p_responder[durable_cst_val == 3] = self.pars.responders["durable_cst3"]
 
         return p_responder
 
@@ -166,9 +165,8 @@ class treat_BV(ss.Intervention):
             tx_effect_delay=ss.weeks(1),  # Delay between treatment and effect
             tx_doses=14,  # Number of doses of treatment administered (2x/day for 7 days)
             responders=dict(
-                stable_cst1=1,  # Proportion of agents with stable CST 1 who respond to treatment
-                stable_cst3=1,  # Proportion of agents with stable CST 3 who respond to treatment
-                stable_cst4=0.5,  # Proportion of agents with stable CST 4 who respond to treatment
+                durable_cst1=1,  # Proportion of agents with stable CST 1 who respond to treatment
+                durable_cst3=0.75,  # Proportion of agents with stable CST 3 who respond to treatment
             ),
             tx_effectiveness=0.95,  # Effectiveness of treatment
             HGT_decay=0,  # Half-life of treatment effect decay (in number of n_courses), by default no decay
@@ -242,13 +240,11 @@ class treat_BV(ss.Intervention):
                 # Process each CST state
                 if len(tx_effective):
                     # Get the stable CST values for the treated agents
-                    stable_cst_val = sc.dcp(bv.stable_cst[tx_effective])
-                    stable_cst1 = tx_effective[stable_cst_val == 1]
-                    stable_cst34 = tx_effective[
-                        (stable_cst_val == 3) | (stable_cst_val == 4)
-                    ]
-                    bv.cst[stable_cst1] = 1
-                    bv.cst[stable_cst34] = 3
+                    durable_cst_val = sc.dcp(bv.durable_cst[tx_effective])
+                    durable_cst1 = tx_effective[durable_cst_val == 1]
+                    durable_cst3 = tx_effective[durable_cst_val == 3]
+                    bv.cst[durable_cst1] = 1
+                    bv.cst[durable_cst3] = 3
 
                     # Update symptomatic and clearance times
                     bv.infected[tx_effective] = False
@@ -302,13 +298,12 @@ class lbp_treatment(ss.Intervention):
     def p_tx_effectiveness(self, sim, uids):
         # Get the efficacy based on stable CST
         bv = sim.diseases.bv
-        stable_cst_val = bv.stable_cst[uids]
+        durable_cst_val = bv.durable_cst[uids]
         p_tx_effect = np.zeros_like(uids, dtype=float)
 
         # Apply the treatment response probabilities based on current CST
-        p_tx_effect[stable_cst_val == 1] = self.pars.tx_effectiveness["stable_cst1"]
-        p_tx_effect[stable_cst_val == 3] = self.pars.tx_effectiveness["stable_cst3"]
-        p_tx_effect[stable_cst_val == 4] = self.pars.tx_effectiveness["stable_cst4"]
+        p_tx_effect[durable_cst_val == 1] = self.pars.tx_effectiveness["durable_cst1"]
+        p_tx_effect[durable_cst_val == 3] = self.pars.tx_effectiveness["durable_cst3"]
 
         return p_tx_effect
 
@@ -352,16 +347,15 @@ class lbp_treatment(ss.Intervention):
                 cst4=0.0,  # Proportion of agents with CST 4 who respond to treatment
             ),
             tx_effectiveness=dict(
-                stable_cst1=1,  # Effectiveness of treatment in agents with stable CST 1
-                stable_cst3=0.95,  # Effectiveness of treatment in agents with stable CST 3
-                stable_cst4=0.5,  # Effectiveness of treatment in agents with stable CST 4
+                durable_cst1=1,  # Effectiveness of treatment in agents with stable CST 1
+                durable_cst3=0.75,  # Effectiveness of treatment in agents with stable CST 3
             ),
             rr_douching=1,  # Relative risk of stably transitioning to CST 1 due to douching
             rr_poor_menstrual_hygiene=1,  # Relative risk of stably transitioning to CST 1 due to poor menstrual hygiene
             basal_crispatus=ss.bernoulli(
                 p=0.95
             ),  # Probability of establishing basal crispatus among responders
-            baseline_dur_stable_cst_change=ss.months(
+            baseline_dur_durable_cst_change=ss.months(
                 12
             ),  # Duration of stable CST change - based on preliminary LACTIN V results
         )
@@ -414,21 +408,21 @@ class lbp_treatment(ss.Intervention):
         douching and menstrual hygiene practices for individual agents.
         """
         # Baseline duration for  given CST state
-        dur_stable_cst_change = np.full_like(
-            uids, fill_value=self.pars.baseline_dur_stable_cst_change, dtype=float
+        dur_durable_cst_change = np.full_like(
+            uids, fill_value=self.pars.baseline_dur_durable_cst_change, dtype=float
         )
         # Adjust duration based on agent-specific characteristics
         douching = self.sim.diseases.bv.douching[uids]
         poor_hygiene = self.sim.diseases.bv.poor_menstrual_hygiene[uids]
-        dur_stable_cst_change[
+        dur_durable_cst_change[
             douching
         ] *= self.pars.rr_douching  # halves the duration of stable CST change
-        dur_stable_cst_change[
+        dur_durable_cst_change[
             poor_hygiene
         ] *= (
             self.pars.rr_poor_menstrual_hygiene
         )  # halves the duration of stable CST change
-        return dur_stable_cst_change
+        return dur_durable_cst_change
 
     def step(self):
         # Reset list of just treated agents
@@ -454,12 +448,12 @@ class lbp_treatment(ss.Intervention):
                 if len(tx_effective):
                     basal_crispatus = self.pars.basal_crispatus.filter(tx_effective)
                     bv.basal_crispatus[basal_crispatus] = True
-                    bv.stable_cst[tx_effective] = 1
+                    bv.durable_cst[tx_effective] = 1
                     bv.cst[tx_effective] = 1
-                    dur_stable_cst_change = self.tx_cst1_change_duration(tx_effective)
-                    bv.ti_return_stable_cst[tx_effective] = np.fmax(
-                        np.round(self.ti + dur_stable_cst_change),
-                        bv.ti_return_stable_cst[tx_effective],
+                    dur_durable_cst_change = self.tx_cst1_change_duration(tx_effective)
+                    bv.ti_return_durable_cst[tx_effective] = np.fmax(
+                        np.round(self.ti + dur_durable_cst_change),
+                        bv.ti_return_durable_cst[tx_effective],
                     )
             # Identify agents who have completed treatment
             done_treated = (self.on_tx & (self.ti_treated < self.ti)).uids
@@ -480,7 +474,7 @@ class prevent_BV(ss.Intervention):
             rr_douching=0.5,  # Relative risk of stably transitioning to CST 1 due to douching
             rr_poor_menstrual_hygiene=0.5,  # Relative risk of stably transitioning to CST 1 due to poor menstrual hygiene
             p_tx_effectiveness=ss.bernoulli(p=0.95),
-            dur_stable_cst_change=ss.months(6),  # Duration of stable CST change
+            dur_durable_cst_change=ss.months(6),  # Duration of stable CST change
         ),
         self.update_pars(pars, **kwargs)
         self.eligibility = eligibility
@@ -497,21 +491,21 @@ class prevent_BV(ss.Intervention):
         douching and menstrual hygiene practices for individual agents.
         """
         # Baseline duration for  given CST state
-        dur_stable_cst_change = np.full_like(
-            uids, fill_value=self.pars.dur_stable_cst_change, dtype=float
+        dur_durable_cst_change = np.full_like(
+            uids, fill_value=self.pars.dur_durable_cst_change, dtype=float
         )
         # # Adjust duration based on agent-specific characteristics
         # douching = self.sim.diseases.bv.douching[uids]
         # poor_hygiene = self.sim.diseases.bv.poor_menstrual_hygiene[uids]
-        # dur_stable_cst_change[
+        # dur_durable_cst_change[
         #     douching
         # ] *= self.pars.rr_douching  # halves the duration of stable CST change
-        # dur_stable_cst_change[
+        # dur_durable_cst_change[
         #     poor_hygiene
         # ] *= (
         #     self.pars.rr_poor_menstrual_hygiene
         # )  # halves the duration of stable CST change
-        return dur_stable_cst_change
+        return dur_durable_cst_change
 
     def init_results(self):
         super().init_results()
@@ -556,18 +550,18 @@ class prevent_BV(ss.Intervention):
                 tx_effective = self.pars.p_tx_effectiveness.filter(responders)
 
                 if len(tx_effective):
-                    bv.stable_cst[tx_effective] = (
+                    bv.durable_cst[tx_effective] = (
                         1  # Set stable CST to 1 for those who are effectively treated
                     )
                     bv.cst[tx_effective] = (
                         1  # Set current CST to 1 for those who are effectively treated
                     )
-                    dur_stable_cst_change = self.cst1_change_duration(tx_effective)
+                    dur_durable_cst_change = self.cst1_change_duration(tx_effective)
                     # maximum of existing date and new date except for np.nan
 
-                    bv.ti_return_stable_cst[tx_effective] = np.fmax(
-                        np.round(self.ti + dur_stable_cst_change),
-                        bv.ti_return_stable_cst[tx_effective],
+                    bv.ti_return_durable_cst[tx_effective] = np.fmax(
+                        np.round(self.ti + dur_durable_cst_change),
+                        bv.ti_return_durable_cst[tx_effective],
                     )
                     self.results["new_doses"][self.ti] += len(seeks_care)
                     self.results["new_treated"][self.ti] += len(seeks_care)

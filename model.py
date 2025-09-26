@@ -46,12 +46,6 @@ def make_vmb(pars=None, time_units=None):
     """Make VMB arguments for sim"""
     vmb_pars = sc.mergedicts(
         dict(
-            sexual_transmission=True,
-            beta_m2c=0,
-            rel_beta_f2m=2,
-            beta_m2f=ss.permonth(0.19),
-            rr_concurrency=1,
-            beta=dict(structuredsexual=[1, 1], maternal=[0, 0]),
             p_douching=ss.bernoulli(
                 p=0.35
             ),  # https://pmc.ncbi.nlm.nih.gov/articles/PMC9635115/#:~:text=Results%3A

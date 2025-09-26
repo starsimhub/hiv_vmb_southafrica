@@ -18,14 +18,12 @@ import sciris as sc
 import stisim as sti
 import pandas as pd
 from model import make_sim
-import pylab as pl
-import numpy as np
 
 # Run settings
 debug = (
     False  # If True, this will do smaller runs that can be run locally for debugging
 )
-n_trials = [1500, 20][debug]  # How many trials to run for calibration
+n_trials = [1500, 10][debug]  # How many trials to run for calibration
 n_workers = [100, 1][debug]  # How many cores to use
 study_name = "vmb_calib"
 storage = f"sqlite:///{study_name}.db?timeout=120"  # raises busy timeout to avoid workers writing at the same time
@@ -91,17 +89,16 @@ def build_sim(sim, calib_pars, **kwargs):
                 if k in hiv.pars:
                     hiv.pars[k] = v
             hiv.pars[k] = v
-        elif k == "mtz_responders_stablecst4":  # MTZ parameters
-            mtz.pars["responders"]["stable_cst4"] = v
+        elif k == "mtz_responders_durablecst4":  # MTZ parameters
+            mtz.pars["responders"]["durable_cst3"] = v
         else:
             raise NotImplementedError(f"Parameter {k} not recognized")
 
-    # Calculate CST III and CST IV stable distributions
-    if "vmb_stable_cst_distribution_cst1" in calib_pars:
-        cst1 = calib_pars.pop("vmb_stable_cst_distribution_cst1")["value"]
-        cst3 = 0.7 * (1 - cst1)
-        cst4 = 1 - cst1 - cst3
-        calib_pars["vmb_stable_cst_distribution"] = {"value": [cst1, cst3, cst4]}
+    # Calculate CST I/III durable distributions
+    if "vmb_durable_cst_distribution_cst1" in calib_pars:
+        cst1 = calib_pars.pop("vmb_durable_cst_distribution_cst1")["value"]
+        cst3 = 1 - cst1
+        calib_pars["vmb_durable_cst_distribution"] = {"value": [cst1, cst3]}
 
     return sim
 
@@ -123,9 +120,10 @@ def run_calibration(
         nw_f2_conc=dict(low=0.01, high=0.8, guess=0.518),
         nw_m2_conc=dict(low=0.2, high=0.9, guess=0.403),
         nw_p_pair_form=dict(low=0.1, high=0.9, guess=0.19),
-        vmb_beta_m2f=dict(low=0.001, high=0.05, guess=0.004),
         vmb_p_cst_change_cst3=dict(low=0.01, high=0.1, guess=0.05),
-        mtz_responders_stablecst4=dict(low=0.1, high=0.9, guess=0.5),
+        vmb_durable_cst_distribution_cst1=dict(low=0.2, high=0.5, guess=0.3),
+        vmb_rr_sex=dict(low=1.2, high=2, guess=1.5),
+        mtz_responders_durablecst4=dict(low=0.5, high=0.9, guess=0.75),
     )
 
     # Make the sim
@@ -138,18 +136,17 @@ def run_calibration(
     sim = make_sim(**sim_kwargs)
     data = pd.read_csv("data/southafrica_calib_data.csv")
 
-    data = data.drop(
-        columns=[
-            "n_alive",
-            "hiv_prevalence_15_49",
-        ]
-    )
+    # subset data to start in 2000
+    data = data[data["time"] >= 2000].reset_index(drop=True)
+
+    data = data.drop(columns=["n_alive", "hiv_prevalence_15_49", "hiv_new_deaths"])
 
     extra_results = [
         "hiv_n_diagnosed",
         "hiv_n_on_art",
         "n_alive",
         "hiv_prevalence_15_49",
+        "hiv_new_deaths",
     ]
 
     # Make the calibration
@@ -180,9 +177,9 @@ def run_calibration(
 
 
 if __name__ == "__main__":
-    today = "sep25"
+    today = "sep26"
     do_shrink = False
-    filename = "results/southafrica_calib_BV_sep25.obj"
+    filename = f"results/southafrica_calib_BV_{today}.obj"
     sim2, calib2 = run_calibration(
         n_trials=n_trials,
         n_workers=n_workers,
