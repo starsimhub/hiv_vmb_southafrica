@@ -253,7 +253,7 @@ class Pregnancy(ss.Pregnancy):
             bv.cst[refractory_uids] = 4
             bv.set_prognoses(refractory_uids, new_cst=4)
             bv.durable_cst[refractory_uids] = (
-                4  # Set stable CST to 4 for postpartum women
+                3  # Set stable CST to 3 for postpartum women
             )
             bv.ti_return_durable_cst[refractory_uids] = np.round(
                 self.ti + dur_refractory

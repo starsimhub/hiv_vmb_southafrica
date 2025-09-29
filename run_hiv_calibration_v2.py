@@ -89,7 +89,7 @@ def build_sim(sim, calib_pars, **kwargs):
                 if k in hiv.pars:
                     hiv.pars[k] = v
             hiv.pars[k] = v
-        elif k == "mtz_responders_durablecst4":  # MTZ parameters
+        elif k == "mtz_responders_durablecst3":  # MTZ parameters
             mtz.pars["responders"]["durable_cst3"] = v
         else:
             raise NotImplementedError(f"Parameter {k} not recognized")
@@ -112,18 +112,18 @@ def run_calibration(
     calib_pars = dict(
         hiv_beta=dict(low=0.01, high=0.1, guess=0.046),
         nw_prop_f0=dict(low=0.7, high=0.95, guess=0.823),
-        nw_prop_f2=dict(low=0.01, high=0.1, guess=0.064),
+        nw_prop_f2=dict(low=0.05, high=0.1, guess=0.064),
         nw_prop_m0=dict(low=0.7, high=0.95, guess=0.88),
         nw_prop_m2=dict(low=0.01, high=0.1, guess=0.065),
         nw_f1_conc=dict(low=0.01, high=0.3, guess=0.198),
         nw_m1_conc=dict(low=0.01, high=0.3, guess=0.111),
         nw_f2_conc=dict(low=0.01, high=0.8, guess=0.518),
         nw_m2_conc=dict(low=0.2, high=0.9, guess=0.403),
-        nw_p_pair_form=dict(low=0.1, high=0.9, guess=0.19),
-        vmb_p_cst_change_cst3=dict(low=0.01, high=0.1, guess=0.05),
-        vmb_durable_cst_distribution_cst1=dict(low=0.05, high=0.3, guess=0.1),
+        nw_p_pair_form=dict(low=0.1, high=0.5, guess=0.19),
+        vmb_p_cst_change_cst3=dict(low=0.005, high=0.1, guess=0.05),
+        vmb_durable_cst_distribution_cst1=dict(low=0.05, high=0.2, guess=0.1),
         vmb_rr_sex=dict(low=1.2, high=2.5, guess=1.5),
-        mtz_responders_durablecst4=dict(low=0.5, high=0.9, guess=0.75),
+        mtz_responders_durablecst3=dict(low=0.5, high=0.9, guess=0.75),
     )
 
     # Make the sim
