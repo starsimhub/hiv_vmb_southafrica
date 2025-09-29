@@ -22,20 +22,20 @@ class calibresults(ss.Analyzer):
         super().init_results()
         results = [
             ss.Result(
-                "cst1_prevalence_hiv_neg",
-                label="CST I prevalence in HIV negative",
+                "cst1_prevalence",
+                label="CST I prevalence",
                 scale=False,
                 summarize_by="mean",
             ),
             ss.Result(
-                "cst3_prevalence_hiv_neg",
-                label="CST III prevalence in HIV negative",
+                "cst3_prevalence",
+                label="CST III prevalence",
                 scale=False,
                 summarize_by="mean",
             ),
             ss.Result(
-                "cst4_prevalence_hiv_neg",
-                label="CST4 prevalence in HIV negative",
+                "cst4_prevalence",
+                label="CST4 prevalence",
                 scale=False,
                 summarize_by="mean",
             ),
@@ -58,20 +58,20 @@ class calibresults(ss.Analyzer):
                 summarize_by="mean",
             ),
             ss.Result(
-                "cst4_incidence_hiv_pos",
-                label="CST 4 incidence in HIV positive women each month",
+                "cst4_incidence",
+                label="CST 4 incidence in each month",
                 scale=False,
                 summarize_by="mean",
             ),
             ss.Result(
-                "cst4_incidence_3m_hiv_neg",
-                label="CST 4 incidence at 3m post MTZ in HIV negative CST 3/4",
+                "cst4_incidence_3m",
+                label="CST 4 incidence at 3m post MTZ",
                 scale=False,
                 summarize_by="mean",
             ),
             ss.Result(
-                "cst4_prevalence_6m_hiv_neg",
-                label="CST 4 prevalence at 6m post MTZ in HIV negative CST 3/4",
+                "cst4_prevalence_6m",
+                label="CST 4 prevalence at 6m post MTZ",
                 scale=False,
                 summarize_by="mean",
             ),
@@ -93,39 +93,35 @@ class calibresults(ss.Analyzer):
             return sc.safedivide(n_num, n_denom)
 
         # CST prevalence in HIV negative & positive women
-        self.results["cst1_prevalence_hiv_neg"][ti] = cond_prob(
-            vmb.cst1, (people.female & ~hiv.infected & age_group_15_49)
+        self.results["cst1_prevalence"][ti] = cond_prob(
+            vmb.cst1, (people.female & age_group_15_49)
         )
-        self.results["cst3_prevalence_hiv_neg"][ti] = cond_prob(
-            vmb.cst3, (people.female & ~hiv.infected & age_group_15_49)
+        self.results["cst3_prevalence"][ti] = cond_prob(
+            vmb.cst3, (people.female & age_group_15_49)
         )
-        self.results["cst4_prevalence_hiv_neg"][ti] = cond_prob(
-            vmb.cst4, (people.female & ~hiv.infected & age_group_15_49)
+        self.results["cst4_prevalence"][ti] = cond_prob(
+            vmb.cst4, (people.female & age_group_15_49)
         )
         # self.results['cst4_prevalence_hiv_pos'][ti] = cond_prob(vmb.cst4, (people.female & hiv.infected & age_group_15_49))
 
-        # BV incidence/prevalence post MTZ HIV negative
-        treated = (
-            (vmb.ti_treated == ti) & people.female & ~hiv.infected & age_group_15_49
-        )
+        # BV incidence/prevalence post MTZ
+        treated = (vmb.ti_treated == ti) & people.female & age_group_15_49
         self.treated[treated] = True
         self.treated_ti[treated] = ti
 
         for followup, result_key in zip(
-            [3, 6], ["cst4_incidence_3m_hiv_neg", "cst4_prevalence_6m_hiv_neg"]
+            [3, 6], ["cst4_incidence_3m", "cst4_prevalence_6m"]
         ):
             treated_then = (self.treated_ti == (ti - followup)) & self.treated
             prevalence = cond_prob(vmb.cst4, treated_then)
             self.results[result_key][ti] = prevalence
 
-        # CST 4 incidence in HIV positive women on monthly basis
-        at_risk = np.count_nonzero(
-            people.female & hiv.infected & ~vmb.cst4 & age_group_15_49
-        )
+        # CST 4 incidence on monthly basis
+        at_risk = np.count_nonzero(people.female & ~vmb.cst4 & age_group_15_49)
         new_cases = np.count_nonzero(
-            (vmb.ti_infected == ti) & people.female & hiv.infected & age_group_15_49
+            (vmb.ti_infected == ti) & people.female & age_group_15_49
         )
-        self.results["cst4_incidence_hiv_pos"][ti] = sc.safedivide(new_cases, at_risk)
+        self.results["cst4_incidence"][ti] = sc.safedivide(new_cases, at_risk)
 
         # HIV incidence in BV positive and negative women
         new_cases_bv_pos = np.count_nonzero(

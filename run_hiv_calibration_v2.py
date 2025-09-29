@@ -23,7 +23,7 @@ from model import make_sim
 debug = (
     False  # If True, this will do smaller runs that can be run locally for debugging
 )
-n_trials = [1500, 10][debug]  # How many trials to run for calibration
+n_trials = [2000, 10][debug]  # How many trials to run for calibration
 n_workers = [100, 1][debug]  # How many cores to use
 study_name = "vmb_calib"
 storage = f"sqlite:///{study_name}.db?timeout=120"  # raises busy timeout to avoid workers writing at the same time
@@ -121,8 +121,8 @@ def run_calibration(
         nw_m2_conc=dict(low=0.2, high=0.9, guess=0.403),
         nw_p_pair_form=dict(low=0.1, high=0.9, guess=0.19),
         vmb_p_cst_change_cst3=dict(low=0.01, high=0.1, guess=0.05),
-        vmb_durable_cst_distribution_cst1=dict(low=0.2, high=0.5, guess=0.3),
-        vmb_rr_sex=dict(low=1.2, high=2, guess=1.5),
+        vmb_durable_cst_distribution_cst1=dict(low=0.05, high=0.3, guess=0.1),
+        vmb_rr_sex=dict(low=1.2, high=2.5, guess=1.5),
         mtz_responders_durablecst4=dict(low=0.5, high=0.9, guess=0.75),
     )
 
@@ -177,7 +177,7 @@ def run_calibration(
 
 
 if __name__ == "__main__":
-    today = "sep26"
+    today = "sep29"
     do_shrink = False
     filename = f"results/southafrica_calib_BV_{today}.obj"
     sim2, calib2 = run_calibration(

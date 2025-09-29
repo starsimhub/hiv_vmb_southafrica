@@ -250,23 +250,23 @@ class BV(sti.BaseSTI):
         # Use sexual network to determine sex risk
         # TODO: figure out how to incorporate condom use and circumcision!
         f_uids = self._get_fuids()
-        for net in self.sim.networks:
+        for _, net in self.sim.networks.items():
             if isinstance(net, ss.SexualNetwork):
                 n_partners = net.partners[f_uids]
                 risk = self.pars.rr_sex * n_partners
                 self.rel_sus[f_uids[risk > 0]] *= risk[risk > 0]
 
-        # cst3_uids = self.cst3.uids
-        # for _, net in self.sim.networks.items():
-        #     if isinstance(net, ss.SexualNetwork):  # Skip networks that are not sexual
+        not_bv_uids = self.bv_sus().uids
+        for _, net in self.sim.networks.items():
+            if isinstance(net, ss.SexualNetwork):  # Skip networks that are not sexual
 
-        #         # Find partners of uncircumcised men
-        #         uncirc = (~self.circumcised).uids
-        #         f_partners = ss.uids(net.find_contacts(uncirc))
+                # Find partners of uncircumcised men
+                uncirc = (~self.circumcised).uids
+                f_partners = ss.uids(net.find_contacts(uncirc))
 
-        #         # Find women who are CST3 and have an uncircumcised partner
-        #         cst3_uncirc = f_partners & cst3_uids
-        #         self.rel_sus[cst3_uncirc] *= self.pars.rr_uncircumcised
+                # Find women who are susceptible to BV and have an uncircumcised partner
+                f_partner_uncirc = f_partners.intersect(not_bv_uids)
+                self.rel_sus[f_partner_uncirc] *= self.pars.rr_uncircumcised
 
         #         if "condom" in net.edges:
         #             print(

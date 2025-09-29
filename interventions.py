@@ -230,6 +230,7 @@ class treat_BV(ss.Intervention):
                 # Add all agents who have completed treatment to the list of just treated
                 self.just_treated = seeks_care
                 self.ti_treated[seeks_care] = self.ti
+                bv.ti_treated[seeks_care] = self.ti
                 self.on_tx[seeks_care] = True
                 self.results["new_doses"][self.ti] += (
                     len(seeks_care) * self.pars.tx_doses
