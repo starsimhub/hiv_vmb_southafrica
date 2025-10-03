@@ -72,6 +72,7 @@ class BVPars(sti.BaseSTIPars):
         )
         self.rr_sex = 1.28  # TODO: figure out this value
         self.p_circumcised = ss.bernoulli(0.4)  # Proportion of men who are circumcised
+        self.p_condom = ss.bernoulli(0.3)  # Proportion of acts with condom usage
         self.rr_uncircumcised = 4.0  # RR insertive sex with uncircumcised penis, from best GOF Kenya Calibration
         self.or_ptb = {  # PTB https://www.frontiersin.org/journals/public-health/articles/10.3389/fpubh.2020.567885/full
             1: 3,  # First trimester study on CST IV and sPTB: https://pmc.ncbi.nlm.nih.gov/articles/PMC8117784/
@@ -249,29 +250,30 @@ class BV(sti.BaseSTI):
 
         # Use sexual network to determine sex risk
         # TODO: figure out how to incorporate condom use and circumcision!
-        f_uids = self._get_fuids()
-        for _, net in self.sim.networks.items():
-            if isinstance(net, ss.SexualNetwork):
-                n_partners = net.partners[f_uids]
-                risk = self.pars.rr_sex * n_partners
-                self.rel_sus[f_uids[risk > 0]] *= risk[risk > 0]
-
         not_bv_uids = self.bv_sus().uids
         for _, net in self.sim.networks.items():
-            if isinstance(net, ss.SexualNetwork):  # Skip networks that are not sexual
+            if isinstance(net, ss.SexualNetwork):
+                # First filter to women with at least one sexual partner
+                not_bv_sexually_active = not_bv_uids[net.partners[not_bv_uids] > 0]
+                n_partners = net.partners[not_bv_sexually_active]
 
+                # Pull out concurrent partners
+                concurrent = not_bv_sexually_active[n_partners > 1]
+                # if len(concurrent):
+                #     print("iamhere")
                 # Find partners of uncircumcised men
                 uncirc = (~self.circumcised).uids
+
                 f_partners = ss.uids(net.find_contacts(uncirc))
+                condoms = self.pars.p_condom.filter(not_bv_sexually_active)
 
                 # Find women who are susceptible to BV and have an uncircumcised partner
-                f_partner_uncirc = f_partners.intersect(not_bv_uids)
-                self.rel_sus[f_partner_uncirc] *= self.pars.rr_uncircumcised
+                f_partner_uncirc = f_partners.intersect(not_bv_sexually_active)
+                f_partner_circ = np.setdiff1d(not_bv_sexually_active, f_partner_uncirc)
 
-        #         if "condom" in net.edges:
-        #             print(
-        #                 "WARNING: condom adjustment not implemented without sexual transmission."
-        #             )
+                self.rel_sus[condoms] *= self.pars.eff_condom
+                self.rel_sus[f_partner_uncirc] *= self.pars.rr_uncircumcised
+                self.rel_sus[f_partner_circ] *= self.pars.rr_sex
         return
 
     def set_rel_sus(self):
@@ -336,6 +338,7 @@ class BV(sti.BaseSTI):
     def clear_infection(self, uids):
         """Clear infection"""
         # First we need to determine where they are going, which depends upon stable CST state
+        clearing_bv_uids = uids[self.cst[uids] == 4]
         durable_cst1 = uids.intersect(self.durable_cst1)
         durable_cst3 = uids.intersect(self.durable_cst3)
         self.cst[durable_cst1] = self.pars.spontaneous_clearance.durable_cst1
@@ -345,7 +348,10 @@ class BV(sti.BaseSTI):
         self.ti_clearance[uids] = self.ti
         self.symptomatic[uids] = False
         self.asymptomatic[uids] = False
-        self.update_pregnancy(uids, cleared=True)
+        if len(clearing_bv_uids):
+            self.update_pregnancy(
+                clearing_bv_uids, cleared=True
+            )  # TODO: check this for women who are "clearing" infection but actually going from CST3 to 1
 
     def update_pregnancy(self, uids, cleared=False):
         pregnancy = self.sim.demographics.pregnancy
@@ -386,7 +392,8 @@ class BV(sti.BaseSTI):
 
         # Return to stable CST states
         new_cleared = (self.ti_clearance <= ti).uids
-        self.clear_infection(new_cleared)
+        if len(new_cleared):
+            self.clear_infection(new_cleared)
 
         # transient stable cst state change
         new_stable = (self.ti_return_durable_cst <= ti).uids

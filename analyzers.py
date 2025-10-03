@@ -70,6 +70,18 @@ class calibresults(ss.Analyzer):
                 summarize_by="mean",
             ),
             ss.Result(
+                "cst4_incidence_3m_sexually_active",
+                label="CST 4 incidence at 3m post MTZ among sexually active",
+                scale=False,
+                summarize_by="mean",
+            ),
+            ss.Result(
+                "cst4_incidence_3m_sexually_inactive",
+                label="CST 4 incidence at 3m post MTZ among sexually inactive",
+                scale=False,
+                summarize_by="mean",
+            ),
+            ss.Result(
                 "cst4_prevalence_6m",
                 label="CST 4 prevalence at 6m post MTZ",
                 scale=False,
@@ -105,6 +117,7 @@ class calibresults(ss.Analyzer):
         # self.results['cst4_prevalence_hiv_pos'][ti] = cond_prob(vmb.cst4, (people.female & hiv.infected & age_group_15_49))
 
         # BV incidence/prevalence post MTZ
+
         treated = (vmb.ti_treated == ti) & people.female & age_group_15_49
         self.treated[treated] = True
         self.treated_ti[treated] = ti
@@ -115,6 +128,18 @@ class calibresults(ss.Analyzer):
             treated_then = (self.treated_ti == (ti - followup)) & self.treated
             prevalence = cond_prob(vmb.cst4, treated_then)
             self.results[result_key][ti] = prevalence
+            if followup == 3:
+                # Find people with current partners
+                sexually_active = people.structuredsexual.partners > 0
+                incidence_active = cond_prob(vmb.cst4, treated_then & sexually_active)
+                self.results["cst4_incidence_3m_sexually_active"][ti] = incidence_active
+
+                incidence_inactive = cond_prob(
+                    vmb.cst4, treated_then & ~sexually_active
+                )
+                self.results["cst4_incidence_3m_sexually_inactive"][
+                    ti
+                ] = incidence_inactive
 
         # CST 4 incidence on monthly basis
         at_risk = np.count_nonzero(people.female & ~vmb.cst4 & age_group_15_49)
