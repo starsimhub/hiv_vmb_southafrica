@@ -81,7 +81,6 @@ def make_sim_components(
     hiv_pars=None,
     mtz_pars=None,
     nw_pars=None,
-    hiv_enabled=False,
     art_coverage=None,
     connector_pars=None,
 ):
@@ -133,38 +132,25 @@ def make_sim_components(
     ####################################################################################################################
     vmb = make_vmb(vmb_pars, time_units)
     diseases = [vmb]
-    if hiv_enabled:
-        hiv = make_hiv(hiv_pars, time_units)
-        diseases.append(hiv)
+    hiv = make_hiv(hiv_pars, time_units)
+    diseases.append(hiv)
 
     ####################################################################################################################
     # Connectors
     ####################################################################################################################
     connectors = []
-    if hiv_enabled:
-        connector = hiv_bv(
-            hiv_module=hiv, bv_module=vmb, pars=connector_pars, **time_units
-        )
-        connectors.append(connector)
+    connector = hiv_bv(hiv_module=hiv, bv_module=vmb, pars=connector_pars, **time_units)
+    connectors.append(connector)
 
     ####################################################################################################################
     # Interventions and analyzers
     ####################################################################################################################
-    if hiv_enabled:
-        intvs = make_intvs(
-            mtz_pars=mtz_pars,
-            art_coverage=art_coverage,
-            time_units=time_units,
-            year_end=stop,
-        )
-    else:
-        intvs = [
-            treat_BV(
-                name="mtz",
-                pars=mtz_pars,
-                **time_units,
-            )
-        ]
+    intvs = make_intvs(
+        mtz_pars=mtz_pars,
+        art_coverage=art_coverage,
+        time_units=time_units,
+        year_end=stop,
+    )
 
     analyzers = [calibresults()]
 
@@ -201,7 +187,6 @@ def run_sim(
             n_agents=n_agents,
             start=1990,
             stop=2025,
-            hiv_enabled=True,
             hiv_pars=hiv_pars,
             nw_pars=nw_pars,
             vmb_pars=vmb_pars,
@@ -632,7 +617,6 @@ def parameter_sweep(
                 n_agents=n_agents,
                 start=1990,
                 stop=2025,
-                hiv_enabled=True,
                 hiv_pars=calib_pars["hiv_pars"],
                 nw_pars=calib_pars["nw_pars"],
                 vmb_pars=calib_pars["vmb_pars"],
