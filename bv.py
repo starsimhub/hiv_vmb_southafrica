@@ -13,7 +13,7 @@ class BVPars(sti.BaseSTIPars):
 
         # Transmission
         self.eff_condom = 0.45  # Condom effectiveness in reducing BV risk https://journals.lww.com/epidem/Fulltext/2007/11000/Condom_Use_and_its_Association_With_Bacterial.9.aspx
-        self.p_symp = sc.objdict(  # Probability of symptomatic BV for women given stable CST state
+        self.p_symp = sc.objdict(  # Probability of symptomatic BV for women given durable CST state
             durable_cst1=ss.bernoulli(p=0.8),
             durable_cst3=ss.bernoulli(p=0.7),
         )
@@ -23,10 +23,10 @@ class BVPars(sti.BaseSTIPars):
         self.durable_cst_distribution = ss.choice(
             [1, 3], p=[0.30, 0.70]
         )  # Distribution of durable CST states https://microbiomejournal.biomedcentral.com/articles/10.1186/s40168-021-01096-9
-        self.dur2clear = sc.objdict(  # Time until transitioning back to stable CST state
+        self.dur2clear = sc.objdict(  # Time until transitioning back to durable CST state
             cst3=ss.uniform(ss.weeks(1), ss.weeks(18)),  #
-            cst4=ss.uniform(
-                ss.weeks(5), ss.weeks(50)
+            cst4=ss.lognorm_im(
+                ss.months(2.03), ss.months(1.78)
             ),  # Natural clearance https://www.sciencedirect.com/science/article/abs/pii/S0002937803010421?via%3Dihub
             male=ss.uniform(ss.weeks(1), ss.weeks(18)),
         )
@@ -37,18 +37,17 @@ class BVPars(sti.BaseSTIPars):
             )
         )
         self.basal_crispatus = sc.objdict(
-            durable_cst1=1,  # Probability of basal crispatus in stable CST1
-            durable_cst3=0.25,  # Probability of basal crispatus in stable CST3
+            durable_cst1=1,  # Probability of basal crispatus in durable CST1
+            durable_cst3=0.25,  # Probability of basal crispatus in durable CST3
         )
-        self.dur_presymp = ss.uniform(ss.weeks(1), ss.weeks(2))
         self.p_spontaneous = ss.bernoulli(
             p=0.1
         )  # Placeholder for probability of spontaneous transition to worse CST state (overwritten)
         self.rr_durable_cst1 = (
-            0.1  # Relative risk of CST transition for those in stable CST 1
+            0.1  # Relative risk of CST transition for those in durable CST 1
         )
         self.rr_durable_cst3 = (
-            1  # Relative risk of CST transition for those in stable CST 3 (reference)
+            1  # Relative risk of CST transition for those in durable CST 3 (reference)
         )
 
         self.p_cst_change = sc.objdict(
@@ -383,13 +382,6 @@ class BV(sti.BaseSTI):
         self.rel_sus[:] = 1
         self.rel_trans[:] = 1
 
-        # Presymptomatic -> symptomatic
-        new_symptomatic = (self.asymptomatic & (self.ti_symptomatic <= ti)).uids
-        if len(new_symptomatic):
-            self.asymptomatic[new_symptomatic] = False
-            self.symptomatic[new_symptomatic] = True
-            self.ti_symptomatic[new_symptomatic] = ti
-
         # Return to stable CST states
         new_cleared = (self.ti_clearance <= ti).uids
         if len(new_cleared):
@@ -412,7 +404,7 @@ class BV(sti.BaseSTI):
 
     def set_symptoms(self, uids):
         p = self.pars
-        self.asymptomatic[uids] = True
+
         durable_cst1 = uids.intersect(self.durable_cst1)
         durable_cst3 = uids.intersect(self.durable_cst3)
         for cst_uids, cst in zip(
@@ -420,14 +412,11 @@ class BV(sti.BaseSTI):
             ["durable_cst1", "durable_cst3"],
         ):
             if len(cst_uids):
-                symp, asymp = p.p_symp[cst].split(cst_uids)
-                dur_presymp = self.pars.dur_presymp.rvs(symp)
-                self.ti_symptomatic[symp] = self.ti_cst_change[symp] + dur_presymp
-                dur = self.pars.dur2clear["cst4"].rvs(symp)
-                self.ti_clearance[symp] = dur + dur_presymp + self.ti_cst_change[symp]
-                dur = self.pars.dur2clear["cst4"].rvs(asymp)
-                self.ti_clearance[asymp] = dur + self.ti_cst_change[asymp]
-                # self.results.new_symptomatic[self.ti] += len(symp)
+                symp = p.p_symp[cst].filter(cst_uids)
+                self.symptomatic[symp] = True
+                self.ti_symptomatic[symp] = self.ti
+                dur = self.pars.dur2clear["cst4"].rvs(cst_uids)
+                self.ti_clearance[cst_uids] = dur + self.ti_cst_change[cst_uids]
 
         return
 
