@@ -50,16 +50,19 @@ def make_vmb(pars=None, time_units=None):
     """Make VMB arguments for sim"""
     vmb_pars = sc.mergedicts(
         dict(
-            p_douching=ss.bernoulli(
-                p=0.35
-            ),  # https://pmc.ncbi.nlm.nih.gov/articles/PMC9635115/#:~:text=Results%3A
-            p_poor_menstrual_hygiene=ss.bernoulli(
-                p=0.32
-            ),  # https://pmc.ncbi.nlm.nih.gov/articles/PMC7158143/
+            p_douching=ss.bernoulli(p=0.0),
+            p_poor_menstrual_hygiene=ss.bernoulli(p=0.0),
             p_circumcised=ss.bernoulli(
                 p=0.45
             ),  # https://pophealthmetrics.biomedcentral.com/articles/10.1186/s12963-016-0073-5/tables/1
             durable_cst_distribution=ss.choice([1, 3], p=[0.15, 0.85]),
+            dur2clear=sc.objdict(
+                cst3=ss.uniform(ss.weeks(1), ss.weeks(18)),  #
+                cst4=ss.lognorm_im(
+                    2.03, 1.78
+                ),  # Natural clearance https://www.sciencedirect.com/science/article/abs/pii/S0002937803010421?via%3Dihub
+                male=ss.uniform(ss.weeks(1), ss.weeks(18)),
+            ),
             **time_units,
         ),
         pars,
