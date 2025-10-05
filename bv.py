@@ -13,10 +13,7 @@ class BVPars(sti.BaseSTIPars):
 
         # Transmission
         self.eff_condom = 0.45  # Condom effectiveness in reducing BV risk https://journals.lww.com/epidem/Fulltext/2007/11000/Condom_Use_and_its_Association_With_Bacterial.9.aspx
-        self.p_symp = sc.objdict(  # Probability of symptomatic BV for women given durable CST state
-            durable_cst1=ss.bernoulli(p=0.8),
-            durable_cst3=ss.bernoulli(p=0.7),
-        )
+        self.p_symp = ss.bernoulli(p=0.8)
         self.init_prev = ss.bernoulli(
             p=0.23
         )  # Initial prevalence of BV (https://www.who.int/news-room/fact-sheets/detail/bacterial-vaginosis)
@@ -69,7 +66,7 @@ class BVPars(sti.BaseSTIPars):
         self.rr_poor_menstrual_hygiene = (
             4.1  # Poor menstrual hygiene - pulled from best GOF Kenya Calibration
         )
-        self.rr_sex = 1.28  # TODO: figure out this value
+        self.rr_sex = 1.28  # Increased risk of BV for sexually active women (relative to women with no sexual activity)
         self.p_circumcised = ss.bernoulli(0.4)  # Proportion of men who are circumcised
         self.p_condom = ss.bernoulli(0.3)  # Proportion of acts with condom usage
         self.rr_uncircumcised = 4.0  # RR insertive sex with uncircumcised penis, from best GOF Kenya Calibration
@@ -214,7 +211,7 @@ class BV(sti.BaseSTI):
         cst = self.pars.durable_cst_distribution.rvs(f_uids)
         self.cst[f_uids] = cst
         self.durable_cst[f_uids] = cst
-        self.orig_durable_cst[f_uids] = self.durable_cst[f_uids]
+        self.orig_durable_cst[f_uids] = sc.dcp(self.durable_cst[f_uids])
         self.set_basal_crispatus(upper_age=upper_age)
 
         return
@@ -404,24 +401,17 @@ class BV(sti.BaseSTI):
 
     def set_symptoms(self, uids):
         p = self.pars
-
-        durable_cst1 = uids.intersect(self.durable_cst1)
-        durable_cst3 = uids.intersect(self.durable_cst3)
-        for cst_uids, cst in zip(
-            [durable_cst1, durable_cst3],
-            ["durable_cst1", "durable_cst3"],
-        ):
-            if len(cst_uids):
-                symp = p.p_symp[cst].filter(cst_uids)
-                self.symptomatic[symp] = True
-                self.ti_symptomatic[symp] = self.ti
-                dur = self.pars.dur2clear["cst4"].rvs(cst_uids)
-                self.ti_clearance[cst_uids] = dur + self.ti_cst_change[cst_uids]
+        symp = p.p_symp.filter(uids)
+        self.symptomatic[symp] = True
+        self.ti_symptomatic[symp] = self.ti
+        dur = p.dur2clear["cst4"].rvs(uids)
+        self.ti_clearance[uids] = dur + self.ti_cst_change[uids]
 
         return
 
     def set_duration(self, uids, cst=3):
-        dur = self.pars.dur2clear[f"cst{cst}"].rvs(uids)
+        p = self.pars
+        dur = p.dur2clear[f"cst{cst}"].rvs(uids)
         self.ti_clearance[uids] = dur + self.ti_cst_change[uids]
         return
 
