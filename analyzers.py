@@ -340,20 +340,14 @@ class cohort_tracker(ss.Analyzer):
                 summarize_by="sum",
             ),
             ss.Result(
-                "stablecst1_prevalence",
-                label="Stable CST 1 prevalence",
+                "durablecst1_prevalence",
+                label="Durable CST 1 prevalence",
                 scale=False,
                 summarize_by="mean",
             ),
             ss.Result(
-                "stablecst3_prevalence",
-                label="Stable CST 3 prevalence",
-                scale=False,
-                summarize_by="mean",
-            ),
-            ss.Result(
-                "stablecst4_prevalence",
-                label="Stable CST 4 prevalence",
+                "durablecst3_prevalence",
+                label="Durable CST 3 prevalence",
                 scale=False,
                 summarize_by="mean",
             ),
@@ -378,19 +372,13 @@ class cohort_tracker(ss.Analyzer):
             ),
             ss.Result(
                 "ptb_prevalence_cst1",
-                label="PTB prevalence in stable CST 1",
+                label="PTB prevalence in durable CST 1",
                 scale=False,
                 summarize_by="mean",
             ),
             ss.Result(
                 "ptb_prevalence_cst3",
-                label="PTB prevalence in stable CST 3",
-                scale=False,
-                summarize_by="mean",
-            ),
-            ss.Result(
-                "ptb_prevalence_cst4",
-                label="PTB prevalence in stable CST 4",
+                label="PTB prevalence in durable CST 3",
                 scale=False,
                 summarize_by="mean",
             ),
@@ -471,9 +459,8 @@ class cohort_tracker(ss.Analyzer):
             deliveries = pregnancy.ti_delivery == (self.ti + 1)
             ptb_deliveries = pregnant & ptbs & deliveries
             vmb = self.sim.diseases.bv
-            stable_cst4 = vmb.stable_cst4
-            stable_cst3 = vmb.stable_cst3
-            stable_cst1 = vmb.stable_cst1
+            durable_cst3 = vmb.durable_cst3
+            durable_cst1 = vmb.durable_cst1
 
             # HIV infections
             hiv = self.sim.diseases.hiv
@@ -485,18 +472,15 @@ class cohort_tracker(ss.Analyzer):
                     new_hiv_infections & self.treated
                 )
 
-                # Stable CST distribution in CST 3 and CST 4
+                # Durable CST distribution in CST 3 and CST 4
                 cst1 = vmb.cst1
                 cst4 = vmb.cst4
                 cst3 = vmb.cst3
-                self.results["stablecst1_prevalence"][ti] = cond_prob(
-                    stable_cst1, self.treated
+                self.results["durablecst1_prevalence"][ti] = cond_prob(
+                    durable_cst1, self.treated
                 )
-                self.results["stablecst3_prevalence"][ti] = cond_prob(
-                    stable_cst3, self.treated
-                )
-                self.results["stablecst4_prevalence"][ti] = cond_prob(
-                    stable_cst4, self.treated
+                self.results["durablecst3_prevalence"][ti] = cond_prob(
+                    durable_cst3, self.treated
                 )
                 self.results["cst1_prevalence"][ti] = cond_prob(cst1, self.treated)
                 self.results["cst3_prevalence"][ti] = cond_prob(cst3, self.treated)
@@ -526,78 +510,53 @@ class cst_distribution(ss.Analyzer):
         super().init_results()
         results = [
             ss.Result(
-                "stablecst1_prevalence",
-                label="Stable CST 1 prevalence",
+                "durablecst1_prevalence",
+                label="Durable CST 1 prevalence",
                 scale=False,
             ),
             ss.Result(
-                "stablecst3_prevalence",
-                label="Stable CST 3 prevalence",
+                "durablecst3_prevalence",
+                label="Durable CST 3 prevalence",
                 scale=False,
             ),
             ss.Result(
-                "stablecst4_prevalence",
-                label="Stable CST 4 prevalence",
+                "durablecst1_prevalence_cst4",
+                label="Durable CST 1 prevalence in BV",
                 scale=False,
             ),
             ss.Result(
-                "stablecst1_prevalence_cst4",
-                label="Stable CST 1 prevalence in BV",
+                "durablecst3_prevalence_cst4",
+                label="Durable CST 3 prevalence in BV",
                 scale=False,
             ),
             ss.Result(
-                "stablecst3_prevalence_cst4",
-                label="Stable CST 3 prevalence in BV",
+                "durablecst1_prevalence_sympcst4",
+                label="Durable CST 1 prevalence in Symptomatic BV",
                 scale=False,
             ),
             ss.Result(
-                "stablecst4_prevalence_cst4",
-                label="Stable CST4 prevalence in BV",
+                "durablecst3_prevalence_sympcst4",
+                label="Durable CST 3 prevalence in Symptomatic BV",
                 scale=False,
             ),
             ss.Result(
-                "stablecst1_prevalence_sympcst4",
-                label="Stable CST 1 prevalence in Symptomatic BV",
+                "durablecst1_prevalence_asympcst4",
+                label="Durable CST 1 prevalence in Asymptomatic BV",
                 scale=False,
             ),
             ss.Result(
-                "stablecst3_prevalence_sympcst4",
-                label="Stable CST 3 prevalence in Symptomatic BV",
+                "durablecst3_prevalence_asympcst4",
+                label="Durable CST 3 prevalence in Asymptomatic BV",
                 scale=False,
             ),
             ss.Result(
-                "stablecst4_prevalence_sympcst4",
-                label="Stable CST4 prevalence in Symptomatic BV",
+                "durablecst1_prevalence_cst3",
+                label="Durable CST 1 prevalence in CST3",
                 scale=False,
             ),
             ss.Result(
-                "stablecst1_prevalence_asympcst4",
-                label="Stable CST 1 prevalence in Asymptomatic BV",
-                scale=False,
-            ),
-            ss.Result(
-                "stablecst3_prevalence_asympcst4",
-                label="Stable CST 3 prevalence in Asymptomatic BV",
-                scale=False,
-            ),
-            ss.Result(
-                "stablecst4_prevalence_asympcst4",
-                label="Stable CST4 prevalence in Asymptomatic BV",
-                scale=False,
-            ),
-            ss.Result(
-                "stablecst1_prevalence_cst3",
-                label="Stable CST 1 prevalence in CST3",
-                scale=False,
-            ),
-            ss.Result(
-                "stablecst3_prevalence_cst3",
-                label="Stable CST 3 prevalence in CST3",
-                scale=False,
-            ),
-            ss.Result(
-                "stablecst4_prevalence_cst3",
-                label="Stable CST4 prevalence in CST3",
+                "durablecst3_prevalence_cst3",
+                label="Durable CST 3 prevalence in CST3",
                 scale=False,
             ),
         ]
@@ -618,42 +577,32 @@ class cst_distribution(ss.Analyzer):
             n_denom = np.count_nonzero(denom)
             return sc.safedivide(n_num, n_denom)
 
-        # Stable CST distribution in CST 3 and CST 4
+        # Durable CST distribution in CST 3 and CST 4
         cst4 = vmb.cst4
         asymp_bv = vmb.cst4 & vmb.asymptomatic
         symp_bv = vmb.cst4 & vmb.symptomatic
         cst3 = vmb.cst3
-        stable_cst4 = vmb.stable_cst4
-        stable_cst3 = vmb.stable_cst3
-        stable_cst1 = vmb.stable_cst1
+        durable_cst1 = vmb.durable_cst1
+        durable_cst3 = vmb.durable_cst3
 
-        self.results["stablecst1_prevalence_cst4"][ti] = cond_prob(stable_cst1, cst4)
-        self.results["stablecst3_prevalence_cst4"][ti] = cond_prob(stable_cst3, cst4)
-        self.results["stablecst4_prevalence_cst4"][ti] = cond_prob(stable_cst4, cst4)
+        self.results["durablecst1_prevalence_cst4"][ti] = cond_prob(durable_cst1, cst4)
+        self.results["durablecst3_prevalence_cst4"][ti] = cond_prob(durable_cst3, cst4)
 
-        self.results["stablecst1_prevalence_sympcst4"][ti] = cond_prob(
-            stable_cst1, symp_bv
+        self.results["durablecst1_prevalence_sympcst4"][ti] = cond_prob(
+            durable_cst1, symp_bv
         )
-        self.results["stablecst3_prevalence_sympcst4"][ti] = cond_prob(
-            stable_cst3, symp_bv
-        )
-        self.results["stablecst4_prevalence_sympcst4"][ti] = cond_prob(
-            stable_cst4, symp_bv
+        self.results["durablecst3_prevalence_sympcst4"][ti] = cond_prob(
+            durable_cst3, symp_bv
         )
 
-        self.results["stablecst1_prevalence_asympcst4"][ti] = cond_prob(
-            stable_cst1, asymp_bv
+        self.results["durablecst1_prevalence_asympcst4"][ti] = cond_prob(
+            durable_cst1, asymp_bv
         )
-        self.results["stablecst3_prevalence_asympcst4"][ti] = cond_prob(
-            stable_cst3, asymp_bv
-        )
-        self.results["stablecst4_prevalence_asympcst4"][ti] = cond_prob(
-            stable_cst4, asymp_bv
+        self.results["durablecst3_prevalence_asympcst4"][ti] = cond_prob(
+            durable_cst3, asymp_bv
         )
 
-        self.results["stablecst1_prevalence_cst3"][ti] = cond_prob(stable_cst1, cst3)
-        self.results["stablecst3_prevalence_cst3"][ti] = cond_prob(stable_cst3, cst3)
-        self.results["stablecst4_prevalence_cst3"][ti] = cond_prob(stable_cst4, cst3)
-        self.results["stablecst1_prevalence"][ti] = cond_prob(stable_cst1, women)
-        self.results["stablecst3_prevalence"][ti] = cond_prob(stable_cst3, women)
-        self.results["stablecst4_prevalence"][ti] = cond_prob(stable_cst4, women)
+        self.results["durablecst1_prevalence_cst3"][ti] = cond_prob(durable_cst1, cst3)
+        self.results["durablecst3_prevalence_cst3"][ti] = cond_prob(durable_cst3, cst3)
+        self.results["durablecst1_prevalence"][ti] = cond_prob(durable_cst1, women)
+        self.results["durablecst3_prevalence"][ti] = cond_prob(durable_cst3, women)
