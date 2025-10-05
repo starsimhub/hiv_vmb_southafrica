@@ -448,6 +448,8 @@ def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
 
     calib = sc.loadobj(f"results/{calib_file}.obj")
     calib_pars = load_calib_pars(calib, i=0)
+    calib_pars["vmb_pars"]["p_cst_change"]["cst3"] = 0.06
+    calib_pars["vmb_pars"]["rr_sex"] = 2.0
     vmb_pars = calib_pars["vmb_pars"]
     nw_pars = calib_pars["nw_pars"]
     mtz_pars = calib_pars["mtz_pars"]
