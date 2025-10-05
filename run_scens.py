@@ -6,7 +6,6 @@ import numpy as np
 from model import make_sim_components, load_calib_pars
 from interventions import treat_BV, lbp_treatment, prevent_BV
 from analyzers import cst_distribution, cohort_tracker, pregnancy_tracker, cst_tracker
-import analyzers as an  # rel_sus rel_trans patch for bug
 import matplotlib
 
 matplotlib.use("Agg")
@@ -214,7 +213,7 @@ def run_single_pregnant_cohort_scenarios(calib_file=None, n_agents=10e3):
         (sim.demographics.pregnancy.ti_pregnant == sim.ti)
     ).uids
 
-    sim_args["analyzers"][1].pars["who_to_track"] = pregnant_women
+    sim_args["analyzers"] += [cohort_tracker(who_to_track=pregnant_women)]
 
     lbp_eligibility = lambda sim: sim.interventions["mtz pregnant"].just_treated
 
@@ -479,8 +478,7 @@ def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
             ((sim.people.age >= age_range[0]) & (sim.people.age < age_range[1])).uids,
         )
     )
-
-    sim_args["analyzers"][1].pars["who_to_track"] = inclusion_criteria
+    sim_args["analyzers"] += [cohort_tracker(who_to_track=inclusion_criteria)]
 
     # Define eligibility criteria
     lbp_eligibility = lambda sim: sim.interventions["mtz"].just_treated
@@ -763,9 +761,13 @@ def run_simple_sim(use_calib=True, calib_file=None, n_agents=50e3):
     ).uids
     lbp_treated = lambda sim: sim.interventions["lbp"].just_treated
 
-    sim_args["analyzers"][1].pars["start_year"] = 2010
-    cst_analyzer = an.cst_tracker(who_to_track=lbp_treated)
-    sim_args["analyzers"] += [cst_analyzer]
+    cohort_tracker_analyzer = cohort_tracker(start_year=2010)
+    cst_analyzer = cst_tracker(who_to_track=lbp_treated)
+    sim_args["analyzers"] += [
+        cohort_tracker_analyzer,
+        cst_analyzer,
+        pregnancy_tracker(),
+    ]
 
     lbp_eligibility = lambda sim: sim.interventions["mtz"].just_treated
 
@@ -790,9 +792,9 @@ def run_simple_sim(use_calib=True, calib_file=None, n_agents=50e3):
     sim = ss.Sim(sim_args)
     sim.run()
 
-    cst_tracker = sim.analyzers["cst_tracker"].df
+    cst_tracker_res = sim.analyzers["cst_tracker"].df
     plot_cst_sankey(
-        cst_tracker,
+        cst_tracker_res,
         output_file="figures/cst_dynamics_post_lbp_50_6m.html",
         title=f"CST Transitions Across Years,\n Women treated with LBP (50% efficacy, 6m duration)",  # Random Sample of 18-45 yo women",
     )
@@ -1553,8 +1555,8 @@ if __name__ == "__main__":
     run_single = True
     n_agents = 300e3
 
-    calib_file = "southafrica_calib_BV_sep29"
-    sim = run_simple_sim(use_calib=True, calib_file=calib_file, n_agents=10e3)
+    # calib_file = "southafrica_calib_BV_sep29"
+    # sim = run_simple_sim(use_calib=True, calib_file=calib_file, n_agents=10e3)
 
     if do_run:
         calib_file = "southafrica_calib_BV_sep29"
