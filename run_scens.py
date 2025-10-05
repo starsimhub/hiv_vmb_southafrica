@@ -1549,11 +1549,11 @@ if __name__ == "__main__":
 
     do_run = True
     do_load = False
-    today = "oct4"
-    run_pregnant = False
+    today = "oct5"
+    run_pregnant = True
     run_population = False
     run_single = True
-    n_agents = 300e3
+    n_agents = 200e3
 
     # calib_file = "southafrica_calib_BV_sep29"
     # sim = run_simple_sim(use_calib=True, calib_file=calib_file, n_agents=10e3)
@@ -1579,7 +1579,7 @@ if __name__ == "__main__":
 
     elif do_load:
         if run_population:
-            today = "sep1"
+            today = "oct4"
             sims = sc.loadobj(f"results/sims_population_{today}.obj")
             save_sim_results(sims, today)
             process_sim_results(sims, today=today)
@@ -1589,15 +1589,15 @@ if __name__ == "__main__":
             filestem = ""
             # today = "aug30_sweep"
 
-            today = "sep16"
-            filestem = "pregnant_"
+            today = "oct4"
+            # filestem = "pregnant_"
             sims = sc.loadobj(f"results/sims_single_year_{filestem}{today}.obj")
             plot_cohort_sims(sims, today, filestem=filestem)
 
-            today = "sep16"
-            filestem = ""
-            sims = sc.loadobj(f"results/sims_single_year_{filestem}{today}.obj")
-            plot_cohort_sims(sims, today, filestem=filestem)
+            # today = "oct4"
+            # filestem = ""
+            # sims = sc.loadobj(f"results/sims_single_year_{filestem}{today}.obj")
+            # plot_cohort_sims(sims, today, filestem=filestem)
 
         # sims = sc.loadobj(f"results/sens_{today}.obj")
         # process_sim_results(sims, today=today)
