@@ -238,43 +238,11 @@ class treat_BV(ss.Intervention):
                 self.results["new_treated"][self.ti] += len(seeks_care)
                 responders = self.responder.uids.intersect(seeks_care)
                 tx_effective = self.p_tx_effectiveness.filter(responders)
-                # Process each CST state
+
                 if len(tx_effective):
-                    # Get the stable CST values for the treated agents
-                    durable_cst_val = sc.dcp(bv.durable_cst[tx_effective])
-                    durable_cst1 = tx_effective[durable_cst_val == 1]
-                    durable_cst3 = tx_effective[durable_cst_val == 3]
-                    bv.cst[durable_cst1] = 1
-                    bv.cst[durable_cst3] = 3
-
-                    # Update symptomatic and clearance times
-                    bv.infected[tx_effective] = False
-                    bv.susceptible[tx_effective] = True
-                    bv.symptomatic[tx_effective] = False
-                    bv.asymptomatic[tx_effective] = False
-                    bv.ti_clearance[tx_effective] = np.nan
-
-                    # Update pregnancy module
-                    if "pregnancy" in self.sim.demographics:
-
-                        # Pull out women who are pregnant and have been treated
-                        cst_pregnant_uids = tx_effective[
-                            self.sim.demographics.pregnancy.pregnant[tx_effective]
-                        ]
-
-                        # Find women who were going to have PTBs
-                        ptb_change = cst_pregnant_uids[
-                            self.sim.demographics.pregnancy.ptb[cst_pregnant_uids]
-                        ]
-                        if len(ptb_change):
-                            # print(
-                            #     f"Updating PTB outcomes for {len(ptb_change)} women who were going to have PTBs prior to BV tx."
-                            # )
-                            # Update prognoses for those destined to have PTBs
-                            self.sim.demographics.pregnancy.set_prognoses(
-                                ptb_change, bv_update=True, resample=True
-                            )
-                        self.sim.demographics.pregnancy.rel_sus_ptb[tx_effective] = 1
+                    bv.clear_infection(
+                        tx_effective
+                    )  # Clear BV infection (also updates pregnancy module if needed)
 
         # Identify agents who have completed treatment
         done_treated = (self.on_tx & (self.ti_treated < self.ti)).uids
@@ -340,7 +308,7 @@ class lbp_treatment(ss.Intervention):
             stop_year=None,  # Day to stop treatment
             p_seek_care=ss.bernoulli(
                 p=0.9
-            ),  # Percentage of eligibility women (just got MTZ) who get LBP
+            ),  # Percentage of eligible women (just got MTZ) who get LBP
             tx_doses=14,  # Number of doses of treatment administered (2x/day for 7 days)
             responders=dict(
                 cst1=1,  # Proportion of agents with CST 1 who respond to treatment
@@ -415,14 +383,8 @@ class lbp_treatment(ss.Intervention):
         # Adjust duration based on agent-specific characteristics
         douching = self.sim.diseases.bv.douching[uids]
         poor_hygiene = self.sim.diseases.bv.poor_menstrual_hygiene[uids]
-        dur_durable_cst_change[
-            douching
-        ] *= self.pars.rr_douching  # halves the duration of stable CST change
-        dur_durable_cst_change[
-            poor_hygiene
-        ] *= (
-            self.pars.rr_poor_menstrual_hygiene
-        )  # halves the duration of stable CST change
+        dur_durable_cst_change[douching] *= self.pars.rr_douching
+        dur_durable_cst_change[poor_hygiene] *= self.pars.rr_poor_menstrual_hygiene
         return dur_durable_cst_change
 
     def step(self):
@@ -472,8 +434,8 @@ class prevent_BV(ss.Intervention):
             start_year=0,  # Day to start prevention
             stop_year=None,  # Day to stop prevention
             p_seek_care=ss.bernoulli(p=0.9),  # Distribution of care-seeking behavior
-            rr_douching=0.5,  # Relative risk of stably transitioning to CST 1 due to douching
-            rr_poor_menstrual_hygiene=0.5,  # Relative risk of stably transitioning to CST 1 due to poor menstrual hygiene
+            rr_douching=1,  # Relative risk of stably transitioning to CST 1 due to douching
+            rr_poor_menstrual_hygiene=1,  # Relative risk of stably transitioning to CST 1 due to poor menstrual hygiene
             p_tx_effectiveness=ss.bernoulli(p=0.95),
             dur_durable_cst_change=ss.months(6),  # Duration of stable CST change
         ),
@@ -552,7 +514,7 @@ class prevent_BV(ss.Intervention):
 
                 if len(tx_effective):
                     bv.durable_cst[tx_effective] = (
-                        1  # Set stable CST to 1 for those who are effectively treated
+                        1  # Set durable CST to 1 for those who are effectively treated
                     )
                     bv.cst[tx_effective] = (
                         1  # Set current CST to 1 for those who are effectively treated
