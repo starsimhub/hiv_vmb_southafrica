@@ -210,6 +210,11 @@ class treat_BV(ss.Intervention):
         super().init_pre(sim)
         return
 
+    def init_post(self):
+        super().init_post()
+        self.set_responders()  # Set responders at the start of the intervention
+        return
+
     def check_eligibility(self):
         if self.eligibility is None:
             return (self.sim.diseases.bv.ti_symptomatic == self.ti).uids
@@ -221,7 +226,9 @@ class treat_BV(ss.Intervention):
         # Reset list of just treated agents
         self.just_treated = ss.uids()
         bv = self.sim.diseases.bv
-        self.set_responders()  # Set responders at each step (in case of new agents or stable cst has changed)
+        # upper_age = self.t.dt.years  # TODO this looks wrong!
+        # self.set_responders(upper_age=upper_age)  # Set responders for new agents
+        self.set_responders()
         if self.pars.stop_year >= self.ti >= self.pars.start_year:
             # Identify eligible agents for treatment
             eligible_inds = self.check_eligibility()
@@ -414,9 +421,9 @@ class lbp_treatment(ss.Intervention):
                     bv.durable_cst[tx_effective] = 1
                     bv.cst[tx_effective] = 1
                     dur_durable_cst_change = self.tx_cst1_change_duration(tx_effective)
-                    bv.ti_return_durable_cst[tx_effective] = np.fmax(
-                        np.round(self.ti + dur_durable_cst_change),
-                        bv.ti_return_durable_cst[tx_effective],
+                    # ASSUME THAT TREATMENT REPLACES ANY EXISTING DURATION
+                    bv.ti_return_durable_cst[tx_effective] = np.round(
+                        self.ti + dur_durable_cst_change
                     )
             # Identify agents who have completed treatment
             done_treated = (self.on_tx & (self.ti_treated < self.ti)).uids

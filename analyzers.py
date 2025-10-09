@@ -223,7 +223,7 @@ class cst_tracker(ss.Analyzer):
             if len(who_to_track) > 0:
                 bv = self.sim.diseases.bv
                 cst = bv.cst[who_to_track]
-                self.df[ti - self.pars.start_year] = np.nan
+                # self.df[ti - self.pars.start_year] = np.nan
                 self.df.loc[who_to_track, ti - self.pars.start_year] = cst
 
 
@@ -289,7 +289,7 @@ class pregnancy_tracker(ss.Analyzer):
         if len(delivered_today) > 0:
             self.refractory[delivered_today] = True
             self.ti_refractory_end[delivered_today] = np.round(
-                self.ti + self.pars.dur_refractory
+                self.ti + self.pars.dur_refractory.value
             )
 
         postpartum_uids = self.refractory.uids
@@ -456,7 +456,7 @@ class cohort_tracker(ss.Analyzer):
             pregnancy = self.sim.demographics.pregnancy
             pregnant = pregnancy.pregnant
             ptbs = pregnancy.ptb
-            deliveries = pregnancy.ti_delivery == (self.ti + 1)
+            deliveries = pregnancy.ti_delivery == (ti + 1)
             ptb_deliveries = pregnant & ptbs & deliveries
             vmb = self.sim.diseases.bv
             durable_cst3 = vmb.durable_cst3
@@ -464,7 +464,7 @@ class cohort_tracker(ss.Analyzer):
 
             # HIV infections
             hiv = self.sim.diseases.hiv
-            new_hiv_infections = hiv.ti_infected == self.ti
+            new_hiv_infections = hiv.ti_infected == ti
 
             if len(self.treated.uids):
 

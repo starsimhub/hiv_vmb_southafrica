@@ -20,7 +20,7 @@ def make_hiv(hiv_pars=None, time_units=None):
     """Make HIV arguments for sim"""
     hiv_pars = sc.mergedicts(
         dict(
-            beta_m2f=ss.permonth(0.045),
+            beta_m2f=ss.permonth(0.03),
             beta_m2c=ss.permonth(0.2),
             eff_condom=0.95,
             rel_init_prev=0.02,
@@ -46,6 +46,11 @@ def make_vmb(pars=None, time_units=None):
                 p=0.45
             ),  # https://pophealthmetrics.biomedcentral.com/articles/10.1186/s12963-016-0073-5/tables/1
             durable_cst_distribution=ss.choice([1, 3], p=[0.15, 0.85]),
+            rr_sex=2,
+            p_cst_change=sc.objdict(
+                cst1=0.1,  # Probability of transition from CST 1 to CST 3
+                cst3=0.06,  # Probability of transition from CST 3 to CST 4
+            ),
             dur2clear=sc.objdict(
                 cst3=ss.uniform(ss.weeks(1), ss.weeks(18)),  #
                 cst4=ss.lognorm_im(

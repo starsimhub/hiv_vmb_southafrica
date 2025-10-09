@@ -255,6 +255,7 @@ class Pregnancy(ss.Pregnancy):
             bv.durable_cst[refractory_uids] = (
                 3  # Set stable CST to 3 for postpartum women
             )
+            # ASSUME POST-PARTUM PERIOD REPLACES ANY EXISTING DURATION OF DURABLE CST CHANGE
             bv.ti_return_durable_cst[refractory_uids] = np.round(
                 self.ti + dur_refractory
             )  # Set time to return to stable CST after end of refractory period

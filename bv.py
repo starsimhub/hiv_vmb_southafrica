@@ -100,16 +100,16 @@ class BV(sti.BaseSTI):
             ss.FloatArr(
                 "ti_return_durable_cst",
                 default=np.nan,
-                label="Time of return to original stable CST",
+                label="Time of return to original durable CST",
             ),
             ss.BoolArr("douching", label="Douching"),
             ss.BoolArr("poor_menstrual_hygiene", label="Poor menstrual hygiene"),
             ss.BoolArr("condom_use", label="Consistent Condom use"),
             ss.BoolArr("circumcised", label="Circumcised"),
             ss.FloatArr("cst", default=np.nan, label="Current CST"),
-            ss.FloatArr("durable_cst", default=np.nan, label="Stable CST"),
+            ss.FloatArr("durable_cst", default=np.nan, label="Durable CST"),
             ss.FloatArr(
-                "orig_durable_cst", default=np.nan, label="Original stable CST"
+                "orig_durable_cst", default=np.nan, label="Original durable CST"
             ),
             ss.BoolArr(
                 "basal_crispatus", default=False, label="Basal crispatus levels"
@@ -184,13 +184,13 @@ class BV(sti.BaseSTI):
     @staticmethod
     def p_basal_crispatus(self, sim, uids):
         """
-        Calculate the probability of having basal crispatus based on stable CST.
+        Calculate the probability of having basal crispatus based on Durable CST.
         """
 
         durable_cst_val = self.durable_cst[uids]
         p_basal_crispatus = np.zeros_like(uids, dtype=float)
 
-        # Apply the response probabilities based on stable CST
+        # Apply the response probabilities based on durable CST
         p_basal_crispatus[durable_cst_val == 1] = self.pars.basal_crispatus[
             "durable_cst1"
         ]
@@ -333,7 +333,7 @@ class BV(sti.BaseSTI):
 
     def clear_infection(self, uids):
         """Clear infection"""
-        # First we need to determine where they are going, which depends upon stable CST state
+        # First we need to determine where they are going, which depends upon durable CST state
         clearing_bv_uids = uids[self.cst[uids] == 4]
         durable_cst1 = uids.intersect(self.durable_cst1)
         durable_cst3 = uids.intersect(self.durable_cst3)
@@ -379,16 +379,16 @@ class BV(sti.BaseSTI):
         self.rel_sus[:] = 1
         self.rel_trans[:] = 1
 
-        # Return to stable CST states
+        # Return to durable CST states
         new_cleared = (self.ti_clearance <= ti).uids
         if len(new_cleared):
             self.clear_infection(new_cleared)
 
-        # transient stable cst state change
-        new_stable = (self.ti_return_durable_cst <= ti).uids
-        if len(new_stable):
-            self.durable_cst[new_stable] = self.orig_durable_cst[new_stable]
-            self.ti_return_durable_cst[new_stable] = np.nan  # Reset
+        # transient durable cst state change
+        new_durable = (self.ti_return_durable_cst <= ti).uids
+        if len(new_durable):
+            self.durable_cst[new_durable] = self.orig_durable_cst[new_durable]
+            self.ti_return_durable_cst[new_durable] = np.nan  # Reset
 
         return
 

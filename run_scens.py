@@ -7,6 +7,7 @@ from model import make_sim_components, load_calib_pars
 from interventions import treat_BV, lbp_treatment, prevent_BV
 from analyzers import cst_distribution, cohort_tracker, pregnancy_tracker, cst_tracker
 import matplotlib
+from plot_utils import plot_cst_sankey
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -184,17 +185,7 @@ def run_scenarios(use_calib=True, calib_file=None, stop_year=None, n_agents=10e3
     return simulations
 
 
-def run_single_pregnant_cohort_scenarios(calib_file=None, n_agents=10e3):
-    if calib_file is None:
-        calib_file = "southafrica_calib_BV_may29"
-
-    calib = sc.loadobj(f"results/{calib_file}.obj")
-    calib_pars = load_calib_pars(calib, i=0)
-    vmb_pars = calib_pars["vmb_pars"]
-    nw_pars = calib_pars["nw_pars"]
-    mtz_pars = calib_pars["mtz_pars"]
-    hiv_pars = calib_pars["hiv_pars"]
-    del calib
+def run_single_pregnant_cohort_scenarios(calib_pars, n_agents=10e3):
 
     end_year = 2035
     # Create sim base
@@ -202,12 +193,9 @@ def run_single_pregnant_cohort_scenarios(calib_file=None, n_agents=10e3):
         n_agents=n_agents,
         start=1990,
         stop=end_year,
-        vmb_pars=vmb_pars,
-        nw_pars=nw_pars,
-        mtz_pars=mtz_pars,
-        hiv_pars=hiv_pars,
+        **calib_pars,
     )
-
+    mtz_pars = calib_pars["mtz_pars"]
     # Define eligibility criteria / who to track
     pregnant_women = lambda sim: (
         (sim.demographics.pregnancy.ti_pregnant == sim.ti)
@@ -280,16 +268,13 @@ def run_single_pregnant_cohort_scenarios(calib_file=None, n_agents=10e3):
     return simulations
 
 
-def run_population_scenarios(calib_file=None, n_agents=10e3):
-    if calib_file is None:
-        calib_file = "southafrica_calib_BV_may29"
-    calib = sc.loadobj(f"results/{calib_file}.obj")
-    calib_pars = load_calib_pars(calib, i=0)
+def run_population_scenarios(calib_pars, n_agents=10e3):
+
     vmb_pars = calib_pars["vmb_pars"]
     nw_pars = calib_pars["nw_pars"]
     mtz_pars = calib_pars["mtz_pars"]
     hiv_pars = calib_pars["hiv_pars"]
-    del calib
+    connector_pars = calib_pars["connector_pars"]
 
     soc_coverage = 0.3
     anc_coverage = 0.72  # from lauren: WHO observatory data that I pulled down last year (or earlier this year?) and SA is at 72% screened and treated in ANC for syphilis
@@ -328,6 +313,7 @@ def run_population_scenarios(calib_file=None, n_agents=10e3):
         nw_pars=nw_pars,
         mtz_pars=mtz_pars,
         hiv_pars=hiv_pars,
+        connector_pars=connector_pars,
     )
 
     # Define eligibility criteria
@@ -441,32 +427,15 @@ def run_population_scenarios(calib_file=None, n_agents=10e3):
     return simulations
 
 
-def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
-    if calib_file is None:
-        calib_file = "southafrica_calib_BV_may29"
+def run_single_cohort_scenarios(calib_pars, n_agents=10e3):
 
-    calib = sc.loadobj(f"results/{calib_file}.obj")
-    calib_pars = load_calib_pars(calib, i=0)
-    calib_pars["vmb_pars"]["p_cst_change"]["cst3"] = 0.06
-    calib_pars["vmb_pars"]["rr_sex"] = 2.0
-    vmb_pars = calib_pars["vmb_pars"]
-    nw_pars = calib_pars["nw_pars"]
-    mtz_pars = calib_pars["mtz_pars"]
-    hiv_pars = calib_pars["hiv_pars"]
-    connector_pars = calib_pars["connector_pars"]
-    del calib
-
-    end_year = 2035
+    end_year = 2030
     # Create sim base
     sim_args = make_sim_components(
         n_agents=n_agents,
         start=1990,
         stop=end_year,
-        vmb_pars=vmb_pars,
-        nw_pars=nw_pars,
-        mtz_pars=mtz_pars,
-        hiv_pars=hiv_pars,
-        connector_pars=connector_pars,
+        **calib_pars,
     )
     # sim_args["demographics"][0].pars["p_ptb"] = 0.09
 
@@ -495,8 +464,8 @@ def run_single_cohort_scenarios(calib_file=None, n_agents=10e3):
         name="lbp",
     )
 
-    duration = [6, 12, 24, 120]  # Only used for LBP
-    lbp_durable_cst3_eff = [0.3, 0.5, 0.7, 0.9]  # Only used for LBP
+    duration = [3, 6, 12, 24]  # Only used for LBP
+    lbp_durable_cst3_eff = [0.5, 0.7, 0.9]  # Only used for LBP
     simulations = {}
 
     sims = sc.autolist()
@@ -724,42 +693,19 @@ def run_hiv_sim(calib_file=None, n_agents=50e3):
     return simulations
 
 
-def run_simple_sim(use_calib=True, calib_file=None, n_agents=50e3):
-    if use_calib:
-        if calib_file is None:
-            calib_file = "southafrica_calib_BV_may29"
+def run_simple_sim(calib_pars, n_agents=50e3):
 
-        calib = sc.loadobj(f"results/{calib_file}.obj")
-        calib_pars = load_calib_pars(calib, i=0)
-        vmb_pars = calib_pars["vmb_pars"]
-        nw_pars = calib_pars["nw_pars"]
-        mtz_pars = calib_pars["mtz_pars"]
-        del calib
-
-    else:
-        vmb_pars = None
-        mtz_pars = None
-
-    # mtz_pars["responders"]["stable_cst4"] = 1  # Test setting MTZ responders to 100%
     # Create sim base
     sim_args = make_sim_components(
         n_agents=n_agents,
         start=2010,
         stop=2026,
-        vmb_pars=vmb_pars,
-        nw_pars=nw_pars,
-        mtz_pars=mtz_pars,
+        **calib_pars,
     )
     # sim_args["demographics"][0].pars["p_ptb"] = 0.09
 
-    age_range = (18, 45)
-
-    females_18_45 = lambda sim: (
-        (sim.people.female)
-        & (sim.people.age >= age_range[0])
-        & (sim.people.age < age_range[1])
-    ).uids
     lbp_treated = lambda sim: sim.interventions["lbp"].just_treated
+    lbp_eligibility = lambda sim: sim.interventions["mtz"].just_treated
 
     cohort_tracker_analyzer = cohort_tracker(start_year=2010)
     cst_analyzer = cst_tracker(who_to_track=lbp_treated)
@@ -768,8 +714,7 @@ def run_simple_sim(use_calib=True, calib_file=None, n_agents=50e3):
         cst_analyzer,
         pregnancy_tracker(),
     ]
-
-    lbp_eligibility = lambda sim: sim.interventions["mtz"].just_treated
+    sim_args["demographics"][0].pars["burnin"] = False
 
     # Define interventions
     lbp = lbp_treatment(
@@ -781,17 +726,17 @@ def run_simple_sim(use_calib=True, calib_file=None, n_agents=50e3):
         eligibility=lbp_eligibility,
         name="lbp",
     )
+
     eff = 0.5
     dur = 6
     lbp.pars["tx_effectiveness"]["durable_cst3"] = eff
     lbp.pars["baseline_dur_durable_cst_change"] = ss.months(dur)
     sim_args["interventions"] += [lbp]
 
-    # sim_args["analyzers"] += [pregnancy_tracker()]
-    sim_args["demographics"][0].pars["burnin"] = False
+    sim_args["analyzers"] += [pregnancy_tracker()]
+
     sim = ss.Sim(sim_args)
     sim.run()
-
     cst_tracker_res = sim.analyzers["cst_tracker"].df
     plot_cst_sankey(
         cst_tracker_res,
@@ -824,9 +769,9 @@ def run_simple_sim(use_calib=True, calib_file=None, n_agents=50e3):
     ptb_prevalence_cst3 = np.mean(simres.pregnancy_ptb_prevalence_cst3)
     ptb_prevalence_cst4 = np.mean(simres.pregnancy_ptb_prevalence_cst4)
 
-    ptb_prevalence_orig_cst1 = np.mean(simres.pregnancy_ptb_prevalence_orig_cst1)
-    ptb_prevalence_orig_cst3 = np.mean(simres.pregnancy_ptb_prevalence_orig_cst3)
-    ptb_prevalence_orig_cst4 = np.mean(simres.pregnancy_ptb_prevalence_orig_cst4)
+    # ptb_prevalence_orig_cst1 = np.mean(simres.pregnancy_ptb_prevalence_orig_cst1)
+    # ptb_prevalence_orig_cst3 = np.mean(simres.pregnancy_ptb_prevalence_orig_cst3)
+    # ptb_prevalence_orig_cst4 = np.mean(simres.pregnancy_ptb_prevalence_orig_cst4)
 
     df_ptb_prev = pd.DataFrame(
         {
@@ -872,99 +817,6 @@ def run_simple_sim(use_calib=True, calib_file=None, n_agents=50e3):
     plot_cst_sankey(pregnancy_only_df)
     plot_cst_sankey(postpartum_df, output_file="figures/postpartum_cst_dynamics.html")
     return sim
-
-
-def plot_cst_sankey(
-    pregnancy_df,
-    output_file="figures/pregnancy_cst_sankey.html",
-    title="CST Transitions Across Gestational Months",
-):
-    """
-    Create a Sankey diagram from pregnancy_df showing CST transitions across gestational months,
-    with consistent colors and node order (CST1, CST3, CST4) for each month.
-    """
-    import plotly.graph_objects as go
-
-    # Define CSTs and colors
-    cst_order = [1, 3, 4]
-    cst_colors = {
-        1: "rgba(44, 160, 44, 0.8)",  # Green
-        3: "rgba(31, 119, 180, 0.8)",  # Blue
-        4: "rgba(214, 39, 40, 0.8)",  # Red
-    }
-
-    months = list(pregnancy_df.columns)
-    n_months = len(months)
-
-    # Build ordered node labels and colors
-    labels = []
-    node_colors = []
-    label_map = {}
-    idx = 0
-    for month in months:
-        for cst in cst_order:
-            label = f"{month}_CST{cst}"
-            labels.append(label)
-            node_colors.append(cst_colors[cst])
-            label_map[label] = idx
-            idx += 1
-
-    # Prepare transitions
-    sources = []
-    targets = []
-    values = []
-    transition_counts = {}
-
-    for i in range(n_months - 1):
-        month_a = months[i]
-        month_b = months[i + 1]
-        for _, row in pregnancy_df.iterrows():
-            if pd.isna(row[month_a]) or pd.isna(row[month_b]):
-                pass
-            else:
-                cst_a = int(row[month_a])
-                cst_b = int(row[month_b])
-
-                # Only process if CSTs are in the defined order
-                if cst_a in cst_order and cst_b in cst_order:
-                    label_a = f"{month_a}_CST{cst_a}"
-                    label_b = f"{month_b}_CST{cst_b}"
-                    key = (label_a, label_b)
-                    transition_counts[key] = transition_counts.get(key, 0) + 1
-
-    # Convert transitions to Sankey format
-    for (label_a, label_b), count in transition_counts.items():
-        sources.append(label_map[label_a])
-        targets.append(label_map[label_b])
-        values.append(count)
-
-    # Create Sankey diagram
-    fig = go.Figure(
-        data=[
-            go.Sankey(
-                node=dict(
-                    pad=15,
-                    thickness=20,
-                    line=dict(color="black", width=0.5),
-                    label=labels,
-                    color=node_colors,
-                ),
-                link=dict(
-                    source=sources,
-                    target=targets,
-                    value=values,
-                ),
-            )
-        ]
-    )
-
-    fig.update_layout(title_text=title, font_size=10)
-    fig.write_html(output_file)
-    print(f"Sankey diagram saved to {output_file}")
-
-
-# Example usage after pregnancy_df is created:
-# plot_cst_sankey(pregnancy_df)
 
 
 def run_sensitivity(use_calib=True, calib_file=None, n_agents=10e3):
@@ -1549,30 +1401,30 @@ if __name__ == "__main__":
 
     do_run = True
     do_load = False
-    today = "oct5"
-    run_pregnant = True
+    today = "oct6"
+    run_pregnant = False
     run_population = False
     run_single = True
-    n_agents = 200e3
+    n_agents = 100e3
+    calib_pars = sc.loadobj("results/calib_pars_oct6.obj")
 
     # calib_file = "southafrica_calib_BV_sep29"
-    # sim = run_simple_sim(use_calib=True, calib_file=calib_file, n_agents=10e3)
+    sim = run_simple_sim(calib_pars=calib_pars, n_agents=50e3)
 
     if do_run:
-        calib_file = "southafrica_calib_BV_sep29"
 
         if run_single:
             if run_pregnant:
                 sims = run_single_pregnant_cohort_scenarios(
-                    calib_file=calib_file, n_agents=n_agents
+                    calib_pars=calib_pars, n_agents=n_agents
                 )
                 sc.saveobj(f"results/sims_single_year_pregnant_{today}.obj", sims)
 
-            sims = run_single_cohort_scenarios(calib_file=calib_file, n_agents=n_agents)
+            sims = run_single_cohort_scenarios(calib_pars=calib_pars, n_agents=n_agents)
             sc.saveobj(f"results/sims_single_year_{today}.obj", sims)
 
         if run_population:
-            sims = run_population_scenarios(calib_file=calib_file, n_agents=n_agents)
+            sims = run_population_scenarios(calib_pars=calib_pars, n_agents=n_agents)
             sc.saveobj(f"results/sims_population_{today}.obj", sims)
         # sims = run_hiv_sim(calib_file=calib_file, n_agents=50e3)
         # sc.saveobj(f"results/sens_{today}.obj", sims)
@@ -1589,8 +1441,8 @@ if __name__ == "__main__":
             filestem = ""
             # today = "aug30_sweep"
 
-            today = "oct4"
-            # filestem = "pregnant_"
+            today = "oct5"
+            filestem = "pregnant_"
             sims = sc.loadobj(f"results/sims_single_year_{filestem}{today}.obj")
             plot_cohort_sims(sims, today, filestem=filestem)
 

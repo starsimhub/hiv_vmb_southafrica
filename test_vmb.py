@@ -4,6 +4,9 @@ import stisim as sti
 import pandas as pd
 import numpy as np
 from model import make_sim_components, load_calib_pars
+from analyzers import cohort_tracker, cst_tracker, pregnancy_tracker
+from interventions import lbp_treatment
+from plot_utils import plot_cst_sankey
 import matplotlib
 
 matplotlib.use("Agg")
@@ -454,6 +457,78 @@ def parameter_sweep(
     return results_df
 
 
+def test_lbp_effect(calib_pars, n_agents=50e3):
+
+    # Create sim base
+    sim_args = make_sim_components(
+        n_agents=n_agents,
+        start=2010,
+        stop=2026,
+        **calib_pars,
+    )
+    # sim_args["demographics"][0].pars["p_ptb"] = 0.09
+
+    lbp_treated = lambda sim: sim.interventions["lbp"].just_treated
+    lbp_eligibility = lambda sim: sim.interventions["mtz"].just_treated
+
+    cohort_tracker_analyzer = cohort_tracker(start_year=2010)
+    cst_analyzer = cst_tracker(who_to_track=lbp_treated)
+    sim_args["analyzers"] += [
+        cohort_tracker_analyzer,
+        cst_analyzer,
+        pregnancy_tracker(),
+    ]
+    sim_args["demographics"][0].pars["burnin"] = False
+
+    # Define interventions
+    lbp = lbp_treatment(
+        pars=sc.objdict(
+            start_year=2024,
+            stop_year=2024,
+            p_seek_care=ss.bernoulli(p=1),
+        ),
+        eligibility=lbp_eligibility,
+        name="lbp",
+    )
+
+    sims = sc.autolist()
+
+    for eff in [0, 0.5, 0.9]:
+        for dur in [3, 6, 12]:
+            lbp_copy = sc.dcp(lbp)
+            lbp_copy.pars["tx_effectiveness"]["durable_cst3"] = eff
+            lbp_copy.pars["baseline_dur_durable_cst_change"] = ss.months(dur)
+            sim_args_copy = sc.dcp(sim_args)
+            sim_args_copy["interventions"] += [lbp_copy]
+            sim = ss.Sim(**sim_args_copy)
+            sim.label = f"LBP Eff {eff}, Dur {dur}m"
+            sims.append(sim)
+
+    ss.parallel(sims)
+
+    # eff = 0.5
+    # dur = 6
+    # lbp.pars["tx_effectiveness"]["durable_cst3"] = eff
+    # lbp.pars["baseline_dur_durable_cst_change"] = ss.months(dur)
+    # sim_args["interventions"] += [lbp]
+
+    # sim_args["analyzers"] += [pregnancy_tracker()]
+    # sim_args["demographics"][0].pars["burnin"] = False
+    # sim = ss.Sim(sim_args)
+    # sim.run()
+    for sim in sims:
+        label = sim.label
+        print(f"Processing {label}")
+        cst_tracker_res = sim.analyzers["cst_tracker"].df
+        plot_cst_sankey(
+            cst_tracker_res,
+            output_file=f"test/cst_dynamics_{label.replace(' ', '_').replace(',', '').replace('m', 'm')}.html",
+            title=f"CST Transitions Across Years,\n {label}",  # Random Sample of 18-45
+        )
+
+    return
+
+
 def plot_parameter_sweep_results(
     results_df, save_path="test/parameter_sweep_results.png"
 ):
@@ -566,6 +641,19 @@ if __name__ == "__main__":
     mtz_pars = calib_pars["mtz_pars"]
     hiv_pars = calib_pars["hiv_pars"]
     connector_pars = calib_pars["connector_pars"]
+    connector_pars = sc.objdict(
+        rel_sus_hiv_bv=2,
+        rel_trans_hiv_bv=2.5,
+    )
+
+    sim_args = sc.objdict(
+        hiv_pars=hiv_pars,
+        nw_pars=nw_pars,
+        vmb_pars=vmb_pars,
+        connector_pars=connector_pars,
+        mtz_pars=mtz_pars,
+    )
+    sc.saveobj(sim_args, "results/calib_pars_oct6.obj")
 
     print(calib_pars)
 
@@ -576,5 +664,5 @@ if __name__ == "__main__":
         connector_pars=connector_pars,
         mtz_pars=mtz_pars,
         filestem="sep29",
-        # seeds=[0],
+        seeds=[1],
     )

@@ -11,7 +11,7 @@ class hiv_bv(ss.Connector):
         self.define_pars(
             # Changes to HIV due to BV
             rel_sus_hiv_bv=2,  # PLACEHOLDER: BV leads to 2x risk of HIV acquisition
-            rel_trans_hiv_bv=2,  # PLACEHOLDER: BV leads to 2x risk of HIV transmission
+            rel_trans_hiv_bv=2.5,  # PLACEHOLDER: BV leads to 2x risk of HIV transmission
         )
         self.update_pars(pars, **kwargs)
 
