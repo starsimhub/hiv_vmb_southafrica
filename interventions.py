@@ -8,6 +8,7 @@ import starsim as ss
 import stisim as sti
 import pandas as pd
 import numpy as np
+from scipy.stats._distn_infrastructure import rv_frozen
 
 
 # %% Interventions
@@ -331,9 +332,12 @@ class lbp_treatment(ss.Intervention):
             basal_crispatus=ss.bernoulli(
                 p=0.95
             ),  # Probability of establishing basal crispatus among responders
-            baseline_dur_durable_cst_change=ss.months(
-                12
-            ),  # Duration of stable CST change - based on preliminary LACTIN V results
+            baseline_dur_durable_cst_change=ss.lognorm_ex(
+                mean=24, std=190.49, unit="months", strict=False
+            ),  # based on preliminary LACTIN V results
+            duration_threshold=ss.months(
+                3
+            ),  # Duration threshold for resetting original durable CST
         )
         self.update_pars(pars, **kwargs)
         self.eligibility = eligibility
@@ -384,14 +388,25 @@ class lbp_treatment(ss.Intervention):
         douching and menstrual hygiene practices for individual agents.
         """
         # Baseline duration for  given CST state
-        dur_durable_cst_change = np.full_like(
-            uids, fill_value=self.pars.baseline_dur_durable_cst_change, dtype=float
+        # First check if self.pars.baseline_dur_durable_cst_change is a distribution or a fixed value
+        if isinstance(self.pars.baseline_dur_durable_cst_change, ss.Dist):
+            dur_durable_cst_change = self.pars.baseline_dur_durable_cst_change.rvs(uids)
+        elif isinstance(self.pars.baseline_dur_durable_cst_change, rv_frozen):
+            dur_durable_cst_change = self.pars.baseline_dur_durable_cst_change.rvs(
+                len(uids)
+            )
+        else:
+            dur_durable_cst_change = np.full_like(
+                uids, fill_value=self.pars.baseline_dur_durable_cst_change, dtype=float
+            )
+        dur_durable_cst_change = self.pars.baseline_dur_durable_cst_change.rvs(
+            len(uids)
         )
-        # Adjust duration based on agent-specific characteristics
-        douching = self.sim.diseases.bv.douching[uids]
-        poor_hygiene = self.sim.diseases.bv.poor_menstrual_hygiene[uids]
-        dur_durable_cst_change[douching] *= self.pars.rr_douching
-        dur_durable_cst_change[poor_hygiene] *= self.pars.rr_poor_menstrual_hygiene
+        # # Adjust duration based on agent-specific characteristics
+        # douching = self.sim.diseases.bv.douching[uids]
+        # poor_hygiene = self.sim.diseases.bv.poor_menstrual_hygiene[uids]
+        # dur_durable_cst_change[douching] *= self.pars.rr_douching
+        # dur_durable_cst_change[poor_hygiene] *= self.pars.rr_poor_menstrual_hygiene
         return dur_durable_cst_change
 
     def step(self):
@@ -421,7 +436,13 @@ class lbp_treatment(ss.Intervention):
                     bv.durable_cst[tx_effective] = 1
                     bv.cst[tx_effective] = 1
                     dur_durable_cst_change = self.tx_cst1_change_duration(tx_effective)
-                    # ASSUME THAT TREATMENT REPLACES ANY EXISTING DURATION
+                    # Find those that satisfy the duration threshold to reset original durable CST
+                    reset_inds = tx_effective[
+                        dur_durable_cst_change >= self.pars.duration_threshold
+                    ]
+                    if len(reset_inds):
+                        bv.orig_durable_cst[reset_inds] = 1
+                    # ASSUME THAT LBP TREATMENT REPLACES ANY EXISTING DURATION
                     bv.ti_return_durable_cst[tx_effective] = np.round(
                         self.ti + dur_durable_cst_change
                     )

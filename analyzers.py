@@ -230,9 +230,10 @@ class cst_tracker(ss.Analyzer):
 class pregnancy_tracker(ss.Analyzer):
     """Analyzer to track cst dynamics during pregnancy"""
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, stop_year=2025, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.define_pars(
+            stop_year=stop_year,  # Day to stop Analyzer
             dur_refractory=ss.months(
                 18
             ),  # Duration of refractory period after delivery
@@ -253,57 +254,68 @@ class pregnancy_tracker(ss.Analyzer):
 
         return
 
+    def init_pre(self, sim):
+
+        ti_stop = sc.findfirst(sim.t.yearvec, self.pars.stop_year)
+        self.pars.stop_year = ti_stop
+
+        super().init_pre(sim)
+        return
+
     def step(self):
         """Step function to update the pregnancy tracker"""
+        ti = self.ti
+        if ti <= self.pars.stop_year:
+            pregnancy = self.sim.demographics.pregnancy
+            bv = self.sim.diseases.bv
 
-        pregnancy = self.sim.demographics.pregnancy
-        bv = self.sim.diseases.bv
+            # Pull out women who became pregnant on this timestep
+            pregnant_today = (pregnancy.ti_pregnant == self.ti).uids
 
-        # Pull out women who became pregnant on this timestep
-        pregnant_today = (pregnancy.ti_pregnant == self.ti).uids
+            # Remove women who have had a prior pregnancy from the dataframe
+            if len(self.df) > 0:
+                prior_pregnant = np.intersect1d(self.df.index, pregnant_today)
+                if len(prior_pregnant) > 0:
+                    self.df.drop(index=prior_pregnant, inplace=True)
 
-        # Remove women who have had a prior pregnancy from the dataframe
-        if len(self.df) > 0:
-            prior_pregnant = np.intersect1d(self.df.index, pregnant_today)
-            if len(prior_pregnant) > 0:
-                self.df.drop(index=prior_pregnant, inplace=True)
+            # add a new row to the dataframe for each uid
+            df = pd.DataFrame(index=pregnant_today, columns=np.arange(0, (9 + 19)))
+            cst = bv.cst[pregnant_today]
+            df[0] = cst
 
-        # add a new row to the dataframe for each uid
-        df = pd.DataFrame(index=pregnant_today, columns=np.arange(0, (9 + 19)))
-        cst = bv.cst[pregnant_today]
-        df[0] = cst
+            # add df to self.df
+            self.df = pd.concat([self.df, df], axis=0)
 
-        # add df to self.df
-        self.df = pd.concat([self.df, df], axis=0)
+            # find pregnant women and update dataframe with current CST and gestation age
+            still_pregnant = np.setdiff1d(pregnancy.pregnant.uids, pregnant_today)
+            ga = pregnancy.gestational_age[still_pregnant]
+            for ga_i in range(0, 9):
+                these_uids = still_pregnant[ga == float(ga_i)]
+                if len(these_uids) > 0:
+                    self.df.loc[these_uids, ga_i] = bv.cst[these_uids]
 
-        # find pregnant women and update dataframe with current CST and gestation age
-        still_pregnant = np.setdiff1d(pregnancy.pregnant.uids, pregnant_today)
-        ga = pregnancy.gestational_age[still_pregnant]
-        for ga_i in range(0, 9):
-            these_uids = still_pregnant[ga == float(ga_i)]
-            if len(these_uids) > 0:
-                self.df.loc[these_uids, ga_i] = bv.cst[these_uids]
+            # Pull out women who delivered on this timestep
+            delivered_today = (pregnancy.ti_delivery == self.ti).uids
+            if len(delivered_today) > 0:
+                self.refractory[delivered_today] = True
+                self.ti_refractory_end[delivered_today] = np.round(
+                    self.ti + self.pars.dur_refractory.value
+                )
 
-        # Pull out women who delivered on this timestep
-        delivered_today = (pregnancy.ti_delivery == self.ti).uids
-        if len(delivered_today) > 0:
-            self.refractory[delivered_today] = True
-            self.ti_refractory_end[delivered_today] = np.round(
-                self.ti + self.pars.dur_refractory.value
-            )
+            postpartum_uids = self.refractory.uids
+            ti_postpartum = self.ti - pregnancy.ti_delivery[postpartum_uids]
+            # Update dataframe for postpartum
+            for i, ga_i in enumerate(range(9, 28)):
+                these_uids = postpartum_uids[ti_postpartum == float(i)]
+                if len(these_uids) > 0:
+                    self.df.loc[these_uids, ga_i] = bv.cst[these_uids]
 
-        postpartum_uids = self.refractory.uids
-        ti_postpartum = self.ti - pregnancy.ti_delivery[postpartum_uids]
-        # Update dataframe for postpartum
-        for i, ga_i in enumerate(range(9, 28)):
-            these_uids = postpartum_uids[ti_postpartum == float(i)]
-            if len(these_uids) > 0:
-                self.df.loc[these_uids, ga_i] = bv.cst[these_uids]
-
-        # Find women who are done with refractory period
-        refractory_done = (self.refractory & (self.ti_refractory_end <= self.ti)).uids
-        self.refractory[refractory_done] = False
-        self.ti_refractory_end[refractory_done] = np.nan
+            # Find women who are done with refractory period
+            refractory_done = (
+                self.refractory & (self.ti_refractory_end <= self.ti)
+            ).uids
+            self.refractory[refractory_done] = False
+            self.ti_refractory_end[refractory_done] = np.nan
 
         return
 
@@ -312,7 +324,7 @@ class cohort_tracker(ss.Analyzer):
     """Analyzer to track cohorts getting interventions"""
 
     def __init__(
-        self, start_year=2024, stop_year=2025, who_to_track=None, *args, **kwargs
+        self, start_year=2024, start_beginning=True, who_to_track=None, *args, **kwargs
     ):
         super().__init__(*args, **kwargs)
         self.define_states(
@@ -324,7 +336,7 @@ class cohort_tracker(ss.Analyzer):
         )
         self.define_pars(
             start_year=start_year,  # Day to start Analyzer
-            stop_year=stop_year,  # Day to stop Analyzer
+            start_beginning=start_beginning,  # Whether to start at the beginning or end of the year
             who_to_track=who_to_track,  # Who to track in the cohort (defaults to intv list)
         )
         return
@@ -405,10 +417,11 @@ class cohort_tracker(ss.Analyzer):
         return
 
     def init_pre(self, sim):
-        ti_start = sc.findfirst(sim.t.yearvec, self.pars.start_year)
+        if self.pars.start_beginning:
+            ti_start = sc.findfirst(sim.t.yearvec, self.pars.start_year)
+        else:
+            ti_start = sc.findfirst(sim.t.yearvec, self.pars.start_year + 1) - 1
         self.pars.start_year = ti_start
-        ti_stop = sc.findfirst(sim.t.yearvec, self.pars.stop_year)
-        self.pars.stop_year = ti_stop
 
         super().init_pre(sim)
         return

@@ -6,10 +6,17 @@ def plot_cst_sankey(
     pregnancy_df,
     output_file="figures/pregnancy_cst_sankey.html",
     title="CST Transitions Across Gestational Months",
+    save_png=True,
 ):
     """
     Create a Sankey diagram from pregnancy_df showing CST transitions across gestational months,
     with consistent colors and node order (CST1, CST3, CST4) for each month.
+
+    Args:
+        pregnancy_df: DataFrame with CST data across time periods
+        output_file: Path to save the HTML output
+        title: Title for the diagram
+        save_png: If True, also save a PNG version of the diagram
     """
 
     # Define CSTs and colors
@@ -88,3 +95,13 @@ def plot_cst_sankey(
     fig.update_layout(title_text=title, font_size=10)
     fig.write_html(output_file)
     print(f"Sankey diagram saved to {output_file}")
+
+    if save_png:
+        png_file = output_file.replace(".html", ".png")
+        try:
+            fig.write_image(png_file, width=1200, height=900)
+            print(f"PNG version saved to {png_file}")
+        except Exception as e:
+            print(
+                f"Could not save PNG (install kaleido with 'pip install kaleido'): {e}"
+            )

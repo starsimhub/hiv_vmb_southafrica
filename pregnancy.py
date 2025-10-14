@@ -44,7 +44,7 @@ class Pregnancy(ss.Pregnancy):
             dur_durable_cst_change=ss.uniform(
                 ss.months(1), ss.months(8)
             ),  # When in pregnancy stable CST change occurs
-            dur_refractory=ss.uniform(ss.months(3), ss.months(18)),
+            dur_refractory=ss.uniform(ss.months(3), ss.months(9)),
             trimester_cutoff=2,  # Cutoff for VMB dynamics changing pregnancy outcomes
         )
         self.update_pars(pars, **kwargs)

@@ -5,7 +5,7 @@ import pandas as pd
 import numpy as np
 from model import make_sim_components, load_calib_pars
 from analyzers import cohort_tracker, cst_tracker, pregnancy_tracker
-from interventions import lbp_treatment
+from interventions import lbp_treatment, treat_BV
 from plot_utils import plot_cst_sankey
 import matplotlib
 
@@ -457,8 +457,183 @@ def parameter_sweep(
     return results_df
 
 
-def test_lbp_effect(calib_pars, n_agents=50e3):
+def simulate_vibrant(calib_pars, n_agents=50e3):
 
+    # Create sim base
+    sim_args = make_sim_components(
+        n_agents=n_agents,
+        start=2010,
+        stop=2030,
+        **calib_pars,
+    )
+
+    age_range = (18, 30)
+    inclusion_criteria = lambda sim: ss.uids(
+        np.intersect1d(
+            sim.diseases.bv.cst4.uids,
+            ((sim.people.age >= age_range[0]) & (sim.people.age < age_range[1])).uids,
+        )
+    )
+
+    to_treat = lambda sim: sim.interventions["mtz"].just_treated
+
+    cohort_tracker_analyzer = cohort_tracker(
+        start_year=2024, start_beginning=False, who_to_track=inclusion_criteria
+    )
+    sim_args["analyzers"] += [cohort_tracker_analyzer]
+    mtz = treat_BV(
+        name="mtz",
+        eligibility=inclusion_criteria,
+        pars=sc.mergedicts(
+            calib_pars["mtz_pars"],
+            sc.objdict(start_year=2025, stop_year=2025, p_seek_care=ss.bernoulli(p=1)),
+        ),
+        **time_units,
+    )
+    sim_args["interventions"][6] = mtz
+
+    # Define interventions
+    lbp = lbp_treatment(
+        pars=sc.objdict(
+            start_year=2025,
+            stop_year=2025,
+            p_seek_care=ss.bernoulli(p=1),
+        ),
+        eligibility=to_treat,
+        name="lbp",
+    )
+
+    sims = sc.autolist()
+
+    # first run without LBP
+    sim = ss.Sim(**sim_args)
+    sim.label = "No LBP"
+    sim.meta = sc.objdict(eff=0, dur=0)
+    sims.append(sim)
+
+    # from scipy.stats import lognorm
+
+    # mu = 1.0986  # mean of ln(X)
+    # sigma = 2.094
+
+    # duration_dist = lognorm(s=sigma, scale=np.exp(mu), loc=0)
+
+    # mean = duration_dist.mean()
+    # median = duration_dist.median()
+    # q25 = duration_dist.ppf(0.25)
+    # q75 = duration_dist.ppf(0.75)
+    # print(
+    #     f"Duration distribution stats (months): mean={mean:.2f}, median={median:.2f}, 25th percentile={q25:.2f}, 75th percentile={q75:.2f}"
+    # )
+
+    # plot a histogram of the distribution
+    # x = np.linspace(0, 30, 1000)
+    # plt.figure(figsize=(8, 6))
+    # plt.plot(x, duration_dist.pdf(x))
+    # plt.title("Log-normal Distribution of Duration of Durable CST Change")
+    # plt.xlabel("Duration (months)")
+    # plt.ylabel("Density")
+    # plt.xlim(0, 30)
+    # plt.grid()
+    # plt.savefig("test/lbp_duration_dist.png")
+    # plt.close()
+
+    for eff in [0.5, 0.9]:
+        for duration in [3, 6, 12]:
+            lbp_copy = sc.dcp(lbp)
+            lbp_copy.pars["tx_effectiveness"]["durable_cst3"] = eff
+            lbp_copy.pars["duration_threshold"] = ss.months(duration)
+            sim_args_copy = sc.dcp(sim_args)
+            sim_args_copy["interventions"] += [lbp_copy]
+            sim = ss.Sim(**sim_args_copy)
+            sim.label = f"LBP -- Eff {eff}, Dur {duration}m"
+            sim.meta = sc.objdict(eff=eff, dur=duration)
+            sims.append(sim)
+
+    ss.parallel(sims)
+
+    # Recreate VIBRANT trial figure of CST1 prevalence over time from cohort_tracker
+    vibrant_data = pd.read_csv("data/vibrant.csv")
+
+    vibrant_data = vibrant_data.set_index("time")
+    fig, ax = plt.subplots(figsize=(8, 6))
+    for sim in sims:
+        if sim.meta.dur == 0 or sim.meta.dur == 3:
+            simres = sim.results
+            t_start = sc.findfirst(sim.t.yearvec, 2025) - 2
+            t_end = t_start + 6
+            tvec = np.arange(len(simres.timevec[t_start:t_end]))
+            # tvec = simres.timevec[t_ind:]
+            ax.plot(
+                tvec - 1,
+                100 * simres.cohort_tracker.cst1_prevalence[t_start:t_end],
+                marker="o",
+                # strip the dur from label if present
+                label=sim.label.replace(", Dur 3m", "")
+                .replace(", Dur 6m", "")
+                .replace(", Dur 12m", ""),
+            )
+    # Add scatter plot of the vibrant data, labeled by column name
+    for col in vibrant_data.columns:
+        ax.plot(
+            vibrant_data.index - 1,
+            100 * vibrant_data[col],
+            label=f"VIBRANT: {col}",
+            marker="s",
+            alpha=0.7,
+            linestyle="--",
+        )
+
+    ax.legend(loc="upper right", fontsize="small")
+    ax.set_ylim(0, 100)
+    ax.set_ylabel("Proportion with CST I (%)")
+    ax.set_xlabel("Months since LBP")
+    plt.tight_layout()
+    plt.savefig("test/vibrant_res.png")
+    plt.close()
+
+    fig, axes = plt.subplots(1, 3, figsize=(18, 6), sharex=True, sharey=True)
+    prevalence_metrics = [
+        ("cohort_tracker_cst1_prevalence", "CST I"),
+        ("cohort_tracker_cst3_prevalence", "CST III"),
+        ("cohort_tracker_cst4_prevalence", "CST IV"),
+    ]
+
+    for idx, (metric, title) in enumerate(prevalence_metrics):
+        ax = axes[idx]
+        for sim in sims:
+            res = sim.to_df(resample="year", use_years=True, sep="_")
+            t_start = sc.findfirst(res.timevec, 2024)
+            tvec = (res.timevec[t_start:] - res.timevec[t_start]).tolist()
+            if metric == "cohort_tracker_cst4_prevalence":
+                # set first value to 100 - cst1 - cst3 at t_start
+                res[metric][t_start] = (
+                    1
+                    - res["cohort_tracker_cst1_prevalence"][t_start]
+                    - res["cohort_tracker_cst3_prevalence"][t_start]
+                )
+            ax.plot(
+                tvec,
+                100 * res[metric][t_start:],
+                marker="o",
+                label=sim.label,
+            )
+        ax.set_title(f"Proportion with {title}")
+        ax.set_ylim(0, 100)
+        ax.set_xlabel("Years since LBP")
+        if idx == 0:
+            ax.set_ylabel("Prevalence (%)")
+        ax.legend(loc="upper right", fontsize="small")
+
+    plt.tight_layout()
+    plt.savefig("test/vibrant_projected.png")
+    plt.close()
+    return
+
+
+def create_model_transition_matrix(calib_pars, n_agents=50e3):
+
+    calib_pars["vmb_pars"]["rr_durable_cst1"] = 1
     # Create sim base
     sim_args = make_sim_components(
         n_agents=n_agents,
@@ -466,13 +641,148 @@ def test_lbp_effect(calib_pars, n_agents=50e3):
         stop=2026,
         **calib_pars,
     )
+
+    # Test a few different ways to make CST 1 less stable:
+    # 1) increase p_cst_change for cst1
+    # calib_pars["vmb_pars"]["p_cst_change"]["cst1"] = 0.1
+    # 2) decrease increase rr_durable_cst1
+    # calib_pars["vmb_pars"]["rr_durable_cst1"] = 1.0
+    # sim_args["diseases"][0].pars["dur2clear"]["cst3"] = ss.lognorm_ex(
+    #     mean=ss.months(2), std=ss.months(4)
+    # )
+    sim_args["demographics"][0].pars["p_refractory"] = ss.bernoulli(p=0.0)
+    sim_args["demographics"][0].pars["burnin"] = False
+    age_range = (18, 30)
+    inclusion_criteria = lambda sim: (
+        (sim.people.age >= age_range[0])
+        & (sim.people.age < age_range[1])
+        & sim.people.female
+    ).uids
+    cst_analyzer = cst_tracker(who_to_track=inclusion_criteria, name="cst_tracker")
+    sim_args["analyzers"] += [cst_analyzer]
+    sim = ss.Sim(**sim_args)
+    sim.run()
+    cst_tracker_res = sim.analyzers["cst_tracker"].df
+    cst_tracker_res.to_csv("test/cst_tracker_res_rr_durable_cst1.csv", index=False)
+    return
+
+
+def test_dynamics(calib_pars, n_agents=50e3, do_run=True):
+
+    if do_run:
+        # Create sim base
+        sim_args = make_sim_components(
+            n_agents=n_agents,
+            start=2010,
+            stop=2026,
+            **calib_pars,
+        )
+        sim_args["demographics"][0].pars["p_refractory"] = ss.bernoulli(p=0.0)
+        sim_args["demographics"][0].pars["burnin"] = False
+        age_range = (18, 30)
+        inclusion_criteria = lambda sim: (
+            (sim.people.age >= age_range[0])
+            & (sim.people.age < age_range[1])
+            & sim.people.female
+        ).uids
+
+        bv_today = lambda sim: (sim.diseases.bv.ti_infected == sim.ti).uids
+        treated_today = lambda sim: sim.interventions["mtz"].just_treated
+        pregnancy_tracker_analyzer = pregnancy_tracker()
+
+        cst_analyzer = cst_tracker(who_to_track=inclusion_criteria, name="cst_tracker")
+        cst_analyzer_bv = cst_tracker(who_to_track=bv_today, name="cst_tracker_bv")
+        cst_analyzer_treated = cst_tracker(
+            who_to_track=treated_today, name="cst_tracker_treated"
+        )
+        sim_args["analyzers"] += [
+            cst_analyzer,
+            cst_analyzer_bv,
+            cst_analyzer_treated,
+            pregnancy_tracker_analyzer,
+        ]
+
+        sim = ss.Sim(**sim_args)
+        sim.run()
+        cst_tracker_res = sim.analyzers["cst_tracker"].df
+        cst_tracker_res_bv = sim.analyzers["cst_tracker_bv"].df
+        cst_tracker_res_treated = sim.analyzers["cst_tracker_treated"].df
+
+        # Save cst_tracker_res to csv
+        cst_tracker_res.to_csv("test/cst_tracker_res.csv", index=False)
+        cst_tracker_res_bv.to_csv("test/cst_tracker_res_bv.csv", index=False)
+        cst_tracker_res_treated.to_csv("test/cst_tracker_res_treated.csv", index=False)
+
+        pregnancy_tracker_res = sim.analyzers["pregnancy_tracker"].df
+        pregnancy_tracker_res.to_csv("test/pregnancy_tracker_res.csv", index=False)
+
+    else:
+        cst_tracker_res = pd.read_csv("test/cst_tracker_res.csv")
+        cst_tracker_res_bv = pd.read_csv("test/cst_tracker_res_bv.csv")
+        cst_tracker_res_treated = pd.read_csv("test/cst_tracker_res_treated.csv")
+        pregnancy_tracker_res = pd.read_csv("test/pregnancy_tracker_res.csv")
+
+    plot_cst_sankey(
+        cst_tracker_res,
+        output_file=f"test/cst_dynamics.html",
+        title=f"CST Transitions Among Random 18-30yo Women",  # Random Sample of 18-45
+    )
+
+    plot_cst_sankey(
+        cst_tracker_res_bv,
+        output_file=f"test/cst_dynamics_bv.html",
+        title=f"CST Transitions Among Women Who Develop BV Today",  # Random Sample of 18-45
+    )
+
+    plot_cst_sankey(
+        cst_tracker_res_treated,
+        output_file=f"test/cst_dynamics_treated.html",
+        title=f"CST Transitions Among Women Treated for BV Today",  # Random Sample of 18-45
+    )
+
+    pregnancy_only_df = pregnancy_tracker_res.iloc[:, 0:9]
+
+    postpartum_df = pregnancy_tracker_res.iloc[:, 8:]  # 18]
+
+    plot_cst_sankey(
+        pregnancy_only_df,
+        output_file=f"test/cst_dynamics_pregnancy.html",
+        title=f"CST Transitions Among Pregnant Women",  # Random Sample of 18-45
+    )
+
+    plot_cst_sankey(
+        postpartum_df,
+        output_file=f"test/cst_dynamics_postpartum.html",
+        title=f"CST Transitions Among Post-Partum Women",  # Random Sample of 18-45
+    )
+
+    return
+
+
+def test_lbp_effect(calib_pars, n_agents=50e3):
+
+    # Create sim base
+    sim_args = make_sim_components(
+        n_agents=n_agents,
+        start=2010,
+        stop=2030,
+        **calib_pars,
+    )
     # sim_args["demographics"][0].pars["p_ptb"] = 0.09
 
     lbp_treated = lambda sim: sim.interventions["lbp"].just_treated
-    lbp_eligibility = lambda sim: sim.interventions["mtz"].just_treated
+    age_range = (18, 30)
+    inclusion_criteria = lambda sim: ss.uids(
+        np.intersect1d(
+            sim.interventions["mtz"].just_treated,
+            ((sim.people.age >= age_range[0]) & (sim.people.age < age_range[1])).uids,
+        )
+    )
 
-    cohort_tracker_analyzer = cohort_tracker(start_year=2010)
-    cst_analyzer = cst_tracker(who_to_track=lbp_treated)
+    cohort_tracker_analyzer = cohort_tracker(
+        start_year=2024, who_to_track=inclusion_criteria
+    )
+    cst_analyzer = cst_tracker(who_to_track=inclusion_criteria)
     sim_args["analyzers"] += [
         cohort_tracker_analyzer,
         cst_analyzer,
@@ -487,46 +797,406 @@ def test_lbp_effect(calib_pars, n_agents=50e3):
             stop_year=2024,
             p_seek_care=ss.bernoulli(p=1),
         ),
-        eligibility=lbp_eligibility,
+        eligibility=inclusion_criteria,
         name="lbp",
     )
 
     sims = sc.autolist()
 
-    for eff in [0, 0.5, 0.9]:
+    # first run without LBP
+    sim = ss.Sim(**sim_args)
+    sim.label = "No LBP"
+    sim.meta = sc.objdict(eff=0, dur=0)
+    sims.append(sim)
+
+    # sim.run()
+
+    for eff in [0.5, 0.9]:
         for dur in [3, 6, 12]:
             lbp_copy = sc.dcp(lbp)
             lbp_copy.pars["tx_effectiveness"]["durable_cst3"] = eff
-            lbp_copy.pars["baseline_dur_durable_cst_change"] = ss.months(dur)
+            lbp_copy.pars["duration_threshold"] = ss.months(dur)
             sim_args_copy = sc.dcp(sim_args)
             sim_args_copy["interventions"] += [lbp_copy]
             sim = ss.Sim(**sim_args_copy)
-            sim.label = f"LBP Eff {eff}, Dur {dur}m"
+            sim.label = f"LBP -- Eff {eff}, Dur {dur}m"
+            sim.meta = sc.objdict(eff=eff, dur=dur)
             sims.append(sim)
 
     ss.parallel(sims)
-
-    # eff = 0.5
-    # dur = 6
-    # lbp.pars["tx_effectiveness"]["durable_cst3"] = eff
-    # lbp.pars["baseline_dur_durable_cst_change"] = ss.months(dur)
-    # sim_args["interventions"] += [lbp]
-
-    # sim_args["analyzers"] += [pregnancy_tracker()]
-    # sim_args["demographics"][0].pars["burnin"] = False
-    # sim = ss.Sim(sim_args)
-    # sim.run()
+    simulations = {}
     for sim in sims:
         label = sim.label
+        meta = sim.meta
         print(f"Processing {label}")
         cst_tracker_res = sim.analyzers["cst_tracker"].df
         plot_cst_sankey(
             cst_tracker_res,
-            output_file=f"test/cst_dynamics_{label.replace(' ', '_').replace(',', '').replace('m', 'm')}.html",
+            output_file=f"test/cst_dynamics_{meta['eff']}_{meta['dur']}.html",
             title=f"CST Transitions Across Years,\n {label}",  # Random Sample of 18-45
         )
 
+    fig, axes = plt.subplots(
+        nrows=1, ncols=3, figsize=(12, 8), sharex=True, sharey=True
+    )
+
+    axes = axes.flatten()
+    for sim in sims:
+        meta = sim.meta
+        simres = sim.results
+        t_ind = sc.findfirst(sim.t.yearvec, 2024)
+        tvec = simres.timevec[t_ind:]
+        axes[0].plot(
+            tvec,
+            100 * simres.cohort_tracker.cst1_prevalence[t_ind:],
+            marker="o",
+            label=sim.label,
+        )
+        axes[1].plot(
+            tvec,
+            100 * simres.cohort_tracker.cst3_prevalence[t_ind:],
+            marker="o",
+        )
+        axes[2].plot(
+            tvec,
+            100 * simres.cohort_tracker.cst4_prevalence[t_ind:],
+            marker="o",
+        )
+    axes[0].set_title("Current CST I")
+    axes[1].set_title("Current CST III")
+    axes[2].set_title("Current CST IV")
+
+    axes[0].set_ylabel("Prevalence (%)")
+    axes[0].set_ylabel("Prevalence (%)")
+    axes[0].set_xlabel("Year")
+    axes[0].set_ylim(0, 100)
+    axes[0].legend()
+    plt.tight_layout()
+    plt.savefig(f"test/cstprev.png", dpi=150)
+
+    # Plot cohort_tracker_ptbs cumulatively for each simulation
+    # Plot bar chart of total PTBs for each simulation
+    ptb_totals = []
+    labels = []
+    for sim in sims:
+        meta = sim.meta
+        simres = sim.results
+        ptbs = simres.cohort_tracker.ptbs[t_ind:].sum()
+        cst4_prevalence = simres.cohort_tracker.cst4_prevalence[t_ind:-1].mean()
+        ptb_totals.append(ptbs)
+        labels.append(sim.label)
+        t_ind = sc.findfirst(sim.t.yearvec, 2024)
+        n_treated = simres.cohort_tracker.n_treated[t_ind + 1]
+        n_pregnancies = simres.cohort_tracker.deliveries[t_ind:]
+        total_pregnancies = np.sum(n_pregnancies)
+        perc_pregnant = 100 * total_pregnancies / n_treated
+        print(
+            f"Number treated ({sim.label}): {n_treated}, {perc_pregnant:.1f}% pregnant, {ptbs} PTBs, {100*cst4_prevalence:.1f}% CST4"
+        )
+
+    plt.figure(figsize=(12, 6))
+    plt.bar(labels, ptb_totals, color="tab:blue")
+    plt.ylabel("Total Pre-term Births")
+    plt.xlabel("Simulation")
+    plt.title("Total Pre-term Births by LBP Effectiveness and Duration")
+    plt.xticks(rotation=45, ha="right")
+    plt.tight_layout()
+    plt.savefig("test/ptbs_bar_chart.png")
+    plt.close()
+
+    plt.figure(figsize=(12, 6))
+    plt.plot(tvec, n_pregnancies)
+    plt.xlabel("Total Pregnancies")
+    plt.xticks(rotation=45, ha="right")
+    plt.tight_layout()
+    plt.savefig("test/pregnancies.png")
+    plt.close()
+
+    plt.figure(figsize=(12, 6))
+    for sim in sims:
+        meta = sim.meta
+        simres = sim.results
+        ptbs = simres.cohort_tracker.ptbs[t_ind:]
+        plt.plot(tvec, ptbs, label=sim.label)
+    plt.legend()
+    plt.xlabel("Total PTBs")
+    plt.xticks(rotation=45, ha="right")
+    plt.tight_layout()
+    plt.savefig("test/ptbs.png")
+    plt.close()
+
+    print("iamhere")
+
     return
+
+
+def compute_3month_transition_matrix(csv_path="test/cst_tracker_res.csv"):
+    """
+    Compute average 3-month transition matrix from CST tracker data.
+
+    The CSV file should be indexed by uid (user ID) with columns representing months.
+    Values are the CST (Community State Type) of each individual at each timestep.
+
+    Parameters:
+    - csv_path: Path to the CST tracker CSV file
+
+    Returns:
+    - pd.DataFrame: Transition matrix where rows are 'from' states and columns are 'to' states.
+                   Values represent the probability of transitioning from one CST to another
+                   over a 3-month period.
+    """
+    # Read the CSV file with uid as index
+    df = pd.read_csv(csv_path, index_col=0)
+
+    # Valid CST states
+    valid_csts = [1, 3, 4]
+
+    # Initialize transition count matrix
+    transition_counts = pd.DataFrame(
+        0, index=valid_csts, columns=valid_csts, dtype=float
+    )
+    transition_counts.index.name = "from_CST"
+    transition_counts.columns.name = "to_CST"
+
+    # Get column names (months) sorted in order
+    months = df.columns.tolist()
+
+    # For each individual (row)
+    for uid, row in df.iterrows():
+        # Look at transitions with 3-month gaps
+        for i in range(len(months) - 3):
+            from_cst = row.iloc[i]
+            to_cst = row.iloc[i + 3]  # 3 months later
+
+            # Only count valid transitions (not NaN and in valid_csts)
+            if (
+                pd.notna(from_cst)
+                and pd.notna(to_cst)
+                and from_cst in valid_csts
+                and to_cst in valid_csts
+            ):
+                transition_counts.loc[from_cst, to_cst] += 1
+
+    # Convert counts to probabilities (normalize each row to sum to 1)
+    transition_matrix = transition_counts.div(transition_counts.sum(axis=1), axis=0)
+
+    # Handle cases where there were no transitions from a particular state
+    transition_matrix = transition_matrix.fillna(0)
+
+    return transition_matrix
+
+
+def print_transition_matrix(transition_matrix):
+    """
+    Pretty print the transition matrix with percentages.
+
+    Parameters:
+    - transition_matrix: The transition probability matrix (pd.DataFrame)
+    """
+    print("\n3-Month CST Transition Matrix")
+    print("=" * 50)
+    print("\nProbabilities (from CST → to CST):\n")
+
+    # Print with percentages
+    print(
+        transition_matrix.to_string(
+            float_format=lambda x: f"{x:.3f}" if x > 0 else "0.000"
+        )
+    )
+
+    print("\n\nAs percentages:\n")
+    print(
+        (transition_matrix * 100).to_string(
+            float_format=lambda x: f"{x:.1f}%" if x > 0 else "0.0%"
+        )
+    )
+
+    # Print row sums to verify they sum to 1
+    print("\n\nRow sums (should be 1.0):")
+    print(transition_matrix.sum(axis=1))
+
+    # Additional statistics
+    print("\n\nStability Analysis:")
+    print("=" * 50)
+    for cst in transition_matrix.index:
+        stability = transition_matrix.loc[cst, cst]
+        print(f"CST {cst} stays in same state: {stability:.1%}")
+
+
+def load_munoz_transition_matrix(excel_path="data/munoz_cst_transitions.xlsx"):
+    """
+    Load the Munoz CST transition matrix from Excel file.
+
+    Parameters:
+    - excel_path: Path to the Excel file containing Munoz transition matrix
+
+    Returns:
+    - pd.DataFrame: Transition matrix with consistent formatting (CST 1, 3, 4)
+    """
+    df = pd.read_excel(excel_path, index_col=0)
+
+    # Rename to match our CST numbering (1, 3, 4)
+    df.index = [1, 3, 4]
+    df.columns = [1, 3, 4]
+    df.index.name = "from_CST"
+    df.columns.name = "to_CST"
+
+    return df
+
+
+def compare_transition_matrices(
+    model_matrix, munoz_matrix, save_path="test/transition_matrix_comparison.png"
+):
+    """
+    Create a visual comparison of model vs. Munoz transition matrices.
+
+    Parameters:
+    - model_matrix: Transition matrix from the model (pd.DataFrame)
+    - munoz_matrix: Transition matrix from Munoz data (pd.DataFrame)
+    - save_path: Path to save the comparison plot
+    """
+    fig, axes = plt.subplots(2, 3, figsize=(15, 10))
+
+    # Define CST labels
+    cst_labels = ["CST 1", "CST 3", "CST 4"]
+
+    # Plot heatmaps for both matrices
+    for idx, (matrix, title) in enumerate(
+        [(munoz_matrix, "Munoz et al. (Data)"), (model_matrix, "Model")]
+    ):
+        ax = axes[0, idx]
+        im = ax.imshow(matrix.values, cmap="YlOrRd", vmin=0, vmax=1, aspect="auto")
+
+        # Set ticks and labels
+        ax.set_xticks(range(3))
+        ax.set_yticks(range(3))
+        ax.set_xticklabels(cst_labels)
+        ax.set_yticklabels(cst_labels)
+        ax.set_xlabel("To CST")
+        ax.set_ylabel("From CST")
+        ax.set_title(f"{title}\n3-Month Transition Probabilities")
+
+        # Add text annotations
+        for i in range(3):
+            for j in range(3):
+                text = ax.text(
+                    j,
+                    i,
+                    f"{matrix.iloc[i, j]:.2f}",
+                    ha="center",
+                    va="center",
+                    color="black",
+                    fontsize=12,
+                    weight="bold",
+                )
+
+        # Add colorbar
+        plt.colorbar(im, ax=ax)
+
+    # Calculate and plot difference matrix
+    diff_matrix = model_matrix - munoz_matrix
+    ax = axes[0, 2]
+    im = ax.imshow(
+        diff_matrix.values, cmap="RdBu_r", vmin=-0.5, vmax=0.5, aspect="auto"
+    )
+    ax.set_xticks(range(3))
+    ax.set_yticks(range(3))
+    ax.set_xticklabels(cst_labels)
+    ax.set_yticklabels(cst_labels)
+    ax.set_xlabel("To CST")
+    ax.set_ylabel("From CST")
+    ax.set_title("Difference\n(Model - Munoz)")
+
+    for i in range(3):
+        for j in range(3):
+            color = "black" if abs(diff_matrix.iloc[i, j]) < 0.25 else "white"
+            text = ax.text(
+                j,
+                i,
+                f"{diff_matrix.iloc[i, j]:+.2f}",
+                ha="center",
+                va="center",
+                color=color,
+                fontsize=12,
+                weight="bold",
+            )
+    plt.colorbar(im, ax=ax)
+
+    # Bar plots comparing specific transitions
+    transitions = [
+        ("CST 1 → CST 1", 1, 1),
+        ("CST 1 → CST 3", 1, 3),
+        ("CST 1 → CST 4", 1, 4),
+        ("CST 3 → CST 1", 3, 1),
+        ("CST 3 → CST 3", 3, 3),
+        ("CST 3 → CST 4", 3, 4),
+        ("CST 4 → CST 1", 4, 1),
+        ("CST 4 → CST 3", 4, 3),
+        ("CST 4 → CST 4", 4, 4),
+    ]
+
+    # Group transitions by starting CST
+    for row_idx, start_cst in enumerate([1, 3, 4]):
+        ax = axes[1, row_idx]
+        trans_subset = [
+            (label, from_cst, to_cst)
+            for label, from_cst, to_cst in transitions
+            if from_cst == start_cst
+        ]
+        labels = [label for label, _, _ in trans_subset]
+        munoz_vals = [
+            munoz_matrix.loc[from_cst, to_cst] for _, from_cst, to_cst in trans_subset
+        ]
+        model_vals = [
+            model_matrix.loc[from_cst, to_cst] for _, from_cst, to_cst in trans_subset
+        ]
+
+        x = np.arange(len(labels))
+        width = 0.35
+
+        bars1 = ax.bar(
+            x - width / 2, munoz_vals, width, label="Munoz et al.", alpha=0.8
+        )
+        bars2 = ax.bar(x + width / 2, model_vals, width, label="Model", alpha=0.8)
+
+        ax.set_ylabel("Probability")
+        ax.set_title(f"Transitions from CST {start_cst}")
+        ax.set_xticks(x)
+        ax.set_xticklabels([f"→ CST {to_cst}" for _, _, to_cst in trans_subset])
+        ax.legend()
+        ax.set_ylim([0, 1])
+        ax.yaxis.set_major_formatter(PercentFormatter(1))
+
+        # Add value labels on bars
+        for bars in [bars1, bars2]:
+            for bar in bars:
+                height = bar.get_height()
+                ax.text(
+                    bar.get_x() + bar.get_width() / 2.0,
+                    height,
+                    f"{height:.1%}",
+                    ha="center",
+                    va="bottom",
+                    fontsize=8,
+                )
+
+    plt.tight_layout()
+    plt.savefig(save_path, dpi=150, bbox_inches="tight")
+    plt.close()
+    print(f"Comparison plot saved to {save_path}")
+
+    # Print summary statistics
+    print("\n" + "=" * 70)
+    print("COMPARISON SUMMARY")
+    print("=" * 70)
+    print("\nMunoz et al. Matrix:")
+    print(munoz_matrix)
+    print("\nModel Matrix:")
+    print(model_matrix)
+    print("\nDifference (Model - Munoz):")
+    print(diff_matrix)
+    print("\nMean Absolute Error:", diff_matrix.abs().values.mean())
+    print("Max Absolute Error:", diff_matrix.abs().values.max())
 
 
 def plot_parameter_sweep_results(
@@ -653,6 +1323,23 @@ if __name__ == "__main__":
         connector_pars=connector_pars,
         mtz_pars=mtz_pars,
     )
+
+    create_model_transition_matrix(calib_pars, n_agents=50e3)
+    transition_matrix = compute_3month_transition_matrix(
+        csv_path="test/cst_tracker_res_rr_durable_cst1.csv"
+    )
+    munoz_transition_matrix = load_munoz_transition_matrix()
+    compare_transition_matrices(
+        transition_matrix,
+        munoz_transition_matrix,
+        save_path="test/transition_matrix_comparison_rr_durable_cst1.png",
+    )
+
+    simulate_vibrant(calib_pars, n_agents=50e3)
+    test_dynamics(calib_pars, n_agents=50e3)  # , do_run=False)
+    simulate_vibrant(calib_pars, n_agents=50e3)
+    test_lbp_effect(sim_args, n_agents=150e3)
+
     sc.saveobj(sim_args, "results/calib_pars_oct6.obj")
 
     print(calib_pars)
