@@ -100,7 +100,7 @@ def make_sim_components(
     ####################################################################################################################
     fertility_data = pd.read_csv(f"data/asfr.csv")
     pregnancy = Pregnancy(
-        fertility_rate=fertility_data, pars=sc.objdict(p_ptb=0.09), **time_units
+        fertility_rate=fertility_data, **time_units  # pars=sc.objdict(p_ptb=0.09),
     )
     death_data = pd.read_csv(f"data/deaths.csv")
     death = ss.Deaths(death_rate=death_data, rate_units=1, **time_units)

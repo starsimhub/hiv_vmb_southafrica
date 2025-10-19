@@ -6,7 +6,7 @@ import numpy as np
 from model import make_sim_components, load_calib_pars
 from analyzers import cohort_tracker, cst_tracker, pregnancy_tracker
 from interventions import lbp_treatment, treat_BV
-from plot_utils import plot_cst_sankey
+from plot_utils import plot_cst_sankey, plot_cst_prevalence_timeseries
 import matplotlib
 
 matplotlib.use("Agg")
@@ -19,7 +19,7 @@ from matplotlib.ticker import PercentFormatter
 time_units = dict(dt=ss.months(1))
 
 
-def run_sim(
+def test_sim(
     n_agents=10e3,
     hiv_pars=None,
     nw_pars=None,
@@ -46,6 +46,7 @@ def run_sim(
             seed=seed,
         )
         sim = ss.Sim(**sim_args)
+        # sim.run()
         sims.append(sim)
     ss.parallel(sims)
     # sim.run()
@@ -61,8 +62,10 @@ def run_sim(
         "cst1_prevalence",
         "cst3_prevalence",
         "cst4_prevalence",
-        "hiv_incidence_bv_pos",
-        "hiv_incidence_bv_neg",
+        "hiv_incidence_cst4",
+        "hiv_incidence_cst3",
+        "hiv_incidence_cst1",
+        "hiv_incidence_cst34",
         "cst4_incidence",
         "cst4_incidence_3m",
         "cst4_incidence_3m_sexually_active",
@@ -94,12 +97,17 @@ def run_sim(
             hiv_data[result] = res[f"hiv_{result}"]
         calib_data["pregnancy_ptb_prevalence"] = res["pregnancy_ptb_prevalence"]
         calib_data["hiv_rr_bv"] = (
-            calib_data["hiv_incidence_bv_pos"] / calib_data["hiv_incidence_bv_neg"]
+            calib_data["hiv_incidence_cst34"] / calib_data["hiv_incidence_cst1"]
         )
 
         calib_df_temp = pd.DataFrame(calib_data)
         calib_df_temp = calib_df_temp.drop(
-            columns=["hiv_incidence_bv_pos", "hiv_incidence_bv_neg"]
+            columns=[
+                "hiv_incidence_cst1",
+                "hiv_incidence_cst3",
+                "hiv_incidence_cst4",
+                "hiv_incidence_cst34",
+            ]
         )
         hiv_df_temp = pd.DataFrame(hiv_data)
         calib_df_temp.index = res["timevec"]
@@ -209,9 +217,13 @@ def run_sim(
         "cst4_incidence_3m_sexually_inactive",
     ]
     # Compute mean and 95% CI for each column of calib_df dataframe
+    # Compute mean and 95% CI for each column of calib_df dataframe, ignoring NaN and inf
     summary_stats_tmp = pd.DataFrame(
         {
-            "mean": calib_stats.mean(),
+            "mean": calib_stats.replace([np.inf, -np.inf], np.nan).mean(skipna=True),
+            # 0.025: calib_stats.replace([np.inf, -np.inf], np.nan).quantile(0.025, interpolation="midpoint"),
+            # 0.5: calib_stats.replace([np.inf, -np.inf], np.nan).quantile(0.5, interpolation="midpoint"),
+            # 0.975: calib_stats.replace([np.inf, -np.inf], np.nan).quantile(0.975, interpolation="midpoint"),
         }
     ).T
 
@@ -345,9 +357,10 @@ def run_sim(
 
     # Set x-tick for ax2 to be in the middle of the x axis
     ax2.set_xticks([0, 1, 2])
+    # ax2.set_ylim([0, 5])
     ax2.set_xticklabels(
         [
-            "HIV Incidence\n(BV+/BV-)",
+            "HIV Incidence\n(CST3&4/CST1)",
             "BV Recurrence\nsexually active",
             "BV Recurrence\nsexually inactive",
         ],
@@ -457,7 +470,7 @@ def parameter_sweep(
     return results_df
 
 
-def simulate_vibrant(calib_pars, n_agents=50e3):
+def simulate_vibrant(calib_pars, n_agents=50e3, filestem=""):
 
     # Create sim base
     sim_args = make_sim_components(
@@ -538,7 +551,7 @@ def simulate_vibrant(calib_pars, n_agents=50e3):
     # plt.savefig("test/lbp_duration_dist.png")
     # plt.close()
 
-    for eff in [0.5, 0.9]:
+    for eff in [0.5, 1]:
         for duration in [3, 6, 12]:
             lbp_copy = sc.dcp(lbp)
             lbp_copy.pars["tx_effectiveness"]["durable_cst3"] = eff
@@ -589,7 +602,7 @@ def simulate_vibrant(calib_pars, n_agents=50e3):
     ax.set_ylabel("Proportion with CST I (%)")
     ax.set_xlabel("Months since LBP")
     plt.tight_layout()
-    plt.savefig("test/vibrant_res.png")
+    plt.savefig(f"test/vibrant_res{filestem}.png")
     plt.close()
 
     fig, axes = plt.subplots(1, 3, figsize=(18, 6), sharex=True, sharey=True)
@@ -626,14 +639,13 @@ def simulate_vibrant(calib_pars, n_agents=50e3):
         ax.legend(loc="upper right", fontsize="small")
 
     plt.tight_layout()
-    plt.savefig("test/vibrant_projected.png")
+    plt.savefig(f"test/vibrant_projected{filestem}.png")
     plt.close()
     return
 
 
-def create_model_transition_matrix(calib_pars, n_agents=50e3):
+def create_model_transition_matrix(calib_pars, n_agents=50e3, filestem=""):
 
-    calib_pars["vmb_pars"]["rr_durable_cst1"] = 1
     # Create sim base
     sim_args = make_sim_components(
         n_agents=n_agents,
@@ -650,7 +662,6 @@ def create_model_transition_matrix(calib_pars, n_agents=50e3):
     # sim_args["diseases"][0].pars["dur2clear"]["cst3"] = ss.lognorm_ex(
     #     mean=ss.months(2), std=ss.months(4)
     # )
-    sim_args["demographics"][0].pars["p_refractory"] = ss.bernoulli(p=0.0)
     sim_args["demographics"][0].pars["burnin"] = False
     age_range = (18, 30)
     inclusion_criteria = lambda sim: (
@@ -663,11 +674,11 @@ def create_model_transition_matrix(calib_pars, n_agents=50e3):
     sim = ss.Sim(**sim_args)
     sim.run()
     cst_tracker_res = sim.analyzers["cst_tracker"].df
-    cst_tracker_res.to_csv("test/cst_tracker_res_rr_durable_cst1.csv", index=False)
+    cst_tracker_res.to_csv(f"test/cst_tracker_res{filestem}.csv", index=False)
     return
 
 
-def test_dynamics(calib_pars, n_agents=50e3, do_run=True):
+def test_dynamics(calib_pars, n_agents=50e3, do_run=True, filestem=""):
 
     if do_run:
         # Create sim base
@@ -677,7 +688,7 @@ def test_dynamics(calib_pars, n_agents=50e3, do_run=True):
             stop=2026,
             **calib_pars,
         )
-        sim_args["demographics"][0].pars["p_refractory"] = ss.bernoulli(p=0.0)
+
         sim_args["demographics"][0].pars["burnin"] = False
         age_range = (18, 30)
         inclusion_criteria = lambda sim: (
@@ -709,51 +720,92 @@ def test_dynamics(calib_pars, n_agents=50e3, do_run=True):
         cst_tracker_res_treated = sim.analyzers["cst_tracker_treated"].df
 
         # Save cst_tracker_res to csv
-        cst_tracker_res.to_csv("test/cst_tracker_res.csv", index=False)
-        cst_tracker_res_bv.to_csv("test/cst_tracker_res_bv.csv", index=False)
-        cst_tracker_res_treated.to_csv("test/cst_tracker_res_treated.csv", index=False)
+        cst_tracker_res.to_csv(f"test/cst_tracker_res{filestem}.csv", index=False)
+        cst_tracker_res_bv.to_csv(f"test/cst_tracker_res_bv{filestem}.csv", index=False)
+        cst_tracker_res_treated.to_csv(
+            f"test/cst_tracker_res_treated{filestem}.csv", index=False
+        )
 
         pregnancy_tracker_res = sim.analyzers["pregnancy_tracker"].df
-        pregnancy_tracker_res.to_csv("test/pregnancy_tracker_res.csv", index=False)
+        pregnancy_tracker_res.to_csv(
+            f"test/pregnancy_tracker_res{filestem}.csv", index=False
+        )
 
     else:
-        cst_tracker_res = pd.read_csv("test/cst_tracker_res.csv")
-        cst_tracker_res_bv = pd.read_csv("test/cst_tracker_res_bv.csv")
-        cst_tracker_res_treated = pd.read_csv("test/cst_tracker_res_treated.csv")
-        pregnancy_tracker_res = pd.read_csv("test/pregnancy_tracker_res.csv")
+        cst_tracker_res = pd.read_csv(f"test/cst_tracker_res{filestem}.csv")
+        cst_tracker_res_bv = pd.read_csv(f"test/cst_tracker_res_bv{filestem}.csv")
+        cst_tracker_res_treated = pd.read_csv(
+            f"test/cst_tracker_res_treated{filestem}.csv"
+        )
+        pregnancy_tracker_res = pd.read_csv(f"test/pregnancy_tracker_res{filestem}.csv")
 
     plot_cst_sankey(
         cst_tracker_res,
-        output_file=f"test/cst_dynamics.html",
+        output_file=f"test/cst_dynamics{filestem}.html",
         title=f"CST Transitions Among Random 18-30yo Women",  # Random Sample of 18-45
+    )
+
+    plot_cst_prevalence_timeseries(
+        cst_tracker_res,
+        output_file=f"test/cst_prevalence_timeseries{filestem}.png",
+        title=f"CST Prevalence Over Time Among Random 18-30yo Women",  # Random Sample of 18-45
+        time_labels=[f"Month {i}" for i in range(len(cst_tracker_res.columns))],
     )
 
     plot_cst_sankey(
         cst_tracker_res_bv,
-        output_file=f"test/cst_dynamics_bv.html",
+        output_file=f"test/cst_dynamics_bv{filestem}.html",
         title=f"CST Transitions Among Women Who Develop BV Today",  # Random Sample of 18-45
+    )
+
+    plot_cst_prevalence_timeseries(
+        cst_tracker_res_bv,
+        output_file=f"test/cst_prevalence_timeseries_bv{filestem}.png",
+        title=f"CST Prevalence Over Time Among Women Who Develop BV Today",  # Random Sample of 18-45
+        time_labels=[f"Month {i}" for i in range(len(cst_tracker_res.columns))],
     )
 
     plot_cst_sankey(
         cst_tracker_res_treated,
-        output_file=f"test/cst_dynamics_treated.html",
+        output_file=f"test/cst_dynamics_treated{filestem}.html",
         title=f"CST Transitions Among Women Treated for BV Today",  # Random Sample of 18-45
+    )
+
+    plot_cst_prevalence_timeseries(
+        cst_tracker_res_treated,
+        output_file=f"test/cst_prevalence_timeseries_treated{filestem}.png",
+        title=f"CST Prevalence Over Time Among Women Treated for BV Today",  # Random Sample of 18-45
+        time_labels=[f"Month {i}" for i in range(len(cst_tracker_res.columns))],
     )
 
     pregnancy_only_df = pregnancy_tracker_res.iloc[:, 0:9]
 
-    postpartum_df = pregnancy_tracker_res.iloc[:, 8:]  # 18]
+    postpartum_df = pregnancy_tracker_res.iloc[:, 9:]  # 18]
 
     plot_cst_sankey(
         pregnancy_only_df,
-        output_file=f"test/cst_dynamics_pregnancy.html",
+        output_file=f"test/cst_dynamics_pregnancy{filestem}.html",
         title=f"CST Transitions Among Pregnant Women",  # Random Sample of 18-45
+    )
+
+    plot_cst_prevalence_timeseries(
+        pregnancy_only_df,
+        output_file=f"test/cst_prevalence_timeseries_pregnancy{filestem}.png",
+        title=f"CST Prevalence Over Time Among Pregnant Women",  #
+        time_labels=[f"Month {i}" for i in range(len(pregnancy_only_df.columns))],
     )
 
     plot_cst_sankey(
         postpartum_df,
-        output_file=f"test/cst_dynamics_postpartum.html",
+        output_file=f"test/cst_dynamics_postpartum{filestem}.html",
         title=f"CST Transitions Among Post-Partum Women",  # Random Sample of 18-45
+    )
+
+    plot_cst_prevalence_timeseries(
+        postpartum_df,
+        output_file=f"test/cst_prevalence_timeseries_postpartum{filestem}.png",
+        title=f"CST Prevalence Over Time Among Post-Partum Women",  #
+        time_labels=[f"Month {i}" for i in range(len(postpartum_df.columns))],
     )
 
     return
@@ -1311,10 +1363,24 @@ if __name__ == "__main__":
     mtz_pars = calib_pars["mtz_pars"]
     hiv_pars = calib_pars["hiv_pars"]
     connector_pars = calib_pars["connector_pars"]
-    connector_pars = sc.objdict(
-        rel_sus_hiv_bv=2,
-        rel_trans_hiv_bv=2.5,
-    )
+    # connector_pars = sc.objdict(
+    #     rel_sus_hiv_bv=2,
+    #     rel_trans_hiv_bv=2.5,
+    # )
+
+    run_munoz = True
+    if run_munoz:
+        filestem = "_munoz"
+        vmb_pars["rr_durable_cst1"] = 1
+        vmb_pars["dur2clear"] = (
+            sc.objdict(  # Time until transitioning back to durable CST state
+                cst3=ss.uniform(ss.weeks(1), ss.weeks(18)),  #
+                cst4=ss.lognorm_ex(mean=ss.months(24), std=ss.months(100)),
+                male=ss.uniform(ss.weeks(1), ss.weeks(18)),
+            )
+        )
+    else:
+        filestem = ""
 
     sim_args = sc.objdict(
         hiv_pars=hiv_pars,
@@ -1323,33 +1389,31 @@ if __name__ == "__main__":
         connector_pars=connector_pars,
         mtz_pars=mtz_pars,
     )
+    sim = test_sim(
+        **sim_args,
+        filestem=f"{filestem}_cst3ptb",
+        seeds=[1],
+    )
+    test_dynamics(sim_args, n_agents=50e3, filestem=filestem)
 
-    create_model_transition_matrix(calib_pars, n_agents=50e3)
+    test_dynamics(sim_args, n_agents=50e3, filestem=filestem, do_run=False)
+    simulate_vibrant(sim_args, n_agents=50e3, filestem=filestem)
+
+    create_model_transition_matrix(sim_args, n_agents=50e3, filestem=filestem)
     transition_matrix = compute_3month_transition_matrix(
-        csv_path="test/cst_tracker_res_rr_durable_cst1.csv"
+        csv_path=f"test/cst_tracker_res{filestem}.csv"
     )
     munoz_transition_matrix = load_munoz_transition_matrix()
     compare_transition_matrices(
         transition_matrix,
         munoz_transition_matrix,
-        save_path="test/transition_matrix_comparison_rr_durable_cst1.png",
+        save_path=f"test/transition_matrix_comparison{filestem}.png",
     )
 
-    simulate_vibrant(calib_pars, n_agents=50e3)
-    test_dynamics(calib_pars, n_agents=50e3)  # , do_run=False)
-    simulate_vibrant(calib_pars, n_agents=50e3)
+    simulate_vibrant(sim_args, n_agents=50e3, filestem="_rr_durable_cst1_1")
+    test_dynamics(sim_args, n_agents=50e3)  # , do_run=False)
     test_lbp_effect(sim_args, n_agents=150e3)
 
     sc.saveobj(sim_args, "results/calib_pars_oct6.obj")
 
     print(calib_pars)
-
-    sim = run_sim(
-        hiv_pars=hiv_pars,
-        nw_pars=nw_pars,
-        vmb_pars=vmb_pars,
-        connector_pars=connector_pars,
-        mtz_pars=mtz_pars,
-        filestem="sep29",
-        seeds=[1],
-    )

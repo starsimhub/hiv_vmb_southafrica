@@ -46,14 +46,26 @@ class calibresults(ss.Analyzer):
             #     summarize_by="mean",
             # ),
             ss.Result(
-                "hiv_incidence_bv_pos",
-                label="HIV incidence in BV positive",
+                "hiv_incidence_cst4",
+                label="HIV incidence in CST4",
                 scale=False,
                 summarize_by="mean",
             ),
             ss.Result(
-                "hiv_incidence_bv_neg",
-                label="HIV incidence in BV negative",
+                "hiv_incidence_cst3",
+                label="HIV incidence in CST3",
+                scale=False,
+                summarize_by="mean",
+            ),
+            ss.Result(
+                "hiv_incidence_cst34",
+                label="HIV incidence in CST3 and 4",
+                scale=False,
+                summarize_by="mean",
+            ),
+            ss.Result(
+                "hiv_incidence_cst1",
+                label="HIV incidence in CST1",
                 scale=False,
                 summarize_by="mean",
             ),
@@ -149,23 +161,35 @@ class calibresults(ss.Analyzer):
         self.results["cst4_incidence"][ti] = sc.safedivide(new_cases, at_risk)
 
         # HIV incidence in BV positive and negative women
-        new_cases_bv_pos = np.count_nonzero(
+        new_cases_cst4 = np.count_nonzero(
             (hiv.ti_infected == ti) & people.female & vmb.cst4 & age_group_15_49
         )
-        new_cases_bv_neg = np.count_nonzero(
-            (hiv.ti_infected == ti) & people.female & ~vmb.cst4 & age_group_15_49
+        new_cases_cst3 = np.count_nonzero(
+            (hiv.ti_infected == ti) & people.female & vmb.cst3 & age_group_15_49
         )
-        at_risk_bv_pos = np.count_nonzero(
+        new_cases_cst1 = np.count_nonzero(
+            (hiv.ti_infected == ti) & people.female & vmb.cst1 & age_group_15_49
+        )
+        at_risk_cst4 = np.count_nonzero(
             people.female & ~hiv.infected & vmb.cst4 & age_group_15_49
         )
-        at_risk_bv_neg = np.count_nonzero(
-            people.female & ~hiv.infected & ~vmb.cst4 & age_group_15_49
+        at_risk_cst3 = np.count_nonzero(
+            people.female & ~hiv.infected & vmb.cst3 & age_group_15_49
         )
-        self.results["hiv_incidence_bv_pos"][ti] = sc.safedivide(
-            new_cases_bv_pos, at_risk_bv_pos
+        at_risk_cst1 = np.count_nonzero(
+            people.female & ~hiv.infected & vmb.cst1 & age_group_15_49
         )
-        self.results["hiv_incidence_bv_neg"][ti] = sc.safedivide(
-            new_cases_bv_neg, at_risk_bv_neg
+        self.results["hiv_incidence_cst4"][ti] = sc.safedivide(
+            new_cases_cst4, at_risk_cst4
+        )
+        self.results["hiv_incidence_cst3"][ti] = sc.safedivide(
+            new_cases_cst3, at_risk_cst3
+        )
+        self.results["hiv_incidence_cst1"][ti] = sc.safedivide(
+            new_cases_cst1, at_risk_cst1
+        )
+        self.results["hiv_incidence_cst34"][ti] = sc.safedivide(
+            (new_cases_cst3 + new_cases_cst4), (at_risk_cst3 + at_risk_cst4)
         )
 
         return
