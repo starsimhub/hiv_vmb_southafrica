@@ -329,6 +329,7 @@ class lbp_treatment(ss.Intervention):
             ),
             rr_douching=1,  # Relative risk of stably transitioning to CST 1 due to douching
             rr_poor_menstrual_hygiene=1,  # Relative risk of stably transitioning to CST 1 due to poor menstrual hygiene
+            rr_durable_cst1=0.1,  # Relative risk of CST transition for those in durable CST 1 with LBP strains
             basal_crispatus=ss.bernoulli(
                 p=0.95
             ),  # Probability of establishing basal crispatus among responders

@@ -348,36 +348,6 @@ class BV(sti.BaseSTI):
         self.ti_clearance[uids] = self.ti
         self.symptomatic[uids] = False
         self.asymptomatic[uids] = False
-        if len(durable_cst1):
-            self.update_pregnancy(
-                durable_cst1, cleared=True, new_cst=1
-            )  # TODO: check this for women who are "clearing" infection but actually going from CST3 to 1
-
-    def update_pregnancy(self, uids, cleared=False, new_cst=4):
-        pregnancy = self.sim.demographics.pregnancy
-        if cleared:  # Update PTB risk for those who have cleared infection
-            # TODO: bifurcate this for those who are clearing to CST1 vs CST3 (only those clearing to CST1 should have PTB risk return to baseline)
-            pregnant = uids.intersect(pregnancy.pregnant.uids)
-            pregnant_ptbs = pregnant[pregnancy.ptb[pregnant]]
-            if len(pregnant_ptbs):
-                pregnancy.set_prognoses(pregnant_ptbs, bv_update=True, resample=True)
-            pregnancy.rel_sus_ptb[uids] = self.pars.or_ptb[1][
-                new_cst
-            ]  # TODO CHECK THIS!
-
-        else:  # Update PTB risk for those who are newly infected
-            # retrieve the rr associated with this cst state and trimester
-            pregnant = uids.intersect(pregnancy.pregnant.uids)
-            not_pregnant = np.setdiff1d(uids, pregnant)
-            pregnancy.rel_sus_ptb[not_pregnant] = self.pars.or_ptb[1][new_cst]
-            # calculate trimester of pregnancy
-            if len(pregnant):
-                # Subset this to women who were NOT getting ptbs
-                pregnant_no_ptb = pregnant[~pregnancy.ptb[pregnant]]
-                trimester = pregnancy.trimester[pregnant_no_ptb]
-                trimester_or_ptb = [self.pars.or_ptb[i][new_cst] for i in trimester]
-                pregnancy.rel_sus_ptb[pregnant_no_ptb] = trimester_or_ptb
-                pregnancy.set_prognoses(pregnant_no_ptb, bv_update=True)
 
     def step_state(self):
         """Updates for this timestep"""
@@ -435,10 +405,6 @@ class BV(sti.BaseSTI):
         self.wipe_dates(uids)  # Clear prior dates
         self.cst[uids] = new_cst
         self.ti_cst_change[uids] = self.ti
-        if (
-            "pregnancy" in self.sim.demographics
-        ):  # TODO consider if we want to apply this for CST 3 and 4
-            self.update_pregnancy(uids, new_cst=new_cst)
         if new_cst == 4:
             self.ti_infected[uids] = self.ti
             self.infected[uids] = True

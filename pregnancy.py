@@ -13,13 +13,6 @@ class Pregnancy(ss.Pregnancy):
         ptb_probs = self.rel_sus_ptb[uids] * self.pars["p_ptb"]
         return ptb_probs
 
-    @staticmethod
-    def p_resample_ptb(self, sim, uids):
-        trimester = self.trimester[uids]
-        p_ptb = [1 / sim.diseases.bv.pars.or_ptb[i] for i in trimester]
-        # p_ptb = [1 for _ in trimester]
-        return p_ptb
-
     def __init__(self, pars=None, metadata=None, **kwargs):
         super().__init__(metadata=metadata, **kwargs)
         self.define_states(
@@ -34,10 +27,15 @@ class Pregnancy(ss.Pregnancy):
             ss.FloatArr(
                 "dur_refractory", default=np.nan, label="Duration of refractory period"
             ),
+            ss.FloatArr(
+                "inflammation_score",
+                default=0,
+                label="Cost of inflammation accrued during pregnancy",
+            ),
         )
 
         self.define_pars(
-            p_ptb=0.057,  # Probability of preterm birth
+            p_ptb=0.057,  # Probability of preterm birth TODO: change this to be based upon the cost of inflammation and calculated ONCE at delivery
             p_refractory=ss.bernoulli(
                 p=0.5
             ),  # Probability of agent going into refractory period
@@ -46,12 +44,30 @@ class Pregnancy(ss.Pregnancy):
             ),  # When in pregnancy stable CST change occurs
             dur_refractory=ss.uniform(ss.months(3), ss.months(9)),
             trimester_cutoff=2,  # Cutoff for VMB dynamics changing pregnancy outcomes
+            inflammation_cost={
+                1: {1: 0, 3: 1.5, 4: 2},
+                2: {1: 0, 3: 1, 4: 1.5},
+                3: {1: 0, 3: 0, 4: 0},
+            },  # Cost of inflammation by trimester and CST
+            inflammation_fn=None,
+            # dict(
+            #     inflammation_cost=[0, 4, 8, 12],  # Placeholder values
+            #     rel_risk=[1, 1.5, 2, 3],
+            # ),
         )
         self.update_pars(pars, **kwargs)
+        if self.pars.inflammation_fn is None:
+            inflammation_fn = self.make_inflammation_fn()
+            self.update_pars(inflammation_fn=inflammation_fn)
 
         self.p_ptb = ss.bernoulli(p=self.p_ptb)
-        self.p_resample_ptb = ss.bernoulli(p=self.p_resample_ptb)
         return
+
+    def make_inflammation_fn(self):
+        ic = np.array([0, 4, 8, 12], dtype=float)  # Placeholder values
+        rr = np.array([1, 1, 1.5, 2], dtype=float)
+
+        return dict(inflammation_cost=ic, rel_risk=rr)
 
     @property
     def gestational_age(self):
@@ -131,41 +147,22 @@ class Pregnancy(ss.Pregnancy):
         )
         return
 
-    def set_prognoses(self, uids, bv_update=False, resample=False):
-        if bv_update is False:
-            super().set_prognoses(uids)
+    def set_prognoses(self, uids):
+        super().set_prognoses(uids)
 
-            # Set trimester of pregnancy
-            self.trimester[uids] = 1
+        # Set trimester of pregnancy
+        self.trimester[uids] = 1
 
-            # Update VMB dynamics for responders
-            bv = self.sim.diseases.bv
+        # Update VMB dynamics for responders
+        bv = self.sim.diseases.bv
 
-            # determine when individuals will change stable CST during pregnancy
-            responders = bv.basal_crispatus.uids.intersect(uids)
-            dur_durable_cst_change = self.pars.dur_durable_cst_change.rvs(responders)
-            self.ti_durable_cst_change[responders] = np.round(
-                self.ti + dur_durable_cst_change
-            )
+        # determine when individuals will change stable CST during pregnancy
+        responders = bv.basal_crispatus.uids.intersect(uids)
+        dur_durable_cst_change = self.pars.dur_durable_cst_change.rvs(responders)
+        self.ti_durable_cst_change[responders] = np.round(
+            self.ti + dur_durable_cst_change
+        )
 
-        if resample:
-            # Resample PTB outcomes among women who were going to have PTBs
-            ptb, no_ptb = self.p_resample_ptb.split(uids)
-            # print(
-            #     f"Resampling PTB outcomes for {len(uids)} women who were going to have PTBs:\n{len(ptb)} will have PTBs, {len(no_ptb)} will not."
-            # )
-
-        else:
-            # Determine PTB outcomes for newly infected pregnant women
-            trimester = self.trimester[uids]
-            # Determine pre-term birth for women in 1st and 2nd trimester
-            ptb_uids = uids[trimester <= self.pars.trimester_cutoff]
-            ptb, no_ptb = self.p_ptb.split(ptb_uids)
-            # if len(self.sim.diseases.bv.cst1[uids]):
-            #     print("iamhere")
-
-        self.ptb[ptb] = True
-        self.ptb[no_ptb] = False
         return
 
     def cond_prob(self, num, denom):
@@ -174,43 +171,80 @@ class Pregnancy(ss.Pregnancy):
         return sc.safedivide(n_num, n_denom)
 
     def update_states(self):
-        ptb_deliveries = self.pregnant & self.ptb & (self.ti_delivery <= self.ti)
-        self.results["ptbs"][self.ti] = np.count_nonzero(ptb_deliveries)
 
-        deliveries = self.pregnant & (self.ti_delivery <= self.ti)
+        # Compute inflammation scores for pregnant women
         bv = self.sim.diseases.bv
-        cst4 = bv.cst4
-        cst3 = bv.cst3
-        cst1 = bv.cst1
+        pregnant_uids = self.pregnant.uids
+        if len(pregnant_uids) > 0:
+            trimester = self.trimester[pregnant_uids]
+            cst = bv.cst[pregnant_uids]
+            inflammation_costs = np.array(
+                [
+                    self.pars.inflammation_cost.get(int(trimester[i]), {}).get(
+                        int(cst[i]), 0
+                    )
+                    for i in range(len(pregnant_uids))
+                ]
+            )
+            self.inflammation_score[pregnant_uids] += inflammation_costs
 
-        self.results["ptbs_cst1"][self.ti] = np.count_nonzero(ptb_deliveries & cst1)
-        self.results["ptbs_cst3"][self.ti] = np.count_nonzero(ptb_deliveries & cst3)
+        # Determine if any deliveries are happening this timestep, check for pre-term births based upon inflammation score
+        deliveries = self.pregnant & (self.ti_delivery <= self.ti)
+        if len(deliveries.uids) > 0:
+            # Update PTB status based upon inflammation score
+            inflammation_scores = self.inflammation_score[deliveries.uids]
+            inflammation_score_bins = np.searchsorted(
+                self.pars["inflammation_fn"]["inflammation_cost"][1:],
+                inflammation_scores,
+                side="left",
+            )
+            rel_sus_ptb = self.pars["inflammation_fn"]["rel_risk"][
+                inflammation_score_bins
+            ]
+            self.rel_sus_ptb[deliveries.uids] *= rel_sus_ptb
+            ptb_deliveries = self.p_ptb.filter(deliveries.uids)
+            self.ptb[ptb_deliveries] = True
+            self.results["ptbs"][self.ti] = len(ptb_deliveries)
 
-        self.results["ptbs_cst4"][self.ti] = np.count_nonzero(ptb_deliveries & cst4)
+            cst4 = bv.cst4
+            cst3 = bv.cst3
+            cst1 = bv.cst1
 
-        self.results["deliveries_cst1"][self.ti] = np.count_nonzero(deliveries & cst1)
-        self.results["deliveries_cst3"][self.ti] = np.count_nonzero(deliveries & cst3)
-        self.results["deliveries_cst4"][self.ti] = np.count_nonzero(deliveries & cst4)
-        self.results["ptb_prevalence"][self.ti] = self.cond_prob(
-            ptb_deliveries, deliveries
-        )
-        self.results["deliveries"][self.ti] = np.count_nonzero(deliveries)
-        cst4_deliveries = cst4 & deliveries
-        cst3_deliveries = cst3 & deliveries
-        cst1_deliveries = cst1 & deliveries
-        self.results["ptb_prevalence_cst1"][self.ti] = self.cond_prob(
-            ptb_deliveries, cst1_deliveries
-        )
-        self.results["ptb_prevalence_cst3"][self.ti] = self.cond_prob(
-            ptb_deliveries, cst3_deliveries
-        )
-        self.results["ptb_prevalence_cst4"][self.ti] = self.cond_prob(
-            ptb_deliveries, cst4_deliveries
-        )
+            self.results["ptbs_cst1"][self.ti] = np.count_nonzero(ptb_deliveries & cst1)
+            self.results["ptbs_cst3"][self.ti] = np.count_nonzero(ptb_deliveries & cst3)
+
+            self.results["ptbs_cst4"][self.ti] = np.count_nonzero(ptb_deliveries & cst4)
+
+            self.results["deliveries_cst1"][self.ti] = np.count_nonzero(
+                deliveries & cst1
+            )
+            self.results["deliveries_cst3"][self.ti] = np.count_nonzero(
+                deliveries & cst3
+            )
+            self.results["deliveries_cst4"][self.ti] = np.count_nonzero(
+                deliveries & cst4
+            )
+            self.results["ptb_prevalence"][self.ti] = self.cond_prob(
+                ptb_deliveries, deliveries
+            )
+            self.results["deliveries"][self.ti] = np.count_nonzero(deliveries)
+            cst4_deliveries = cst4 & deliveries
+            cst3_deliveries = cst3 & deliveries
+            cst1_deliveries = cst1 & deliveries
+            self.results["ptb_prevalence_cst1"][self.ti] = self.cond_prob(
+                ptb_deliveries, cst1_deliveries
+            )
+            self.results["ptb_prevalence_cst3"][self.ti] = self.cond_prob(
+                ptb_deliveries, cst3_deliveries
+            )
+            self.results["ptb_prevalence_cst4"][self.ti] = self.cond_prob(
+                ptb_deliveries, cst4_deliveries
+            )
+            self.ptb[ptb_deliveries] = False
+            self.inflammation_score[ptb_deliveries] = 0
 
         # Make deliveries happen
         super().update_states()
-        self.ptb[ptb_deliveries] = False
 
         # Pull out women whose CST changes on this timestep as a result of pregnancy
         durable_cst_change = (
@@ -228,14 +262,6 @@ class Pregnancy(ss.Pregnancy):
             bv.symptomatic[durable_cst3] = False
             bv.asymptomatic[durable_cst3] = False
             bv.ti_clearance[durable_cst3] = np.nan
-
-            # update PTB risk
-            ptb_change = durable_cst3[self.ptb[durable_cst3]]
-            if len(ptb_change):
-                # TODO: decide what we want to do here -- huge impact on CST 1 PTB prevalence
-                # If we turn this off then CST 1 PTB prevalence is closer to expected level
-                # Update prognoses for women who are destined to have PTBs
-                self.set_prognoses(ptb_change, bv_update=True, resample=True)
 
             bv.ti_return_durable_cst[durable_cst3] = np.fmax(  # TODO: is this right?!
                 self.ti_delivery[durable_cst3], bv.ti_return_durable_cst[durable_cst3]
