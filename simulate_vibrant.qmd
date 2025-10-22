@@ -1,0 +1,637 @@
+---
+title: "VIBRANT Study Simulation and Analysis"
+author: "Jamie Cohen"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: true
+    code-summary: "Show code"
+    theme: cosmo
+    embed-resources: true
+jupyter: hiv_vmb_venv
+---
+
+## Overview
+
+This analysis simulates the VIBRANT study, examining the effects of live biotherapeutic product (LBP) treatment on community state type (CST) transitions and bacterial vaginosis (BV) recurrence.
+
+**Key objectives:**
+
+- Simulate LBP intervention with varying efficacy (50%, 75%, 100%) and duration (2, 3, 6 months)
+- Calculate relative reduction in BV (CST IV) recurrence at 3, 6, and 12 months post-LBP
+- Compare outcomes across different intervention scenarios
+- Visualize CST prevalence trajectories and BV recurrence metrics
+
+**Note:** This document includes functionality to save and load simulation results. Set `RUN_SIMS = True` to re-run simulations, or `RUN_SIMS = False` to load previously saved results for faster rendering.
+
+## Setup
+
+```{python}
+#| label: setup
+#| message: false
+#| warning: false
+
+import sciris as sc
+import starsim as ss
+import pandas as pd
+import numpy as np
+from model import make_sim_components, load_calib_pars
+from analyzers import cohort_tracker
+from interventions import lbp_treatment, treat_BV
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+# Set time units and plot style
+time_units = dict(dt=ss.months(1))
+plt.style.use('default')
+sns.set_palette("husl")
+```
+
+## Load Calibration Parameters
+
+```{python}
+#| label: load-calib-pars
+
+# Load calibrated parameters
+calib = sc.loadobj("results/southafrica_calib_BV_sep29.obj")
+calib_pars = load_calib_pars(calib, i=0)
+del calib
+
+# Update parameters if needed
+calib_pars["vmb_pars"]["p_cst_change"]["cst3"] = 0.06
+calib_pars["vmb_pars"]["rr_sex"] = 2.0
+
+print(f"Calibration parameters loaded successfully")
+print(f"Simulation period: 2010-2030")
+```
+
+## Define Simulation Function
+
+```{python}
+#| label: define-sim-function
+
+def simulate_vibrant_study(calib_pars, n_agents=50e3):
+    """
+    Simulate the VIBRANT study with various LBP efficacy and duration scenarios.
+
+    Parameters:
+    -----------
+    calib_pars : dict
+        Calibrated model parameters
+    n_agents : int
+        Number of agents in simulation
+
+    Returns:
+    --------
+    sims : list
+        List of simulation objects
+    """
+
+    # Create simulation base arguments
+    sim_args = make_sim_components(
+        n_agents=n_agents,
+        verbose=-1,
+        start=2010,
+        stop=2030,
+        **calib_pars,
+    )
+
+    # Define inclusion criteria: women aged 18-30 with CST IV (BV)
+    age_range = (18, 30)
+    inclusion_criteria = lambda sim: ss.uids(
+        np.intersect1d(
+            sim.diseases.bv.cst4.uids,
+            ((sim.people.age >= age_range[0]) & (sim.people.age < age_range[1])).uids,
+        )
+    )
+
+    # Define those who were just treated with metronidazole
+    to_treat = lambda sim: sim.interventions["mtz"].just_treated
+
+    # Add cohort tracker analyzer
+    cohort_tracker_analyzer = cohort_tracker(
+        start_year=2024,
+        start_beginning=False,
+        who_to_track=inclusion_criteria
+    )
+    sim_args["analyzers"] += [cohort_tracker_analyzer]
+
+    # Setup metronidazole treatment for eligible women in 2025
+    mtz = treat_BV(
+        name="mtz",
+        eligibility=inclusion_criteria,
+        pars=sc.mergedicts(
+            calib_pars["mtz_pars"],
+            sc.objdict(start_year=2025, stop_year=2025, p_seek_care=ss.bernoulli(p=1)),
+        ),
+        **time_units,
+    )
+    sim_args["interventions"][6] = mtz
+
+    # Define LBP intervention template
+    lbp = lbp_treatment(
+        pars=sc.objdict(
+            start_year=2025,
+            stop_year=2025,
+            p_seek_care=ss.bernoulli(p=1),
+        ),
+        eligibility=to_treat,
+        name="lbp",
+    )
+
+    # Create simulations list
+    sims = sc.autolist()
+
+    # Baseline simulation without LBP
+    sim = ss.Sim(**sim_args)
+    sim.label = "No LBP"
+    sim.meta = sc.objdict(eff=0, dur=0)
+    sims.append(sim)
+
+    # LBP scenarios with varying efficacy and duration
+    for eff in [0.5, 0.75, 1]:
+        for duration in [2, 3, 6]:
+            lbp_copy = sc.dcp(lbp)
+            lbp_copy.pars["tx_effectiveness"]["durable_cst3"] = eff
+            lbp_copy.pars["duration_threshold"] = ss.months(duration)
+            sim_args_copy = sc.dcp(sim_args)
+            sim_args_copy["interventions"] += [lbp_copy]
+            sim = ss.Sim(**sim_args_copy)
+            sim.label = f"LBP -- Eff {eff}, Dur {duration}m"
+            sim.meta = sc.objdict(eff=eff, dur=duration)
+            sims.append(sim)
+
+    return sims
+```
+
+## Run Simulations
+
+```{python}
+#| label: run-simulations
+
+import os
+
+# Set this to True to re-run simulations, False to load saved results
+RUN_SIMS = False
+RESULTS_FILE = "results/vibrant_simulation_results.obj"
+
+if RUN_SIMS or not os.path.exists(RESULTS_FILE):
+    # Create and run simulations in parallel
+    print("Creating simulations...")
+    sims = simulate_vibrant_study(calib_pars, n_agents=50e3)
+
+    print(f"Running {len(sims)} simulations in parallel...")
+    ss.parallel(sims)
+    print("Simulations complete!")
+    print(f"\nScenarios simulated: {len(sims)}")
+    print(f"  - 1 baseline (no LBP)")
+    print(f"  - {len(sims)-1} LBP scenarios (3 efficacy levels × 3 durations)")
+
+    # Extract only the results we need (much smaller than full sim objects)
+    print(f"\nExtracting results for analysis...")
+    extracted_results = []
+    for sim in sims:
+        # Find the year index for 2025
+        year_idx = sc.findfirst(sim.t.yearvec, 2025)
+
+        # Extract only what we need
+        result_dict = {
+            'label': sim.label,
+            'meta': {'eff': sim.meta.eff, 'dur': sim.meta.dur},
+            'year_idx_2025': year_idx,
+            'yearvec': sim.t.yearvec,
+            'timevec': sim.results.timevec,
+            'cohort_tracker': {
+                'cst1_prevalence': sim.results.cohort_tracker['cst1_prevalence'],
+                'cst3_prevalence': sim.results.cohort_tracker['cst3_prevalence'],
+                'cst4_prevalence': sim.results.cohort_tracker['cst4_prevalence'],
+            }
+        }
+        extracted_results.append(result_dict)
+
+    # Save extracted results
+    print(f"Saving extracted results to {RESULTS_FILE}...")
+    sc.saveobj(RESULTS_FILE, extracted_results)
+    print("Results saved successfully!")
+
+    # Reconstruct sims-like structure for analysis
+    class SimResult:
+        def __init__(self, result_dict):
+            self.label = result_dict['label']
+            self.meta = sc.objdict(result_dict['meta'])
+            self.t = sc.objdict(yearvec=result_dict['yearvec'])
+            self.results = sc.objdict(
+                timevec=result_dict['timevec'],
+                cohort_tracker=sc.objdict(result_dict['cohort_tracker'])
+            )
+
+    sims = [SimResult(r) for r in extracted_results]
+
+else:
+    # Load pre-existing extracted results
+    print(f"Loading pre-existing results from {RESULTS_FILE}...")
+    extracted_results = sc.loadobj(RESULTS_FILE)
+
+    # Reconstruct sims-like structure for analysis
+    class SimResult:
+        def __init__(self, result_dict):
+            self.label = result_dict['label']
+            self.meta = sc.objdict(result_dict['meta'])
+            self.t = sc.objdict(yearvec=result_dict['yearvec'])
+            self.results = sc.objdict(
+                timevec=result_dict['timevec'],
+                cohort_tracker=sc.objdict(result_dict['cohort_tracker'])
+            )
+
+    sims = [SimResult(r) for r in extracted_results]
+    print(f"Loaded {len(sims)} simulation results successfully!")
+    print(f"  - 1 baseline (no LBP)")
+    print(f"  - {len(sims)-1} LBP scenarios (3 efficacy levels × 3 durations)")
+```
+
+## Calculate BV Recurrence Metrics
+
+```{python}
+#| label: define-recurrence-function
+
+def calculate_bv_recurrence(sims):
+    """
+    Calculate relative reduction in BV (CST IV) recurrence at 3, 6, and 12 months post-LBP.
+
+    Parameters:
+    -----------
+    sims : list
+        List of simulation objects
+
+    Returns:
+    --------
+    results_df : pd.DataFrame
+        DataFrame with BV recurrence metrics
+    """
+
+    # Find baseline simulation
+    baseline_sim = [s for s in sims if s.meta.dur == 0 and s.meta.eff == 0][0]
+    baseline_year_idx = sc.findfirst(baseline_sim.t.yearvec, 2025)
+
+    # Get baseline CST4 prevalence at follow-up timepoints
+    # The cohort_tracker results are at monthly resolution
+    # Month 3 = index + 3, Month 6 = index + 6, Month 12 = index + 12
+    baseline_cst4_3m = baseline_sim.results.cohort_tracker['cst4_prevalence'][baseline_year_idx + 3]
+    baseline_cst4_6m = baseline_sim.results.cohort_tracker['cst4_prevalence'][baseline_year_idx + 6]
+    baseline_cst4_12m = baseline_sim.results.cohort_tracker['cst4_prevalence'][baseline_year_idx + 12]
+
+    results = []
+
+    for sim in sims:
+        if sim.meta.dur > 0:  # Only LBP scenarios
+            # Find 2025 timepoint
+            year_idx = sc.findfirst(sim.t.yearvec, 2025)
+
+            # Extract CST4 prevalence at different timepoints (monthly resolution)
+            # 3 months, 6 months, and 12 months after intervention
+            cst4_3m = sim.results.cohort_tracker['cst4_prevalence'][year_idx + 3]
+            cst4_6m = sim.results.cohort_tracker['cst4_prevalence'][year_idx + 6]
+            cst4_12m = sim.results.cohort_tracker['cst4_prevalence'][year_idx + 12]
+
+            # Calculate relative reduction compared to baseline
+            rr_3m = (baseline_cst4_3m - cst4_3m) / baseline_cst4_3m * 100 if baseline_cst4_3m > 0 else 0
+            rr_6m = (baseline_cst4_6m - cst4_6m) / baseline_cst4_6m * 100 if baseline_cst4_6m > 0 else 0
+            rr_12m = (baseline_cst4_12m - cst4_12m) / baseline_cst4_12m * 100 if baseline_cst4_12m > 0 else 0
+
+            results.append({
+                'Efficacy': sim.meta.eff,
+                'Duration (months)': sim.meta.dur,
+                'Label': sim.label,
+                'CST4 Prevalence 3m': round(cst4_3m * 100, 1),
+                'CST4 Prevalence 6m': round(cst4_6m * 100, 1),
+                'CST4 Prevalence 12m': round(cst4_12m * 100, 1),
+                'Relative Reduction 3m (%)': round(rr_3m, 1),
+                'Relative Reduction 6m (%)': round(rr_6m, 1),
+                'Relative Reduction 12m (%)': round(rr_12m, 1),
+            })
+
+    # Add baseline results
+    results.insert(0, {
+        'Efficacy': 0,
+        'Duration (months)': 0,
+        'Label': 'No LBP',
+        'CST4 Prevalence 3m': round(baseline_cst4_3m * 100, 1),
+        'CST4 Prevalence 6m': round(baseline_cst4_6m * 100, 1),
+        'CST4 Prevalence 12m': round(baseline_cst4_12m * 100, 1),
+        'Relative Reduction 3m (%)': 0.0,
+        'Relative Reduction 6m (%)': 0.0,
+        'Relative Reduction 12m (%)': 0.0,
+    })
+
+    return pd.DataFrame(results)
+
+# Calculate BV recurrence metrics
+recurrence_df = calculate_bv_recurrence(sims)
+print(f"\nCalculated BV recurrence metrics for all {len(recurrence_df)} scenarios")
+```
+
+## Results
+
+### Summary Table
+
+```{python}
+#| label: results-table
+
+# Display the full results table with formatted numbers
+print("BV (CST IV) Recurrence Results")
+print("="*80)
+
+# Create a styled display with rounded values, removing duplicative columns
+display_df = recurrence_df[['Label',
+                              'CST4 Prevalence 3m', 'CST4 Prevalence 6m', 'CST4 Prevalence 12m',
+                              'Relative Reduction 3m (%)', 'Relative Reduction 6m (%)', 'Relative Reduction 12m (%)']].copy()
+display(display_df.style.format({
+    'CST4 Prevalence 3m': '{:.1f}%',
+    'CST4 Prevalence 6m': '{:.1f}%',
+    'CST4 Prevalence 12m': '{:.1f}%',
+    'Relative Reduction 3m (%)': '{:.1f}%',
+    'Relative Reduction 6m (%)': '{:.1f}%',
+    'Relative Reduction 12m (%)': '{:.1f}%',
+}))
+
+# Save to CSV (keep full version with all columns)
+recurrence_df.to_csv("results/vibrant_bv_recurrence_results.csv", index=False)
+print("\nResults saved to: results/vibrant_bv_recurrence_results.csv")
+```
+
+## Visualizations
+
+### Comparison with VIBRANT Trial Data
+
+```{python}
+#| label: fig-vibrant-comparison
+#| fig-cap: "Comparison of simulated CST I prevalence with observed VIBRANT trial data. VIBRANT data shows three different LBP formulations (LC-106-7, LC-106-3, LC-115) tested in the clinical trial."
+#| fig-width: 10
+#| fig-height: 7
+
+# Load VIBRANT trial data
+vibrant_data = pd.read_csv("data/vibrant.csv")
+vibrant_data = vibrant_data.set_index("time")
+
+# Create comparison plot
+fig, ax = plt.subplots(figsize=(10, 7))
+
+# Plot selected simulation scenarios (baseline and duration=2 months)
+for sim in sims:
+    if sim.meta.dur == 0 or sim.meta.dur == 2:
+        simres = sim.results
+        t_start = sc.findfirst(sim.t.yearvec, 2025) - 2
+        t_end = t_start + 6
+        tvec = np.arange(len(simres.timevec[t_start:t_end]))
+
+        # Create cleaner labels
+        label = sim.label.replace(", Dur 3m", "").replace(", Dur 6m", "").replace(", Dur 12m", "")
+        if sim.meta.dur == 0:
+            linestyle = '-'
+            alpha = 1.0
+            linewidth = 2.5
+        else:
+            linestyle = '-'
+            alpha = 0.8
+            linewidth = 2
+
+        ax.plot(
+            tvec - 1,
+            100 * simres.cohort_tracker.cst1_prevalence[t_start:t_end],
+            marker='o',
+            label=f"Model: {label}",
+            linestyle=linestyle,
+            alpha=alpha,
+            linewidth=linewidth,
+            markersize=6
+        )
+
+# Add VIBRANT trial data
+colors_vibrant = ['#E63946', '#F77F00', '#06A77D']
+for idx, col in enumerate(vibrant_data.columns):
+    ax.plot(
+        vibrant_data.index - 1,
+        100 * vibrant_data[col],
+        label=f"VIBRANT Trial: {col}",
+        marker='s',
+        alpha=0.7,
+        linestyle='--',
+        color=colors_vibrant[idx],
+        markersize=8,
+        linewidth=2
+    )
+
+ax.legend(loc='upper right', fontsize=10, frameon=True, fancybox=True, shadow=True)
+ax.set_ylim(0, 100)
+ax.set_ylabel('Proportion with CST I (%)', fontsize=12, fontweight='bold')
+ax.set_xlabel('Months since LBP', fontsize=12, fontweight='bold')
+ax.set_title('Model vs. VIBRANT Trial: CST I Prevalence Over Time\nFollowing Live Biotherapeutic Product Treatment',
+             fontsize=13, fontweight='bold', pad=20)
+ax.grid(True, alpha=0.3, linestyle='--', linewidth=0.5)
+ax.set_axisbelow(True)
+
+plt.tight_layout()
+plt.savefig('results/vibrant_model_vs_trial_comparison.png', dpi=150, bbox_inches='tight')
+plt.show()
+
+print("\nVIBRANT Trial Data Summary:")
+print("="*60)
+print(f"Trial formulations tested: {', '.join(vibrant_data.columns)}")
+print(f"Follow-up duration: {vibrant_data.index.max()} months")
+print(f"\nCST I prevalence at month 2:")
+for col in vibrant_data.columns:
+    print(f"  {col}: {vibrant_data.loc[2, col]*100:.1f}%")
+```
+
+### CST Prevalence Over Time
+
+```{python}
+#| label: fig-cst-prevalence
+#| fig-cap: "CST prevalence trajectories over time for all intervention scenarios"
+#| fig-width: 18
+#| fig-height: 6
+
+# Plot CST prevalence over time for all scenarios
+fig, axes = plt.subplots(1, 3, figsize=(18, 6), sharex=True, sharey=True)
+prevalence_metrics = [
+    ('cst1_prevalence', 'CST I'),
+    ('cst3_prevalence', 'CST III'),
+    ('cst4_prevalence', 'CST IV'),
+]
+
+for idx, (metric, title) in enumerate(prevalence_metrics):
+    ax = axes[idx]
+    for i, sim in enumerate(sims):
+        simres = sim.results
+        t_start = sc.findfirst(sim.t.yearvec, 2025) - 2
+        t_end = t_start + 8
+        tvec = np.arange(len(simres.timevec[t_start:t_end]))
+
+        ax.plot(
+            tvec - 1,
+            100 * simres.cohort_tracker[metric][t_start:t_end],
+            marker='o',
+            label=sim.label,
+        )
+
+        if i == 0:
+            ax.set_title(f'Proportion with {title}')
+
+    if idx == 0:
+        ax.legend(loc='upper right', fontsize='small')
+        ax.set_ylabel('Prevalence (%)')
+    ax.set_xlabel('Months since LBP')
+
+plt.tight_layout()
+plt.savefig('results/vibrant_all_csts_prevalence.png', dpi=150, bbox_inches='tight')
+plt.show()
+```
+
+### Relative Reduction in BV Recurrence
+
+```{python}
+#| label: fig-bv-reduction
+#| fig-cap: "Relative reduction in BV recurrence at 3, 6, and 12 months post-LBP across different efficacy and duration scenarios. Each subplot shows results for a specific LBP duration, with efficacy on the y-axis and follow-up timepoint on the x-axis."
+#| fig-width: 16
+#| fig-height: 6
+
+# Create comprehensive figure showing relative reductions
+# Three subplots: one for each duration (2, 3, 6 months)
+fig, axes = plt.subplots(1, 3, figsize=(16, 6))
+
+# Filter to LBP scenarios only
+lbp_df = recurrence_df[recurrence_df['Efficacy'] > 0].copy()
+
+# Durations to plot
+durations = [2, 3, 6]
+
+for idx, duration in enumerate(durations):
+    ax = axes[idx]
+
+    # Filter data for this duration
+    dur_data = lbp_df[lbp_df['Duration (months)'] == duration].copy()
+
+    # Reshape data: efficacy on rows (y-axis), timepoints on columns (x-axis)
+    # Create a matrix with timepoints as columns
+    matrix_data = []
+    efficacies = sorted(dur_data['Efficacy'].unique())
+
+    for eff in efficacies:
+        eff_data = dur_data[dur_data['Efficacy'] == eff]
+        row = [
+            eff_data['Relative Reduction 3m (%)'].values[0],
+            eff_data['Relative Reduction 6m (%)'].values[0],
+            eff_data['Relative Reduction 12m (%)'].values[0]
+        ]
+        matrix_data.append(row)
+
+    matrix_data = np.array(matrix_data)
+
+    # Create heatmap
+    im = ax.imshow(matrix_data, cmap='RdYlGn', aspect='auto', vmin=0, vmax=100)
+
+    # Set ticks and labels
+    timepoint_labels = ['3 months', '6 months', '12 months']
+    ax.set_xticks(range(3))
+    ax.set_xticklabels(timepoint_labels, fontsize=11)
+    ax.set_yticks(range(len(efficacies)))
+    ax.set_yticklabels([f'{int(x*100)}%' for x in efficacies], fontsize=11)
+
+    ax.set_xlabel('Follow-up Timepoint', fontsize=12, fontweight='bold')
+    if idx == 0:
+        ax.set_ylabel('LBP Efficacy', fontsize=12, fontweight='bold')
+    ax.set_title(f'LBP Duration: {duration} months', fontsize=13, fontweight='bold', pad=15)
+
+    # Add text annotations
+    for i in range(len(efficacies)):
+        for j in range(3):
+            value = matrix_data[i, j]
+            text = ax.text(j, i, f'{value:.1f}%',
+                          ha="center", va="center",
+                          color="white" if value > 50 else "black",
+                          fontsize=11, fontweight='bold')
+
+    # Add colorbar
+    cbar = plt.colorbar(im, ax=ax)
+    cbar.set_label('Relative Reduction (%)', fontsize=10)
+
+plt.tight_layout()
+plt.savefig('results/vibrant_bv_recurrence_reduction.png', dpi=150, bbox_inches='tight')
+plt.show()
+```
+
+### BV Prevalence Comparison
+
+```{python}
+#| label: fig-bv-prevalence-bars
+#| fig-cap: "BV (CST IV) prevalence at 3, 6, and 12 months for all intervention scenarios"
+#| fig-width: 12
+#| fig-height: 6
+
+# Bar plot comparing CST4 prevalence at different timepoints
+fig, ax = plt.subplots(figsize=(12, 6))
+
+x = np.arange(len(recurrence_df))
+width = 0.25
+
+bars1 = ax.bar(x - width, recurrence_df['CST4 Prevalence 3m'], width,
+               label='3 months', alpha=0.8)
+bars2 = ax.bar(x, recurrence_df['CST4 Prevalence 6m'], width,
+               label='6 months', alpha=0.8)
+bars3 = ax.bar(x + width, recurrence_df['CST4 Prevalence 12m'], width,
+               label='12 months', alpha=0.8)
+
+ax.set_ylabel('CST IV (BV) Prevalence (%)')
+ax.set_xlabel('Intervention Scenario')
+ax.set_title('BV Prevalence at Follow-up Timepoints')
+ax.set_xticks(x)
+ax.set_xticklabels(recurrence_df['Label'], rotation=45, ha='right')
+ax.legend()
+ax.grid(True, alpha=0.3, axis='y')
+
+plt.tight_layout()
+plt.savefig('results/vibrant_bv_prevalence_comparison.png', dpi=150, bbox_inches='tight')
+plt.show()
+```
+
+## Summary
+
+This analysis simulates the VIBRANT study and calculates the relative reduction in BV recurrence at 3, 6, and 12 months post-LBP treatment.
+
+### Key Findings
+
+**Intervention Scenarios:**
+- **Baseline**: No LBP treatment
+- **LBP scenarios**: 9 combinations of efficacy (50%, 75%, 100%) × duration (2, 3, 6 months)
+
+**Impact on BV Recurrence:**
+- LBP efficacy and duration both impact BV recurrence reduction
+- Higher efficacy and longer duration generally result in greater reductions in BV recurrence
+- The effect is most pronounced in the first few months and may wane over time depending on the durability of the CST change
+
+**CST Dynamics:**
+- CST I (Lactobacillus-dominant) prevalence increases with LBP treatment
+- CST IV (BV) prevalence decreases substantially with effective LBP
+- CST III (intermediate) shows dynamic transitions between stable and dysbiotic states
+
+**Model Validation:**
+- Simulated results are compared with VIBRANT clinical trial data
+- The model captures the general trajectory of CST I prevalence following LBP treatment
+- Different LBP formulations tested in VIBRANT (LC-106-7, LC-106-3, LC-115) show varying efficacy
+- Model scenarios with efficacy 50-100% and duration 2 months bracket the observed trial results
+
+### Output Files
+
+Results are saved to:
+
+**Simulation Results:**
+- `results/vibrant_simulation_results.obj` - Saved simulation objects for fast re-loading
+
+**Analysis Results:**
+- `results/vibrant_bv_recurrence_results.csv` - Full results table with all metrics
+- `results/vibrant_model_vs_trial_comparison.png` - Model vs VIBRANT trial comparison
+- `results/vibrant_all_csts_prevalence.png` - CST prevalence timeseries for all scenarios
+- `results/vibrant_bv_recurrence_reduction.png` - Relative reduction heatmaps by timepoint
+- `results/vibrant_bv_prevalence_comparison.png` - BV prevalence comparison bars

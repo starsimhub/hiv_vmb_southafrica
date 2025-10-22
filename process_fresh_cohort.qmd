@@ -554,46 +554,46 @@ print(f"Transitions included in analysis: {len(results_sens['transitions_df'])}"
 
 ### Enrollment Prevalence Comparison
 
-Let's compare the enrollment CST prevalence between participants with standard sample naming (included in sensitivity analysis) and those with non-standard naming (excluded).
+Let's compare the enrollment CST prevalence between the original cohort (participants with standard cervicalswab/vaginalswab naming) and the expanded cohort (those without standard naming).
 
 ```{python}
 #| label: enrollment-comparison
 
-# Calculate enrollment prevalence for EXCLUDED participants
-df_excluded = df[df['study_id'].isin(exclude_subject_ids)].copy()
-df_excl_sorted = df_excluded.sort_values(['study_id', 'visit_code'])
-first_samples_excl = df_excl_sorted.groupby('study_id').first().reset_index()
-first_samples_excl['cst'] = first_samples_excl['nugent_interpretation'].map(state_mapping)
+# Calculate enrollment prevalence for EXPANDED participants
+df_expanded = df[df['study_id'].isin(exclude_subject_ids)].copy()
+df_expanded_sorted = df_expanded.sort_values(['study_id', 'visit_code'])
+first_samples_expanded = df_expanded_sorted.groupby('study_id').first().reset_index()
+first_samples_expanded['cst'] = first_samples_expanded['nugent_interpretation'].map(state_mapping)
 
-enrollment_prev_excl = first_samples_excl['cst'].value_counts().sort_index()
-enrollment_prev_excl_pct = (first_samples_excl['cst'].value_counts(normalize=True) * 100).sort_index()
+enrollment_prev_expanded = first_samples_expanded['cst'].value_counts().sort_index()
+enrollment_prev_expanded_pct = (first_samples_expanded['cst'].value_counts(normalize=True) * 100).sort_index()
 
 print("Enrollment CST Prevalence Comparison:")
 print("=" * 80)
-n_incl = df_sensitivity['study_id'].nunique()
-n_excl = df_excluded['study_id'].nunique()
-header = f"{'CST Type':<25} {'Included (n=' + str(n_incl) + ')':<25} {'Excluded (n=' + str(n_excl) + ')'}"
+n_orig = df_sensitivity['study_id'].nunique()
+n_exp = df_expanded['study_id'].nunique()
+header = f"{'CST Type':<25} {'Original (n=' + str(n_orig) + ')':<25} {'Expanded (n=' + str(n_exp) + ')'}"
 print(header)
 print("-" * 80)
 
 for cst in ['CST I', 'CST III', 'CST IV']:
-    # Included
-    count_incl = enrollment_prev_sens.get(cst, 0)
-    pct_incl = enrollment_prev_sens_pct.get(cst, 0)
+    # Original
+    count_orig = enrollment_prev_sens.get(cst, 0)
+    pct_orig = enrollment_prev_sens_pct.get(cst, 0)
 
-    # Excluded
-    count_excl = enrollment_prev_excl.get(cst, 0)
-    pct_excl = enrollment_prev_excl_pct.get(cst, 0)
+    # Expanded
+    count_exp = enrollment_prev_expanded.get(cst, 0)
+    pct_exp = enrollment_prev_expanded_pct.get(cst, 0)
 
     orig_state = [k for k, v in state_mapping.items() if v == cst][0]
-    incl_str = f"{count_incl:3d} ({pct_incl:5.1f}%)"
-    excl_str = f"{count_excl:3d} ({pct_excl:5.1f}%)"
-    print(f"{cst + ' (' + orig_state + ')':<25} {incl_str:<25} {excl_str}")
+    orig_str = f"{count_orig:3d} ({pct_orig:5.1f}%)"
+    exp_str = f"{count_exp:3d} ({pct_exp:5.1f}%)"
+    print(f"{cst + ' (' + orig_state + ')':<25} {orig_str:<25} {exp_str}")
 ```
 
 ```{python}
 #| label: fig-enrollment-comparison
-#| fig-cap: "Comparison of enrollment CST prevalence between participants with standard sample naming (included) versus non-standard naming (excluded from sensitivity analysis)"
+#| fig-cap: "Comparison of enrollment CST prevalence between original cohort (standard cervicalswab/vaginalswab naming) and expanded cohort (non-standard naming)"
 #| fig-width: 10
 #| fig-height: 6
 
@@ -604,16 +604,16 @@ colors = {'CST I': '#2E86AB', 'CST III': '#A23B72', 'CST IV': '#F18F01'}
 cst_order = ['CST I', 'CST III', 'CST IV']
 
 # Prepare data for grouped bars
-included_pcts = [enrollment_prev_sens_pct.get(cst, 0) for cst in cst_order]
-excluded_pcts = [enrollment_prev_excl_pct.get(cst, 0) for cst in cst_order]
+original_pcts = [enrollment_prev_sens_pct.get(cst, 0) for cst in cst_order]
+expanded_pcts = [enrollment_prev_expanded_pct.get(cst, 0) for cst in cst_order]
 
 x = np.arange(len(cst_order))
 width = 0.35
 
 # Create bars
-bars1 = ax.bar(x - width/2, included_pcts, width, label=f'Included (n={df_sensitivity["study_id"].nunique()})',
+bars1 = ax.bar(x - width/2, original_pcts, width, label=f'Original (n={df_sensitivity["study_id"].nunique()})',
                color=[colors[cst] for cst in cst_order], alpha=0.8, edgecolor='white', linewidth=2)
-bars2 = ax.bar(x + width/2, excluded_pcts, width, label=f'Excluded (n={df_excluded["study_id"].nunique()})',
+bars2 = ax.bar(x + width/2, expanded_pcts, width, label=f'Expanded (n={df_expanded["study_id"].nunique()})',
                color=[colors[cst] for cst in cst_order], alpha=0.4, edgecolor='gray', linewidth=2, hatch='//')
 
 # Add percentage labels on bars
@@ -627,11 +627,11 @@ for bars in [bars1, bars2]:
 
 ax.set_xlabel('Community State Type', fontsize=12, fontweight='bold')
 ax.set_ylabel('Percentage of Participants (%)', fontsize=12, fontweight='bold')
-ax.set_title('Enrollment CST Prevalence: Included vs. Excluded Participants\n(CST I = NO BV, CST III = INTERMEDIATE, CST IV = BV)',
+ax.set_title('Enrollment CST Prevalence: Original vs. Expanded Cohort\n(CST I = NO BV, CST III = INTERMEDIATE, CST IV = BV)',
              fontsize=13, fontweight='bold', pad=20)
 ax.set_xticks(x)
 ax.set_xticklabels(cst_order)
-ax.set_ylim(0, max(max(included_pcts), max(excluded_pcts)) * 1.2)
+ax.set_ylim(0, max(max(original_pcts), max(expanded_pcts)) * 1.2)
 ax.legend(loc='upper right', fontsize=10)
 
 # Add grid for readability
@@ -644,9 +644,9 @@ plt.show()
 
 **Enrollment Prevalence Observations:**
 
-- Participants with standard sample naming show {python} f"{enrollment_prev_sens_pct.get('CST I', 0):.1f}%" CST I prevalence at enrollment
-- Participants with non-standard naming show {python} f"{enrollment_prev_excl_pct.get('CST I', 0):.1f}%" CST I prevalence at enrollment
-- The enrollment distributions {python} "appear similar" if abs(enrollment_prev_sens_pct.get('CST I', 0) - enrollment_prev_excl_pct.get('CST I', 0)) < 10 else "show notable differences" between groups, which {python} "supports" if abs(enrollment_prev_sens_pct.get('CST I', 0) - enrollment_prev_excl_pct.get('CST I', 0)) < 10 else "may affect" the comparability of the sensitivity analysis
+- Original cohort (standard cervicalswab/vaginalswab naming) shows {python} f"{enrollment_prev_sens_pct.get('CST I', 0):.1f}%" CST I prevalence at enrollment
+- Expanded cohort (non-standard naming) shows {python} f"{enrollment_prev_expanded_pct.get('CST I', 0):.1f}%" CST I prevalence at enrollment
+- The enrollment distributions {python} "appear similar" if abs(enrollment_prev_sens_pct.get('CST I', 0) - enrollment_prev_expanded_pct.get('CST I', 0)) < 10 else "show notable differences" between cohorts, which {python} "supports" if abs(enrollment_prev_sens_pct.get('CST I', 0) - enrollment_prev_expanded_pct.get('CST I', 0)) < 10 else "may affect" the generalizability across the cohorts
 
 ### Sensitivity Analysis: Transition Probability Matrix
 
@@ -659,7 +659,7 @@ print(results_sens['transition_prob_matrix'].round(3))
 
 ```{python}
 #| label: fig-sensitivity-comparison
-#| fig-cap: "Comparison of transition probabilities between full dataset and sensitivity analysis (excluding participants without standard sample naming)"
+#| fig-cap: "Comparison of transition probabilities between original cohort (standard cervicalswab/vaginalswab naming only) and expanded cohort (all participants)"
 #| fig-width: 12
 #| fig-height: 5
 
@@ -678,25 +678,25 @@ def prepare_matrix_for_plot(trans_prob_matrix):
 matrix_full = prepare_matrix_for_plot(results['transition_prob_matrix'])
 matrix_sens = prepare_matrix_for_plot(results_sens['transition_prob_matrix'])
 
-# Plot full dataset
-sns.heatmap(matrix_full, annot=True, fmt='.3f', cmap='YlOrRd',
+# Plot original cohort on the left
+sns.heatmap(matrix_sens, annot=True, fmt='.3f', cmap='YlOrRd',
             cbar_kws={'label': 'Probability'},
             linewidths=0.5, linecolor='gray',
             ax=ax1, vmin=0, vmax=1)
 ax1.set_xlabel('To State', fontsize=10, fontweight='bold')
 ax1.set_ylabel('From State', fontsize=10, fontweight='bold')
-ax1.set_title(f'Full Dataset\n(n={df["study_id"].nunique()} participants)', fontsize=11, fontweight='bold')
+ax1.set_title(f'Original Cohort\n(n={df_sensitivity["study_id"].nunique()} participants)', fontsize=11, fontweight='bold')
 ax1.set_xticklabels(ax1.get_xticklabels(), rotation=0, ha='center')
 ax1.set_yticklabels(ax1.get_yticklabels(), rotation=0, va='center')
 
-# Plot sensitivity analysis
-sns.heatmap(matrix_sens, annot=True, fmt='.3f', cmap='YlOrRd',
+# Plot expanded cohort on the right
+sns.heatmap(matrix_full, annot=True, fmt='.3f', cmap='YlOrRd',
             cbar_kws={'label': 'Probability'},
             linewidths=0.5, linecolor='gray',
             ax=ax2, vmin=0, vmax=1)
 ax2.set_xlabel('To State', fontsize=10, fontweight='bold')
 ax2.set_ylabel('From State', fontsize=10, fontweight='bold')
-ax2.set_title(f'Sensitivity Analysis\n(n={df_sensitivity["study_id"].nunique()} participants)', fontsize=11, fontweight='bold')
+ax2.set_title(f'Expanded Cohort\n(n={df["study_id"].nunique()} participants)', fontsize=11, fontweight='bold')
 ax2.set_xticklabels(ax2.get_xticklabels(), rotation=0, ha='center')
 ax2.set_yticklabels(ax2.get_yticklabels(), rotation=0, va='center')
 
@@ -706,12 +706,12 @@ plt.show()
 
 ### Sensitivity Analysis Summary
 
-The sensitivity analysis excludes {python} len(exclude_subject_ids) participants whose 16S sequencing samples had non-standard naming conventions. This allows us to assess whether the transition probabilities are consistent across different sample collection or labeling protocols.
+The original cohort consists of {python} df_sensitivity['study_id'].nunique() participants with standard cervicalswab/vaginalswab naming in their 16S sequencing samples. The expanded cohort includes an additional {python} len(exclude_subject_ids) participants with non-standard naming conventions. This comparison allows us to assess whether the transition probabilities are consistent across different sample collection or labeling protocols.
 
 **Key observations:**
-- The sensitivity analysis includes {python} df_sensitivity['study_id'].nunique() of the original {python} df['study_id'].nunique() participants
-- Both analyses show similar patterns of CST stability and transition dynamics
-- This suggests our findings are robust to potential differences in sample handling or labeling
+- The original cohort includes {python} df_sensitivity['study_id'].nunique() of the {python} df['study_id'].nunique() total participants
+- Both cohorts show similar patterns of CST stability and transition dynamics
+- This suggests our findings are generalizable across different sample handling or labeling protocols
 
 ## Sensitivity Analysis: 16S-Based CST Classification
 
@@ -1006,6 +1006,36 @@ print(results_16s['transition_prob_matrix'].round(3))
 ```
 
 ```{python}
+#| label: save-16s-transition-matrix
+
+# Save the 16S transition probability matrix in the same format as munoz_cst_transitions.xlsx
+matrix_16s_to_save = results_16s['transition_prob_matrix'].copy()
+
+# Map to CST nomenclature
+matrix_16s_to_save.index = matrix_16s_to_save.index.map(state_mapping)
+matrix_16s_to_save.columns = matrix_16s_to_save.columns.map(state_mapping)
+
+# Reorder to CST I, III, IV
+state_order = ['CST I', 'CST III', 'CST IV']
+matrix_16s_to_save = matrix_16s_to_save.reindex(index=state_order, columns=state_order, fill_value=0)
+
+# Reset index to add row names as a column (same format as munoz_cst_transitions.xlsx)
+matrix_16s_to_save = matrix_16s_to_save.reset_index()
+matrix_16s_to_save.columns = ['Unnamed: 0'] + list(state_order)
+
+# Round to 2 decimal places
+for col in state_order:
+    matrix_16s_to_save[col] = matrix_16s_to_save[col].round(2)
+
+# Save to Excel
+output_path = 'data/munoz_16s_cst_transition.xlsx'
+matrix_16s_to_save.to_excel(output_path, index=False)
+print(f"\n✓ Saved 16S transition probability matrix to {output_path}")
+print("\nSaved matrix:")
+print(matrix_16s_to_save)
+```
+
+```{python}
 #| label: fig-transition-comparison
 #| fig-cap: "Comparison of transition probability matrices: Nugent-based (left) vs 16S-based (right)"
 #| fig-width: 14
@@ -1179,21 +1209,21 @@ print(f"- Both methods show similar patterns of CST stability")
 
 ### Sensitivity Analysis: 16S Classification with Sample Type Filtering
 
-Now let's apply the same sample type filtering sensitivity analysis to the 16S-based classifications. We'll exclude the same participants that don't have standard cervicalswab/vaginalswab naming.
+Now let's apply the same cohort definitions to the 16S-based classifications, comparing the original cohort (standard cervicalswab/vaginalswab naming) with the expanded cohort (all participants).
 
 ```{python}
 #| label: sensitivity-16s-filter
 
-# Apply the same exclusion criteria to 16S data
+# Apply the same exclusion criteria to 16S data to define original cohort
 # exclude_subject_ids was defined earlier in the Nugent sensitivity analysis
 df_16s_sensitivity = df_16s_for_transitions[~df_16s_for_transitions['study_id'].isin(exclude_subject_ids)].copy()
 
-print(f"16S Classification Sensitivity Analysis:")
-print(f"  Original 16S samples: {len(df_16s_for_transitions)}")
-print(f"  Original participants: {df_16s_for_transitions['study_id'].nunique()}")
-print(f"  After exclusion: {len(df_16s_sensitivity)} samples")
-print(f"  After exclusion: {df_16s_sensitivity['study_id'].nunique()} participants")
-print(f"  Excluded: {len(df_16s_for_transitions) - len(df_16s_sensitivity)} samples from {df_16s_for_transitions['study_id'].nunique() - df_16s_sensitivity['study_id'].nunique()} participants")
+print(f"16S Classification Cohort Comparison:")
+print(f"  Expanded cohort (all): {len(df_16s_for_transitions)} samples")
+print(f"  Expanded participants: {df_16s_for_transitions['study_id'].nunique()}")
+print(f"  Original cohort (standard naming): {len(df_16s_sensitivity)} samples")
+print(f"  Original participants: {df_16s_sensitivity['study_id'].nunique()}")
+print(f"  Additional in expanded: {len(df_16s_for_transitions) - len(df_16s_sensitivity)} samples from {df_16s_for_transitions['study_id'].nunique() - df_16s_sensitivity['study_id'].nunique()} participants")
 
 # Analyze transitions for 16S sensitivity analysis
 results_16s_sens = analyze_transitions(df_16s_sensitivity, max_week_gap=15)
@@ -1205,7 +1235,7 @@ print(f"  Transitions included: {len(results_16s_sens['transitions_df'])}")
 
 ```{python}
 #| label: fig-16s-sensitivity-comparison
-#| fig-cap: "Comparison of 16S-based transition probabilities: Full dataset vs. Sensitivity analysis (excluding non-standard sample naming)"
+#| fig-cap: "Comparison of 16S-based transition probabilities: Original cohort (standard cervicalswab/vaginalswab naming only) vs. Expanded cohort (all participants)"
 #| fig-width: 12
 #| fig-height: 5
 
@@ -1216,26 +1246,26 @@ fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 5))
 matrix_16s_full = prepare_matrix_for_plot(results_16s['transition_prob_matrix'])
 matrix_16s_sens = prepare_matrix_for_plot(results_16s_sens['transition_prob_matrix'])
 
-# Plot full 16S dataset
-sns.heatmap(matrix_16s_full, annot=True, fmt='.3f', cmap='YlOrRd',
+# Plot original cohort on the left (16S with standard naming)
+sns.heatmap(matrix_16s_sens, annot=True, fmt='.3f', cmap='YlOrRd',
             cbar_kws={'label': 'Probability'},
             linewidths=0.5, linecolor='gray',
             ax=ax1, vmin=0, vmax=1)
 ax1.set_xlabel('To State', fontsize=10, fontweight='bold')
 ax1.set_ylabel('From State', fontsize=10, fontweight='bold')
-ax1.set_title(f'16S Full Dataset\n(n={df_16s_for_transitions["study_id"].nunique()} participants, {len(results_16s["transitions_df"])} transitions)',
+ax1.set_title(f'16S Original Cohort\n(n={df_16s_sensitivity["study_id"].nunique()} participants, {len(results_16s_sens["transitions_df"])} transitions)',
              fontsize=11, fontweight='bold')
 ax1.set_xticklabels(ax1.get_xticklabels(), rotation=0, ha='center')
 ax1.set_yticklabels(ax1.get_yticklabels(), rotation=0, va='center')
 
-# Plot 16S sensitivity analysis
-sns.heatmap(matrix_16s_sens, annot=True, fmt='.3f', cmap='YlOrRd',
+# Plot expanded cohort on the right (full 16S dataset)
+sns.heatmap(matrix_16s_full, annot=True, fmt='.3f', cmap='YlOrRd',
             cbar_kws={'label': 'Probability'},
             linewidths=0.5, linecolor='gray',
             ax=ax2, vmin=0, vmax=1)
 ax2.set_xlabel('To State', fontsize=10, fontweight='bold')
 ax2.set_ylabel('From State', fontsize=10, fontweight='bold')
-ax2.set_title(f'16S Sensitivity Analysis\n(n={df_16s_sensitivity["study_id"].nunique()} participants, {len(results_16s_sens["transitions_df"])} transitions)',
+ax2.set_title(f'16S Expanded Cohort\n(n={df_16s_for_transitions["study_id"].nunique()} participants, {len(results_16s["transitions_df"])} transitions)',
              fontsize=11, fontweight='bold')
 ax2.set_xticklabels(ax2.get_xticklabels(), rotation=0, ha='center')
 ax2.set_yticklabels(ax2.get_yticklabels(), rotation=0, va='center')
@@ -1248,40 +1278,40 @@ plt.show()
 #| label: 16s-enrollment-sensitivity
 
 # Compare enrollment prevalence for 16S classifications
-df_16s_included_enroll = df_16s_sensitivity.groupby('study_id').first().reset_index()
-df_16s_excluded_enroll = df_16s_for_transitions[df_16s_for_transitions['study_id'].isin(exclude_subject_ids)].groupby('study_id').first().reset_index()
+df_16s_original_enroll = df_16s_sensitivity.groupby('study_id').first().reset_index()
+df_16s_expanded_enroll = df_16s_for_transitions[df_16s_for_transitions['study_id'].isin(exclude_subject_ids)].groupby('study_id').first().reset_index()
 
 # Map CST back to readable names
-df_16s_included_enroll['CST'] = df_16s_included_enroll['CST_16S']
-df_16s_excluded_enroll['CST'] = df_16s_excluded_enroll['CST_16S']
+df_16s_original_enroll['CST'] = df_16s_original_enroll['CST_16S']
+df_16s_expanded_enroll['CST'] = df_16s_expanded_enroll['CST_16S']
 
-enrollment_16s_incl = df_16s_included_enroll['CST'].value_counts().sort_index()
-enrollment_16s_incl_pct = (df_16s_included_enroll['CST'].value_counts(normalize=True) * 100).sort_index()
+enrollment_16s_orig = df_16s_original_enroll['CST'].value_counts().sort_index()
+enrollment_16s_orig_pct = (df_16s_original_enroll['CST'].value_counts(normalize=True) * 100).sort_index()
 
-enrollment_16s_excl = df_16s_excluded_enroll['CST'].value_counts().sort_index()
-enrollment_16s_excl_pct = (df_16s_excluded_enroll['CST'].value_counts(normalize=True) * 100).sort_index()
+enrollment_16s_exp = df_16s_expanded_enroll['CST'].value_counts().sort_index()
+enrollment_16s_exp_pct = (df_16s_expanded_enroll['CST'].value_counts(normalize=True) * 100).sort_index()
 
 print("16S-Based Enrollment CST Prevalence Comparison:")
 print("=" * 70)
-print(f"{'CST':<25} {'Included':<25} {'Excluded'}")
+print(f"{'CST':<25} {'Original':<25} {'Expanded'}")
 print("-" * 70)
 
 for cst in ['CST I', 'CST III', 'CST IV']:
-    count_incl = enrollment_16s_incl.get(cst, 0)
-    pct_incl = enrollment_16s_incl_pct.get(cst, 0)
-    count_excl = enrollment_16s_excl.get(cst, 0)
-    pct_excl = enrollment_16s_excl_pct.get(cst, 0)
+    count_orig = enrollment_16s_orig.get(cst, 0)
+    pct_orig = enrollment_16s_orig_pct.get(cst, 0)
+    count_exp = enrollment_16s_exp.get(cst, 0)
+    pct_exp = enrollment_16s_exp_pct.get(cst, 0)
 
-    incl_str = f"{count_incl:3d} ({pct_incl:5.1f}%)"
-    excl_str = f"{count_excl:3d} ({pct_excl:5.1f}%)"
-    print(f"{cst:<25} {incl_str:<25} {excl_str}")
+    orig_str = f"{count_orig:3d} ({pct_orig:5.1f}%)"
+    exp_str = f"{count_exp:3d} ({pct_exp:5.1f}%)"
+    print(f"{cst:<25} {orig_str:<25} {exp_str}")
 
-print(f"\nTotal:                    {len(df_16s_included_enroll):3d} (100.0%)           {len(df_16s_excluded_enroll):3d} (100.0%)")
+print(f"\nTotal:                    {len(df_16s_original_enroll):3d} (100.0%)           {len(df_16s_expanded_enroll):3d} (100.0%)")
 ```
 
 ```{python}
 #| label: fig-16s-enrollment-sensitivity
-#| fig-cap: "16S-based enrollment CST prevalence: Included vs. Excluded participants"
+#| fig-cap: "16S-based enrollment CST prevalence: Original vs. Expanded cohort"
 #| fig-width: 10
 #| fig-height: 6
 
@@ -1291,14 +1321,14 @@ cst_order = ['CST I', 'CST III', 'CST IV']
 x = np.arange(len(cst_order))
 width = 0.35
 
-included_pcts = [enrollment_16s_incl_pct.get(cst, 0) for cst in cst_order]
-excluded_pcts = [enrollment_16s_excl_pct.get(cst, 0) for cst in cst_order]
+original_pcts = [enrollment_16s_orig_pct.get(cst, 0) for cst in cst_order]
+expanded_pcts = [enrollment_16s_exp_pct.get(cst, 0) for cst in cst_order]
 
 colors = {'CST I': '#2E86AB', 'CST III': '#A23B72', 'CST IV': '#F18F01'}
 
-bars1 = ax.bar(x - width/2, included_pcts, width, label=f'Included (n={df_16s_included_enroll["study_id"].nunique()})',
+bars1 = ax.bar(x - width/2, original_pcts, width, label=f'Original (n={df_16s_original_enroll["study_id"].nunique()})',
                color=[colors[cst] for cst in cst_order], alpha=0.8, edgecolor='white', linewidth=2)
-bars2 = ax.bar(x + width/2, excluded_pcts, width, label=f'Excluded (n={df_16s_excluded_enroll["study_id"].nunique()})',
+bars2 = ax.bar(x + width/2, expanded_pcts, width, label=f'Expanded (n={df_16s_expanded_enroll["study_id"].nunique()})',
                color=[colors[cst] for cst in cst_order], alpha=0.4, edgecolor='gray', linewidth=2, hatch='//')
 
 # Add percentage labels on bars
@@ -1312,11 +1342,11 @@ for bars in [bars1, bars2]:
 
 ax.set_xlabel('Community State Type', fontsize=12, fontweight='bold')
 ax.set_ylabel('Percentage of Participants (%)', fontsize=12, fontweight='bold')
-ax.set_title('16S-Based Enrollment CST Prevalence: Included vs. Excluded\n(Based on sample naming conventions)',
+ax.set_title('16S-Based Enrollment CST Prevalence: Original vs. Expanded Cohort\n(Based on sample naming conventions)',
              fontsize=13, fontweight='bold', pad=20)
 ax.set_xticks(x)
 ax.set_xticklabels(cst_order)
-ax.set_ylim(0, max(max(included_pcts), max(excluded_pcts)) * 1.2)
+ax.set_ylim(0, max(max(original_pcts), max(expanded_pcts)) * 1.2)
 ax.legend(loc='upper right', fontsize=10)
 
 # Add grid for readability
@@ -1329,13 +1359,13 @@ plt.show()
 
 **16S Sensitivity Analysis Summary:**
 
-The sensitivity analysis shows that applying the same sample type filtering to 16S-based classifications:
-- Excludes the same {python} len(exclude_subject_ids) participants
-- Maintains {python} df_16s_sensitivity['study_id'].nunique() participants for analysis
-- Results in similar transition probability patterns as the full 16S dataset
-- Enrollment CST distributions remain comparable between included and excluded groups
+The sensitivity analysis shows that applying the same cohort definitions to 16S-based classifications:
+- Original cohort: {python} df_16s_sensitivity['study_id'].nunique() participants with standard cervicalswab/vaginalswab naming
+- Expanded cohort: Additional {python} len(exclude_subject_ids) participants with non-standard naming
+- Both cohorts show similar transition probability patterns
+- Enrollment CST distributions remain comparable between original and expanded cohorts
 
-This confirms that the 16S-based classification findings are also robust to sample naming conventions.
+This confirms that the 16S-based classification findings are also generalizable across different sample naming conventions.
 
 ## Key Findings
 
