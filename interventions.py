@@ -435,6 +435,7 @@ class lbp_treatment(ss.Intervention):
                     basal_crispatus = self.pars.basal_crispatus.filter(tx_effective)
                     bv.basal_crispatus[basal_crispatus] = True
                     bv.durable_cst[tx_effective] = 1
+                    bv.rr_durable_cst[tx_effective] = self.pars.rr_durable_cst1
                     bv.cst[tx_effective] = 1
                     dur_durable_cst_change = self.tx_cst1_change_duration(tx_effective)
                     # Find those that satisfy the duration threshold to reset original durable CST
@@ -443,6 +444,7 @@ class lbp_treatment(ss.Intervention):
                     ]
                     if len(reset_inds):
                         bv.orig_durable_cst[reset_inds] = 1
+                        bv.orig_rr_durable_cst[reset_inds] = self.pars.rr_durable_cst1
                     # ASSUME THAT LBP TREATMENT REPLACES ANY EXISTING DURATION
                     bv.ti_return_durable_cst[tx_effective] = np.round(
                         self.ti + dur_durable_cst_change

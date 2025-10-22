@@ -70,16 +70,6 @@ class BVPars(sti.BaseSTIPars):
         self.p_circumcised = ss.bernoulli(0.4)  # Proportion of men who are circumcised
         self.p_condom = ss.bernoulli(0.3)  # Proportion of acts with condom usage
         self.rr_uncircumcised = 4.0  # RR insertive sex with uncircumcised penis, from best GOF Kenya Calibration
-        self.or_ptb = {  # Odds of PTB keyed by trimester and then cst state https://www.frontiersin.org/journals/public-health/articles/10.3389/fpubh.2020.567885/full
-            1: {
-                1: 1,
-                3: 1.5,
-                4: 3,
-            },  # First trimester study on CST IV and sPTB: https://pmc.ncbi.nlm.nih.gov/articles/PMC8117784/
-            2: {1: 1, 3: 1.5, 4: 2},
-            3: {1: 1, 3: 1, 4: 1},
-        }
-        self.p_avert_ptb = {1: 1 / 3, 2: 2 / 3, 3: 1}
         self.update(kwargs)
         return
 
@@ -115,6 +105,12 @@ class BV(sti.BaseSTI):
             ss.FloatArr("durable_cst", default=np.nan, label="Durable CST"),
             ss.FloatArr(
                 "orig_durable_cst", default=np.nan, label="Original durable CST"
+            ),
+            ss.FloatArr(
+                "rr_durable_cst", default=1.0, label="Relative risk durable CST"
+            ),
+            ss.FloatArr(
+                "orig_rr_durable_cst", default=1.0, label="Original relative risk"
             ),
             ss.BoolArr(
                 "basal_crispatus", default=False, label="Basal crispatus levels"
@@ -217,6 +213,11 @@ class BV(sti.BaseSTI):
         self.cst[f_uids] = cst
         self.durable_cst[f_uids] = cst
         self.orig_durable_cst[f_uids] = sc.dcp(self.durable_cst[f_uids])
+        cst1_uids = f_uids[self.durable_cst[f_uids] == 1]
+        cst3_uids = f_uids[self.durable_cst[f_uids] == 3]
+        self.rr_durable_cst[cst1_uids] = self.pars.rr_durable_cst1
+        self.rr_durable_cst[cst3_uids] = self.pars.rr_durable_cst3
+        self.orig_rr_durable_cst[f_uids] = sc.dcp(self.rr_durable_cst[f_uids])
         self.set_basal_crispatus(upper_age=upper_age)
 
         return
@@ -284,7 +285,8 @@ class BV(sti.BaseSTI):
         self.rel_sus[
             self.poor_menstrual_hygiene.uids
         ] *= self.pars.rr_poor_menstrual_hygiene
-        self.rel_sus[self.durable_cst1.uids] *= self.pars.rr_durable_cst1
+        self.rel_sus[:] *= self.rr_durable_cst
+        # self.rel_sus[self.durable_cst1.uids] *= self.pars.rr_durable_cst1
 
         return
 
@@ -366,6 +368,7 @@ class BV(sti.BaseSTI):
         new_durable = (self.ti_return_durable_cst <= ti).uids
         if len(new_durable):
             self.durable_cst[new_durable] = self.orig_durable_cst[new_durable]
+            self.rr_durable_cst[new_durable] = self.orig_rr_durable_cst[new_durable]
             self.ti_return_durable_cst[new_durable] = np.nan  # Reset
 
         return
