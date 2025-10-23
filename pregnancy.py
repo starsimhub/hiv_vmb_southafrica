@@ -162,6 +162,8 @@ class Pregnancy(ss.Pregnancy):
         self.ti_durable_cst_change[responders] = np.round(
             self.ti + dur_durable_cst_change
         )
+        # Reset PTB status to false at start of pregnancy (in case of multiple pregnancies)
+        self.ptb[uids] = False
 
         return
 
@@ -240,7 +242,7 @@ class Pregnancy(ss.Pregnancy):
             self.results["ptb_prevalence_cst4"][self.ti] = self.cond_prob(
                 ptb_deliveries, cst4_deliveries
             )
-            self.ptb[ptb_deliveries] = False
+
             self.inflammation_score[ptb_deliveries] = 0
 
         # Make deliveries happen

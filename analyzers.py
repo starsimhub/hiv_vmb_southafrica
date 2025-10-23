@@ -491,10 +491,10 @@ class cohort_tracker(ss.Analyzer):
         if ti >= self.pars.start_year:
             # PTBs
             pregnancy = self.sim.demographics.pregnancy
-            pregnant = pregnancy.pregnant
+            # pregnant = pregnancy.pregnant
             ptbs = pregnancy.ptb
-            deliveries = pregnancy.ti_delivery == (ti + 1)
-            ptb_deliveries = pregnant & ptbs & deliveries
+            deliveries = pregnancy.ti_delivery == ti
+            ptb_deliveries = ptbs & deliveries
             vmb = self.sim.diseases.bv
             durable_cst3 = vmb.durable_cst3
             durable_cst1 = vmb.durable_cst1
