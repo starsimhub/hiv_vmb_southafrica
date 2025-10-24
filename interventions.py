@@ -333,8 +333,9 @@ class lbp_treatment(ss.Intervention):
             basal_crispatus=ss.bernoulli(
                 p=0.95
             ),  # Probability of establishing basal crispatus among responders
+            # baseline_dur_durable_cst_change=ss.months(6),
             baseline_dur_durable_cst_change=ss.lognorm_ex(
-                mean=24, std=190.49, unit="months", strict=False
+                mean=6, std=3, unit="months", strict=False
             ),  # based on preliminary LACTIN V results
             duration_threshold=ss.months(
                 3
@@ -346,8 +347,17 @@ class lbp_treatment(ss.Intervention):
         self.define_states(
             ss.BoolArr("responder"),  # Flag for agents who respond to treatment
             ss.FloatArr("ti_treated"),
+            ss.FloatArr(
+                "ti_lbp_effect_wane"
+            ),  # Time index at which LBP effect wears off
             ss.BoolArr("on_tx"),
             ss.FloatArr("n_courses", default=0),  # Number of courses of treatment
+            ss.FloatArr(
+                "lbp_duration", default=np.nan
+            ),  # Sampled LBP effect duration (months)
+            ss.BoolArr(
+                "achieved_permanent_cst1", default=False
+            ),  # Duration exceeded threshold
         )
         self.p_responder = ss.bernoulli(p=self.p_responder)
         self.p_tx_effectiveness = ss.bernoulli(p=self.p_tx_effectiveness)
@@ -400,9 +410,9 @@ class lbp_treatment(ss.Intervention):
             dur_durable_cst_change = np.full_like(
                 uids, fill_value=self.pars.baseline_dur_durable_cst_change, dtype=float
             )
-        dur_durable_cst_change = self.pars.baseline_dur_durable_cst_change.rvs(
-            len(uids)
-        )
+        # dur_durable_cst_change = self.pars.baseline_dur_durable_cst_change.rvs(
+        #     len(uids)
+        # )
         # # Adjust duration based on agent-specific characteristics
         # douching = self.sim.diseases.bv.douching[uids]
         # poor_hygiene = self.sim.diseases.bv.poor_menstrual_hygiene[uids]
@@ -438,6 +448,17 @@ class lbp_treatment(ss.Intervention):
                     bv.rr_durable_cst[tx_effective] = self.pars.rr_durable_cst1
                     bv.cst[tx_effective] = 1
                     dur_durable_cst_change = self.tx_cst1_change_duration(tx_effective)
+
+                    # NEW: Save the sampled duration for analysis and ti when LBP wears off
+                    self.lbp_duration[tx_effective] = dur_durable_cst_change
+                    self.ti_lbp_effect_wane[tx_effective] = np.round(
+                        self.ti + dur_durable_cst_change
+                    )
+
+                    # ASSUME THAT LBP TREATMENT REPLACES ANY EXISTING DURATION
+                    bv.ti_return_durable_cst[tx_effective] = np.round(
+                        self.ti + dur_durable_cst_change
+                    )
                     # Find those that satisfy the duration threshold to reset original durable CST
                     reset_inds = tx_effective[
                         dur_durable_cst_change >= self.pars.duration_threshold
@@ -445,14 +466,30 @@ class lbp_treatment(ss.Intervention):
                     if len(reset_inds):
                         bv.orig_durable_cst[reset_inds] = 1
                         bv.orig_rr_durable_cst[reset_inds] = self.pars.rr_durable_cst1
-                    # ASSUME THAT LBP TREATMENT REPLACES ANY EXISTING DURATION
-                    bv.ti_return_durable_cst[tx_effective] = np.round(
-                        self.ti + dur_durable_cst_change
-                    )
+                        # NEW: Mark who achieved permanent CST1
+                        self.achieved_permanent_cst1[reset_inds] = True
+                        bv.ti_return_durable_cst[reset_inds] = np.nan
+                        self.ti_lbp_effect_wane[reset_inds] = np.nan
+
+                        # print(f"\nTotal LBP treatments: {int(len(seeks_care))}")
+                        # print(f"Total responders: {int(len(responders))}")
+                        # print(f"  N with durations: {len(dur_durable_cst_change)}")
+                        # print(f"  Mean: {np.mean(dur_durable_cst_change):.2f} months")
+                        # print(f"  Min: {np.min(dur_durable_cst_change):.2f} months")
+                        # print(f"  Max: {np.max(dur_durable_cst_change):.2f} months")
+                        # print(f"Total achieved permanent CST1: {int(len(reset_inds))}")
+
             # Identify agents who have completed treatment
             done_treated = (self.on_tx & (self.ti_treated < self.ti)).uids
             if len(done_treated):
                 self.on_tx[done_treated] = False
+        if self.ti >= self.pars.start_year:
+            # check if it's time at which lbp wnes off for any agents
+            lbp_wane_inds = (self.ti_lbp_effect_wane <= self.ti).uids
+            if len(lbp_wane_inds):
+                bv.cst[lbp_wane_inds] = sc.dcp(bv.orig_durable_cst[lbp_wane_inds])
+                bv.ti_clearance[lbp_wane_inds] = np.nan
+                self.ti_lbp_effect_wane[lbp_wane_inds] = np.nan
 
 
 class prevent_BV(ss.Intervention):

@@ -64,6 +64,7 @@ del calib
 # Update parameters if needed
 calib_pars["vmb_pars"]["p_cst_change"]["cst3"] = 0.06
 calib_pars["vmb_pars"]["rr_sex"] = 2.0
+calib_pars['vmb_pars']["rr_durable_cst1"] = 1
 
 print(f"Calibration parameters loaded successfully")
 print(f"Simulation period: 2010-2030")
@@ -83,27 +84,28 @@ module = sc.objdict({"dt": ss.months(1)})
 # Define several candidate distributions with different mean and variability
 distributions = []
 
-# Distribution 1: High mean, high variability
-distributions.append({
-    'name': 'High mean, high variance',
-    'mean_months': 24,
-    'std_months': 190,
-    'color': '#1f77b4'
-})
-
-# Distribution 2: Moderate mean, moderate variability
+# Distribution 1: Moderate mean, moderate variability
 distributions.append({
     'name': 'Moderate mean, moderate variance',
     'mean_months': 12,
     'std_months': 8,
-    'color': '#ff7f0e'
+    'color': '#1f77b4'
 })
 
-# Distribution 3: Low mean, low variability
+# Distribution 2: Low mean, low variability
 distributions.append({
     'name': 'Low mean, low variance',
     'mean_months': 6,
     'std_months': 3,
+    'color': '#ff7f0e'
+})
+
+# Distribution 3: Discrete choice (skewed toward longer durations)
+distributions.append({
+    'name': 'Discrete choice (1-8m)',
+    'type': 'discrete',
+    'choices': [1, 2, 3, 4, 5, 6, 7, 8],
+    'probabilities': [0.05, 0.05, 0.1, 0.1, 0.1, 0.1, 0.2, 0.3],
     'color': '#2ca02c'
 })
 
@@ -114,46 +116,66 @@ fig, axes = plt.subplots(1, 2, figsize=(14, 6))
 # Panel 1: Histograms
 ax = axes[0]
 for dist_params in distributions:
-    # Create lognormal distribution
-    d = ss.lognorm_ex(
-        mean=ss.months(dist_params['mean_months']),
-        std=ss.months(dist_params['std_months']),
-        strict=False,
-        module=module
-    )
+    if dist_params.get('type') == 'discrete':
+        # Create discrete choice distribution
+        d = ss.choice(a=dist_params['choices'], p=dist_params['probabilities'], strict=False, module=module)
+        samples = d.rvs(n_samples)
 
-    # Sample from distribution
-    samples = d.rvs(n_samples)
+        # Plot histogram with discrete bins
+        bins = np.arange(0.5, max(dist_params['choices']) + 1.5, 1)
+        ax.hist(samples, bins=bins, alpha=0.5, label=dist_params['name'],
+                color=dist_params['color'], density=True)
+    else:
+        # Create lognormal distribution
+        d = ss.lognorm_ex(
+            mean=ss.months(dist_params['mean_months']),
+            std=ss.months(dist_params['std_months']),
+            strict=False,
+            module=module
+        )
 
-    # Plot histogram
-    ax.hist(samples, bins=50, alpha=0.5, label=dist_params['name'],
-            color=dist_params['color'], density=True)
+        # Sample from distribution
+        samples = d.rvs(n_samples)
+
+        # Plot histogram
+        ax.hist(samples, bins=50, alpha=0.5, label=dist_params['name'],
+                color=dist_params['color'], density=True)
 
 ax.set_xlabel('Duration (months)', fontsize=12, fontweight='bold')
 ax.set_ylabel('Probability Density', fontsize=12, fontweight='bold')
 ax.set_title('Probability Distributions of LBP Effect Duration', fontsize=13, fontweight='bold', pad=15)
 ax.legend(loc='upper right', fontsize=10)
 ax.grid(True, alpha=0.3, linestyle='--')
-ax.set_xlim(0, 100)
+ax.set_xlim(0, 40)
 
 # Panel 2: Cumulative distributions
 ax = axes[1]
 for dist_params in distributions:
-    # Create lognormal distribution
-    d = ss.lognorm_ex(
-        mean=ss.months(dist_params['mean_months']),
-        std=ss.months(dist_params['std_months']),
-        strict=False,
-        module=module
-    )
+    if dist_params.get('type') == 'discrete':
+        # Create discrete choice distribution
+        d = ss.choice(a=dist_params['choices'], p=dist_params['probabilities'], strict=False, module=module)
+        samples = np.sort(d.rvs(n_samples))
+        cumulative = np.arange(1, n_samples + 1) / n_samples
 
-    # Sample from distribution
-    samples = np.sort(d.rvs(n_samples))
-    cumulative = np.arange(1, n_samples + 1) / n_samples
+        # Plot cumulative distribution
+        ax.plot(samples, cumulative, label=dist_params['name'],
+                color=dist_params['color'], linewidth=2, alpha=0.8)
+    else:
+        # Create lognormal distribution
+        d = ss.lognorm_ex(
+            mean=ss.months(dist_params['mean_months']),
+            std=ss.months(dist_params['std_months']),
+            strict=False,
+            module=module
+        )
 
-    # Plot cumulative distribution
-    ax.plot(samples, cumulative, label=dist_params['name'],
-            color=dist_params['color'], linewidth=2, alpha=0.8)
+        # Sample from distribution
+        samples = np.sort(d.rvs(n_samples))
+        cumulative = np.arange(1, n_samples + 1) / n_samples
+
+        # Plot cumulative distribution
+        ax.plot(samples, cumulative, label=dist_params['name'],
+                color=dist_params['color'], linewidth=2, alpha=0.8)
 
 # Add reference lines for duration thresholds
 threshold_months = [2, 3, 6, 12, 24]
@@ -168,7 +190,7 @@ ax.set_title('Cumulative Distribution: Proportion Achieving Duration Threshold',
              fontsize=13, fontweight='bold', pad=15)
 ax.legend(loc='lower right', fontsize=10)
 ax.grid(True, alpha=0.3, linestyle='--')
-ax.set_xlim(0, 100)
+ax.set_xlim(0, 40)
 ax.set_ylim(0, 1)
 
 plt.tight_layout()
@@ -179,13 +201,17 @@ plt.show()
 print("\nSummary Statistics for LBP Effect Duration Distributions")
 print("="*80)
 for dist_params in distributions:
-    d = ss.lognorm_ex(
-        mean=ss.months(dist_params['mean_months']),
-        std=ss.months(dist_params['std_months']),
-        strict=False,
-        module=module
-    )
-    samples = d.rvs(n_samples)
+    if dist_params.get('type') == 'discrete':
+        d = ss.choice(a=dist_params['choices'], p=dist_params['probabilities'], strict=False, module=module)
+        samples = d.rvs(n_samples)
+    else:
+        d = ss.lognorm_ex(
+            mean=ss.months(dist_params['mean_months']),
+            std=ss.months(dist_params['std_months']),
+            strict=False,
+            module=module
+        )
+        samples = d.rvs(n_samples)
 
     print(f"\n{dist_params['name']}:")
     print(f"  Mean: {np.mean(samples):.1f} months")
@@ -206,13 +232,17 @@ print("="*80)
 
 threshold_data = []
 for dist_params in distributions:
-    d = ss.lognorm_ex(
-        mean=ss.months(dist_params['mean_months']),
-        std=ss.months(dist_params['std_months']),
-        strict=False,
-        module=module
-    )
-    samples = d.rvs(n_samples)
+    if dist_params.get('type') == 'discrete':
+        d = ss.choice(a=dist_params['choices'], p=dist_params['probabilities'], strict=False, module=module)
+        samples = d.rvs(n_samples)
+    else:
+        d = ss.lognorm_ex(
+            mean=ss.months(dist_params['mean_months']),
+            std=ss.months(dist_params['std_months']),
+            strict=False,
+            module=module
+        )
+        samples = d.rvs(n_samples)
 
     threshold_data.append({
         'Distribution': dist_params['name'],
@@ -312,11 +342,18 @@ def simulate_vibrant_study(calib_pars, n_agents=50e3):
     sim_args["interventions"][6] = mtz
 
     # Define LBP intervention template
+    # Create discrete choice distribution for LBP duration (in timesteps)
+    # Note: dt=ss.months(1), so values are already in the correct units
     lbp = lbp_treatment(
         pars=sc.objdict(
             start_year=2025,
             stop_year=2025,
             p_seek_care=ss.bernoulli(p=1),
+            baseline_dur_durable_cst_change=ss.choice(
+                a=[1, 2, 3, 4, 5, 6, 7, 8],
+                p=[0.05, 0.05, 0.1, 0.1, 0.1, 0.1, 0.2, 0.3],
+                strict=False
+            ),
         ),
         eligibility=to_treat,
         name="lbp",
@@ -333,7 +370,8 @@ def simulate_vibrant_study(calib_pars, n_agents=50e3):
 
     # LBP scenarios with varying efficacy and duration threshold
     # Lower threshold = easier to achieve durable CST = better outcomes
-    for eff in [0.5, 0.75, 1]:
+    # Testing only efficacy = 1.0 to speed up testing
+    for eff in [1]:  # Only test 100% efficacy
         for duration_threshold in [3, 6, 12]:
             lbp_copy = sc.dcp(lbp)
             lbp_copy.pars["tx_effectiveness"]["durable_cst3"] = eff
@@ -356,7 +394,7 @@ def simulate_vibrant_study(calib_pars, n_agents=50e3):
 import os
 
 # Set this to True to re-run simulations, False to load saved results
-RUN_SIMS = True  # Re-running to capture LBP duration tracking
+RUN_SIMS = True  # Testing cst reversion fix (forcing cst=3 when LBP wears off)
 RESULTS_FILE = "results/vibrant_simulation_results.obj"
 
 if RUN_SIMS or not os.path.exists(RESULTS_FILE):
@@ -1124,7 +1162,7 @@ for idx, (metric, title) in enumerate(prevalence_metrics):
     for i, sim in enumerate(sims):
         simres = sim.results
         t_start = sc.findfirst(sim.t.yearvec, 2025) - 2
-        t_end = t_start + 8
+        t_end = t_start + 18  # Extended to 18 months (16 months post-LBP)
         tvec = np.arange(len(simres.timevec[t_start:t_end]))
 
         ax.plot(
@@ -1151,12 +1189,14 @@ plt.show()
 
 This figure shows the complete vaginal microbiome dynamics across all three major community state types:
 
-- **CST I dynamics**: LBP drives rapid increases in Lactobacillus-dominant states, with higher efficacy/**lower** threshold scenarios achieving and maintaining higher CST I prevalence throughout follow-up
-- **CST IV dynamics**: BV prevalence decreases inversely to CST I gains, with the most effective scenarios (high efficacy + low threshold) reducing CST IV from ~100% (at enrollment) to 20-40% by 6-8 months
+- **CST I dynamics**: LBP drives rapid increases in Lactobacillus-dominant states. **Expected**: Lower threshold scenarios should achieve and maintain higher CST I prevalence throughout follow-up
+- **CST IV dynamics**: BV prevalence decreases inversely to CST I gains. **Expected**: Lower threshold scenarios should show lower CST IV throughout follow-up
 - **CST III intermediate state**: Shows variable dynamics across scenarios, often serving as a transitional state between CST IV and CST I
-- **Scenario separation**: Clear differentiation between scenarios emerges by month 2-3, with sustained differences through month 8
-- **Duration threshold impact**: Higher thresholds (harder to achieve durability) show more waning effects, where CST I begins to decline and CST IV rebounds after month 4-6. Lower thresholds maintain CST improvements more successfully
-- **Optimal scenarios**: The 100% efficacy, 3-month threshold scenario (easiest to achieve durable CST) demonstrates the most favorable and durable microbiome profile
+- **Duration threshold impact - TESTING**: At 12+ months post-LBP, we should see clear separation by threshold:
+  - **3m threshold** (89% permanent CST1): Highest CST I prevalence, lowest CST IV
+  - **6m threshold** (59% permanent CST1): Intermediate CST I/IV prevalence
+  - **12m threshold** (0% permanent CST1): Lowest CST I prevalence, highest CST IV (complete waning)
+- **Critical test**: If CST prevalence does NOT follow this expected pattern, it confirms the threshold mechanism is working for CST but something else is wrong with PTB
 
 ### Relative Reduction in BV Recurrence
 
