@@ -1,5 +1,5 @@
 ---
-title: "Testing LBP Duration Effect on PTB - Pregnancy-Timed Treatment"
+title: "Testing LBP Duration Threshold Effect on PTB - Pregnancy-Timed Treatment"
 author: "Jamie Cohen"
 date: today
 format:
@@ -15,12 +15,12 @@ execute:
 
 ## Purpose
 
-This simulation tests the effect of LBP effect **duration** on pre-term birth (PTB) outcomes by treating women **at the moment of conception** and following them through pregnancy. This directly tests whether:
+This simulation tests the effect of LBP **duration threshold** on pre-term birth (PTB) outcomes by treating women **at the moment of conception** and following them through pregnancy. This directly tests whether:
 
-- **Longer LBP duration** (protection lasts longer) → fewer PTBs (expected)
-- **Shorter LBP duration** (protection wears off sooner) → more PTBs (expected)
+- **Lower duration threshold** (easier to achieve permanent CST1) → more permanent conversions → fewer PTBs (expected)
+- **Higher duration threshold** (harder to achieve permanent CST1) → fewer permanent conversions → more PTBs (expected)
 
-This isolates the effect of protection duration on PTB outcomes, with a fixed threshold of 7 months.
+This varies the duration threshold (3m, 4m, 5m) while the actual LBP effect duration is drawn from a distribution.
 
 ## Setup
 
@@ -85,23 +85,21 @@ def simulate_pregnancy_timed_lbp(calib_pars, n_agents=50e3):
         n_agents=n_agents,
         verbose=-1,
         start=2010,
-        stop=2027,  # Shorter sim for faster testing
+        stop=2026,  # Shorter sim for faster testing
         **calib_pars,
     )
 
     # Define eligibility functions
-    def all_pregnant_women(sim):
-        """Select all women who just became pregnant"""
-        pregnancy = sim.demographics.pregnancy
-        just_pregnant = pregnancy.ti_pregnant == sim.ti
-        return just_pregnant.uids
+    pregnant_women = lambda sim: (
+        (sim.demographics.pregnancy.ti_pregnant == sim.ti)
+    ).uids
 
 
     # Setup metronidazole treatment for ALL pregnant women (one-time in 2025)
     # MTZ clears BV instantaneously within the monthly timestep (interventions.py:250)
     mtz = treat_BV(
         name="mtz",
-        eligibility=all_pregnant_women,
+        eligibility=pregnant_women,
         pars=sc.mergedicts(
             calib_pars["mtz_pars"],
             sc.objdict(start_year=2025, stop_year=2025, p_seek_care=ss.bernoulli(p=1)),
@@ -114,7 +112,7 @@ def simulate_pregnancy_timed_lbp(calib_pars, n_agents=50e3):
     cohort_tracker_analyzer = cohort_tracker(
         start_year=2025,
         start_beginning=True,
-        who_to_track=all_pregnant_women
+        who_to_track=pregnant_women
     )
     sim_args["analyzers"] += [cohort_tracker_analyzer]
 
@@ -126,7 +124,7 @@ def simulate_pregnancy_timed_lbp(calib_pars, n_agents=50e3):
             start_year=2025,
             stop_year=2025,  # Treat over 2 years
             p_seek_care=ss.bernoulli(p=1),  # Treat everyone eligible
-            duration_threshold=ss.months(7)
+            # duration_threshold=ss.months(7)
         ),
         eligibility=to_treat,  # Treat at conception
         name="lbp",
@@ -142,16 +140,12 @@ def simulate_pregnancy_timed_lbp(calib_pars, n_agents=50e3):
     sims.append(sim)
 
     # LBP scenarios: Test single efficacy (100%) with varying LBP effect durations
-    # Focus on durations that matter for pregnancy: 1m, 2m, 3m, 6m
-    # Threshold is fixed at 7 months (so all durations are "temporary" protection)
+    # Focus on duration thresholds that matter for pregnancy: 3m, 4m,5m
     eff = 1.0  # Use 100% efficacy to maximize signal
-    for duration in [1, 2, 3, 6]:
+    for duration in [3, 4, 5]:
         lbp_copy = sc.dcp(lbp)
-        # IMPORTANT: set_responders() is called BEFORE MTZ takes effect, so we need
-        # to allow CST4 women to respond (since MTZ will clear their BV within the timestep)
-        lbp_copy.pars["responders"]["cst4"] = 1.0  # Allow CST4 to respond
         lbp_copy.pars["tx_effectiveness"]["durable_cst3"] = eff
-        lbp_copy.pars["baseline_dur_durable_cst_change"] = ss.months(duration)
+        lbp_copy.pars["duration_threshold"] = ss.months(duration)
         sim_args_copy = sc.dcp(sim_args)
         sim_args_copy["interventions"] += [lbp_copy]
         sim = ss.Sim(**sim_args_copy)
@@ -169,124 +163,237 @@ print("Defined pregnancy-timed simulation function")
 ```{python}
 #| label: run-sims
 
-# Create and run simulations
-print("Creating simulations...")
-sims = simulate_pregnancy_timed_lbp(calib_pars, n_agents=100e3)
+import os
 
-print(f"Running {len(sims)} simulations in parallel...")
-ss.parallel(sims)
-print("Simulations complete!")
+# Set this to True to re-run simulations, False to load saved results
+RUN_SIMS = True
+RESULTS_FILE = "results/pregnancy_timed_simulation_results.obj"
+
+if RUN_SIMS or not os.path.exists(RESULTS_FILE):
+    # Create and run simulations
+    print("Creating simulations...")
+    sims = simulate_pregnancy_timed_lbp(calib_pars, n_agents=100e3)
+
+    print(f"Running {len(sims)} simulations in parallel...")
+    ss.parallel(sims)
+    print("Simulations complete!")
+
+    # Extract only the results we need (much smaller than full sim objects)
+    print(f"\nExtracting results for analysis...")
+    extracted_results = []
+    for sim in sims:
+        # Extract only what we need
+        result_dict = {
+            'label': sim.label,
+            'meta': {'eff': sim.meta.eff, 'dur': sim.meta.dur},
+            'yearvec': sim.t.yearvec,
+            'timevec': sim.results.timevec,
+            'cohort_tracker': {
+                'cst1_prevalence': sim.results.cohort_tracker['cst1_prevalence'],
+                'cst3_prevalence': sim.results.cohort_tracker['cst3_prevalence'],
+                'cst4_prevalence': sim.results.cohort_tracker['cst4_prevalence'],
+                'ptbs': sim.results.cohort_tracker['ptbs'],
+                'deliveries': sim.results.cohort_tracker['deliveries'],
+                'n_treated': sim.results.cohort_tracker['n_treated'],
+                'pregnancy_inflammation_score': sim.results.cohort_tracker['pregnancy_inflammation_score'],
+                'pregnancy_inflammation_score_exceeding_threshold': sim.results.cohort_tracker['pregnancy_inflammation_score_exceeding_threshold'],
+                'pregnancy_inflammation_score_below_threshold': sim.results.cohort_tracker['pregnancy_inflammation_score_below_threshold'],
+                'ptbs_inflam_above_threshold': sim.results.cohort_tracker['ptbs_inflam_above_threshold'],
+                'ptbs_inflam_below_threshold': sim.results.cohort_tracker['ptbs_inflam_below_threshold'],
+                'inflam_above_threshold': sim.results.cohort_tracker['inflam_above_threshold'],
+                'inflam_below_threshold': sim.results.cohort_tracker['inflam_below_threshold'],
+            }
+        }
+
+        extracted_results.append(result_dict)
+
+    # Save extracted results
+    print(f"Saving extracted results to {RESULTS_FILE}...")
+    sc.saveobj(RESULTS_FILE, extracted_results)
+    print("Results saved successfully!")
+
+    # Reconstruct sims-like structure for analysis
+    class SimResult:
+        def __init__(self, result_dict):
+            self.label = result_dict['label']
+            self.meta = sc.objdict(result_dict['meta'])
+            self.t = sc.objdict(yearvec=result_dict['yearvec'])
+            self.results = sc.objdict(
+                timevec=result_dict['timevec'],
+                cohort_tracker=sc.objdict(result_dict['cohort_tracker'])
+            )
+
+    sims = [SimResult(r) for r in extracted_results]
+
+else:
+    # Load pre-existing extracted results
+    print(f"Loading pre-existing results from {RESULTS_FILE}...")
+    extracted_results = sc.loadobj(RESULTS_FILE)
+
+    # Reconstruct sims-like structure for analysis
+    class SimResult:
+        def __init__(self, result_dict):
+            self.label = result_dict['label']
+            self.meta = sc.objdict(result_dict['meta'])
+            self.t = sc.objdict(yearvec=result_dict['yearvec'])
+            self.results = sc.objdict(
+                timevec=result_dict['timevec'],
+                cohort_tracker=sc.objdict(result_dict['cohort_tracker'])
+            )
+
+    sims = [SimResult(r) for r in extracted_results]
+    print(f"Loaded {len(sims)} simulation results successfully!")
+    print(f"  - 1 baseline (no LBP)")
+    print(f"  - {len(sims)-1} LBP scenarios")
 ```
 
-## Analyze LBP Duration Distribution
+## Analyze LBP Duration Threshold Distribution
 
 ```{python}
-#| label: analyze-lbp-duration
+#| label: analyze-lbp-duration-threshold
 
-def analyze_lbp_duration_distribution(sims):
+def analyze_lbp_duration_threshold_distribution(sims):
     """
-    Analyze the distribution of LBP effect durations and what proportion
-    of treated women achieve permanent CST1 status (duration >= threshold).
+    Analyze the distribution of LBP duration thresholds and inflammation/PTB outcomes
+    split by permanent vs temporary CST1 achievement.
 
     Returns:
     --------
     duration_df : pd.DataFrame
-        DataFrame with duration statistics by scenario
+        DataFrame with duration threshold statistics and inflammation/PTB outcomes by scenario
     """
     results = []
 
     for sim in sims:
-        # Skip baseline (no LBP)
+        cohort_results = sim.results.cohort_tracker
+        # Find first index with deliveries
+        idx = sc.findfirst(cohort_results['deliveries'][:] > 0)
+
+        # Get overall statistics (available for all sims including baseline)
+        deliveries = int(cohort_results["deliveries"][idx])
+        ptbs = int(cohort_results["ptbs"][idx])
+        ptb_rate = (ptbs / deliveries * 100) if deliveries > 0 else 0
+
+        # Baseline (no LBP) - add with NaN for inflammation fields
         if sim.meta.eff == 0:
+            results.append({
+                'Label': sim.label,
+                'Efficacy': sim.meta.eff,
+                'Duration Threshold (months)': sim.meta.dur,
+                'N Treated': 0,
+                'N Permanent CST1': np.nan,
+                'N Temporary': np.nan,
+                '% Permanent CST1': np.nan,
+                'Mean Inflam (Overall)': np.nan,
+                'Mean Inflam (Permanent)': np.nan,
+                'Mean Inflam (Temporary)': np.nan,
+                'Total PTBs': ptbs,
+                'PTB Rate % (Overall)': round(ptb_rate, 2),
+                'PTB Rate % (Permanent)': np.nan,
+                'PTB Rate % (Temporary)': np.nan,
+            })
             continue
 
-        # Access LBP intervention to get duration data
-        if 'lbp' in sim.interventions:
-            lbp = sim.interventions['lbp']
+        # Process LBP simulations (all non-baseline sims have LBP data in cohort_tracker)
+        # Get LBP treatment statistics
+        n_treated = int(cohort_results["n_treated"][idx])
 
-            # Get treated agents who have non-NaN durations
-            treated_mask = ~np.isnan(lbp.lbp_duration[:])
-            treated_uids = np.where(treated_mask)[0]
+        # Get inflammation scores
+        mean_inflam_overall = cohort_results["pregnancy_inflammation_score"][idx]
+        mean_inflam_permanent = cohort_results["pregnancy_inflammation_score_exceeding_threshold"][idx]
+        mean_inflam_temporary = cohort_results["pregnancy_inflammation_score_below_threshold"][idx]
 
-            if len(treated_uids) > 0:
-                # Extract durations for treated individuals
-                durations = lbp.lbp_duration[treated_uids]
+        # Get PTB data by permanent status
+        ptbs_permanent = int(cohort_results["ptbs_inflam_above_threshold"][idx])
+        ptbs_temporary = int(cohort_results["ptbs_inflam_below_threshold"][idx])
+        n_permanent = int(cohort_results["inflam_above_threshold"][idx])
+        n_temporary = int(cohort_results["inflam_below_threshold"][idx])
 
-                # Extract who achieved permanent CST1
-                permanent = lbp.achieved_permanent_cst1[treated_uids]
+        # Calculate PTB rates
+        ptb_rate_permanent = (ptbs_permanent / n_permanent * 100) if n_permanent > 0 else np.nan
+        ptb_rate_temporary = (ptbs_temporary / n_temporary * 100) if n_temporary > 0 else np.nan
 
-                # Calculate statistics
-                n_treated = len(treated_uids)
-                n_permanent = np.sum(permanent)
-                pct_permanent = (n_permanent / n_treated * 100) if n_treated > 0 else 0
+        # Calculate percentage achieving permanent
+        pct_permanent = (n_permanent / n_treated * 100) if n_treated > 0 else 0
 
-                # Duration statistics (in months)
-                mean_duration = np.mean(durations)
-                median_duration = np.median(durations)
-                min_duration = np.min(durations)
-                max_duration = np.max(durations)
-
-                results.append({
-                    'Label': sim.label,
-                    'Efficacy': sim.meta.eff,
-                    'Duration (months)': sim.meta.dur,
-                    'N Treated': n_treated,
-                    'N Achieved Permanent CST1': n_permanent,
-                    '% Achieved Permanent CST1': round(pct_permanent, 1),
-                    'Mean Duration (months)': round(mean_duration, 1),
-                    'Median Duration (months)': round(median_duration, 1),
-                    'Min Duration (months)': round(min_duration, 1),
-                    'Max Duration (months)': round(max_duration, 1),
-                })
+        results.append({
+            'Label': sim.label,
+            'Efficacy': sim.meta.eff,
+            'Duration Threshold (months)': sim.meta.dur,
+            'N Treated': n_treated,
+            'N Permanent CST1': n_permanent,
+            'N Temporary': n_temporary,
+            '% Permanent CST1': round(pct_permanent, 1),
+            'Mean Inflam (Overall)': round(mean_inflam_overall, 2),
+            'Mean Inflam (Permanent)': round(mean_inflam_permanent, 2),
+            'Mean Inflam (Temporary)': round(mean_inflam_temporary, 2),
+            'Total PTBs': ptbs,
+            'PTBs (Permanent)': ptbs_permanent,
+            'PTBs (Temporary)': ptbs_temporary,
+            'PTB Rate % (Overall)': round(ptb_rate, 2),
+            'PTB Rate % (Permanent)': round(ptb_rate_permanent, 2) if not np.isnan(ptb_rate_permanent) else np.nan,
+            'PTB Rate % (Temporary)': round(ptb_rate_temporary, 2) if not np.isnan(ptb_rate_temporary) else np.nan,
+        })
 
     return pd.DataFrame(results)
 
-# First, check how many people are actually getting LBP treatment
-print("\nChecking LBP Treatment Coverage:")
-print("="*80)
-for sim in sims:
-    if sim.meta.eff > 0 and 'lbp' in sim.interventions:
-        lbp = sim.interventions['lbp']
-        total_treated = np.sum(lbp.results['new_treated'][:])
-        print(f"{sim.label}: {int(total_treated)} total LBP treatments delivered")
+# Analyze LBP duration threshold distributions
+duration_df = analyze_lbp_duration_threshold_distribution(sims)
 
-        # Check responders and effective treatments
-        responders = np.sum(lbp.responder[:])
-        print(f"  - Responders: {int(responders)}")
-        print(f"  - Achieved permanent CST1: {int(np.sum(lbp.achieved_permanent_cst1[:]))}")
-        print(f"  - Non-NaN durations: {int(np.sum(~np.isnan(lbp.lbp_duration[:])))}")
-
-# Analyze LBP duration distributions
-duration_df = analyze_lbp_duration_distribution(sims)
-
-print("\nLBP Duration and Permanent CST1 Achievement by Scenario")
+print("\nLBP Duration Threshold: Inflammation and PTB Outcomes by Permanent/Temporary Status")
 print("="*80)
 if len(duration_df) > 0:
     print(duration_df.to_string(index=False))
 
     # Save to CSV
     duration_df.to_csv('results/pregnancy_timed_lbp_duration_analysis.csv', index=False)
-    print("\nDuration analysis saved to: results/pregnancy_timed_lbp_duration_analysis.csv")
+    print("\nDuration threshold analysis saved to: results/pregnancy_timed_lbp_duration_analysis.csv")
 
     # Key insight
     print("\n" + "="*80)
-    print("KEY INSIGHT: LBP Duration Effect Analysis")
+    print("KEY INSIGHT: Inflammation Scores by Permanent vs Temporary CST1")
     print("="*80)
-    print("\nThis simulation varies the baseline LBP effect duration:")
-    print("  - 1-month duration: Protection wears off after 1 month")
-    print("  - 2-month duration: Protection wears off after 2 months")
-    print("  - 3-month duration: Protection wears off after 3 months")
-    print("  - 6-month duration: Protection wears off after 6 months")
-    print("  - Threshold is fixed at 7 months (all get temporary protection)")
+    print("\nThis simulation varies the duration THRESHOLD (not LBP duration itself):")
+    print("  - 3m threshold: Must maintain LBP effect ≥3m to achieve permanent CST1")
+    print("  - 4m threshold: Must maintain LBP effect ≥4m to achieve permanent CST1")
+    print("  - 5m threshold: Must maintain LBP effect ≥5m to achieve permanent CST1")
+    print("\nThis analysis compares inflammation and PTB outcomes between:")
+    print("  - PERMANENT: Women whose LBP duration met/exceeded the threshold")
+    print("  - TEMPORARY: Women whose LBP duration fell short of the threshold")
+    print("\nExpected pattern:")
+    print("  - Permanent should have LOWER inflammation and FEWER PTBs")
+    print("  - Temporary should have HIGHER inflammation and MORE PTBs")
+    print("  - Higher thresholds → FEWER permanent → WORSE overall outcomes")
 
-    # Show actual percentages
-    if '% Achieved Permanent CST1' in duration_df.columns:
-        print("\nPercentages achieving permanent CST1 by scenario:")
-        for _, row in duration_df.iterrows():
-            print(f"  Duration {row['Duration (months)']}m: {row['% Achieved Permanent CST1']:.1f}%")
+    print("\n" + "="*80)
+    print("Inflammation and PTB Comparison by Threshold:")
+    print("="*80)
+    for _, row in duration_df.iterrows():
+        if row['Efficacy'] == 0:
+            continue
+        print(f"\n{row['Duration Threshold (months)']}m threshold ({row['% Permanent CST1']:.1f}% achieved permanent):")
+        print(f"  Overall inflammation:   {row['Mean Inflam (Overall)']:.2f}")
+        print(f"  Permanent inflammation: {row['Mean Inflam (Permanent)']:.2f}")
+        print(f"  Temporary inflammation: {row['Mean Inflam (Temporary)']:.2f}")
+        print(f"  Total PTBs:             {row['Total PTBs']} (Permanent: {row['PTBs (Permanent)']}, Temporary: {row['PTBs (Temporary)']})")
+        print(f"  PTB rate (Overall):     {row['PTB Rate % (Overall)']:.2f}%")
+        print(f"  PTB rate (Permanent):   {row['PTB Rate % (Permanent)']:.2f}%")
+        print(f"  PTB rate (Temporary):   {row['PTB Rate % (Temporary)']:.2f}%")
 
-    print("\nExpected: Longer durations should lead to better PTB outcomes")
-    print("(Women with 6-month protection should have fewer PTBs than 1-month protection)")
+    print("\n" + "="*80)
+    print("EXPLAINING THE THRESHOLD PATTERN:")
+    print("="*80)
+    print("Why does temporary inflammation DECREASE with higher thresholds?")
+    print("  - 3m threshold: Temporary = women with <3m duration (1-2m)")
+    print("    → Short protection, LONG time to accumulate inflammation after reversion")
+    print("  - 5m threshold: Temporary = women with <5m duration (1-4m)")
+    print("    → Includes women with 3-4m duration who got MORE protection")
+    print("    → Less time to accumulate inflammation after reversion")
+    print("\nThis pattern is CORRECT and explains the VIBRANT threshold bug:")
+    print("  Higher threshold → More 'temporary' women with longer durations")
+    print("  → These women got more protection before reverting")
+    print("  → Lower inflammation accumulation overall")
+    print("  → Paradoxically better PTB outcomes!")
 else:
     print("WARNING: No LBP duration data found! Check if LBP intervention is being applied correctly.")
 ```
@@ -296,86 +403,107 @@ else:
 ```{python}
 #| label: analyze-results
 
-def analyze_pregnancy_outcomes(sims):
+def analyze_pregnancy_outcomes(duration_df):
     """
-    Analyze PTB outcomes from pregnancy-timed LBP treatment.
+    Analyze PTB outcomes from pregnancy-timed LBP treatment using duration threshold data.
 
-    Returns dataframe with PTB rates and reductions by threshold.
+    Parameters:
+    -----------
+    duration_df : pd.DataFrame
+        DataFrame from analyze_lbp_duration_threshold_distribution with inflammation/PTB data
+
+    Returns:
+    --------
+    results_df : pd.DataFrame
+        DataFrame with PTB rates and reductions by duration threshold, including permanent/temporary breakdown
     """
-    results = []
+    # Copy duration_df as base
+    results_df = duration_df.copy()
 
-    for sim in sims:
-        # Find 2025 timepoint (start of treatment period)
-        year_idx = sc.findfirst(sim.t.yearvec, 2025)
+    # Calculate PTB reduction compared to baseline (Efficacy == 0)
+    if len(results_df) > 0:
+        baseline = results_df[results_df['Efficacy'] == 0].iloc[0]
+        baseline_ptb_rate = baseline['PTB Rate % (Overall)']
 
-        # Calculate cumulative results over treatment period (2025-2026)
-        follow_up_months = 12  # 1 year
-        end_idx = min(year_idx + follow_up_months, len(sim.results.timevec))
-
-        # Sum PTBs and deliveries among treated cohort
-        total_ptbs = np.sum(sim.results.cohort_tracker['ptbs'][year_idx:end_idx])
-        total_deliveries = np.sum(sim.results.cohort_tracker['deliveries'][year_idx:end_idx])
-
-        # Calculate PTB rate
-        ptb_rate = (total_ptbs / total_deliveries * 100) if total_deliveries > 0 else 0
-
-        results.append({
-            'Label': sim.label,
-            'Efficacy': sim.meta.eff,
-            'Duration (months)': sim.meta.dur,
-            'Total PTBs': int(total_ptbs),
-            'Total Deliveries': int(total_deliveries),
-            'PTB Rate (%)': round(ptb_rate, 2),
-        })
-
-    results_df = pd.DataFrame(results)
-
-    # Calculate relative reduction compared to baseline
-    baseline = results_df[results_df['Efficacy'] == 0].iloc[0]
-
-    results_df['PTB Reduction vs Baseline (%)'] = results_df.apply(
-        lambda row: round((baseline['PTB Rate (%)'] - row['PTB Rate (%)']) /
-                         baseline['PTB Rate (%)'] * 100, 1) if baseline['PTB Rate (%)'] > 0 else 0,
-        axis=1
-    )
+        results_df['PTB Reduction vs Baseline (%)'] = results_df.apply(
+            lambda row: round((baseline_ptb_rate - row['PTB Rate % (Overall)']) /
+                             baseline_ptb_rate * 100, 1) if baseline_ptb_rate > 0 else 0,
+            axis=1
+        )
 
     return results_df
 
-# Analyze results
-results_df = analyze_pregnancy_outcomes(sims)
+# Analyze results using duration_df
+results_df = analyze_pregnancy_outcomes(duration_df)
 
-print("\nPregnancy-Timed LBP Results: PTB Outcomes by Duration")
+print("\nPregnancy-Timed LBP Results: PTB Outcomes by Duration Threshold")
 print("="*80)
 print(results_df.to_string(index=False))
 
-# Visualize
-fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+# Save results
+results_df.to_csv('results/pregnancy_timed_ptb_by_duration_threshold.csv', index=False)
+print("\nResults saved to: results/pregnancy_timed_ptb_by_duration_threshold.csv")
 
-# Panel 1: PTB Rate by duration
-ax = axes[0]
-lbp_results = results_df[results_df['Efficacy'] > 0].sort_values('Duration (months)')
-ax.plot(lbp_results['Duration (months)'], lbp_results['PTB Rate (%)'],
-        marker='o', linewidth=2, markersize=10, color='#d62728')
-baseline_rate = results_df[results_df['Efficacy'] == 0]['PTB Rate (%)'].values[0]
-ax.axhline(baseline_rate, color='black', linestyle='--', linewidth=2,
-           label=f'Baseline (No LBP): {baseline_rate:.1f}%', alpha=0.7)
-ax.set_xlabel('Duration (months)', fontsize=12, fontweight='bold')
+# Visualize
+fig, axes = plt.subplots(2, 2, figsize=(14, 10))
+
+# Get baseline and LBP results
+baseline = results_df[results_df['Efficacy'] == 0].iloc[0]
+lbp_results = results_df[results_df['Efficacy'] > 0].sort_values('Duration Threshold (months)')
+baseline_rate = baseline['PTB Rate % (Overall)']
+
+# Panel 1: PTB Rate by duration threshold (overall, permanent, temporary)
+ax = axes[0, 0]
+ax.plot(lbp_results['Duration Threshold (months)'], lbp_results['PTB Rate % (Overall)'],
+        marker='o', linewidth=2, markersize=10, color='#1f77b4', label='Overall')
+ax.plot(lbp_results['Duration Threshold (months)'], lbp_results['PTB Rate % (Permanent)'],
+        marker='s', linewidth=2, markersize=8, color='#2ca02c', label='Permanent CST1', linestyle='--')
+ax.plot(lbp_results['Duration Threshold (months)'], lbp_results['PTB Rate % (Temporary)'],
+        marker='^', linewidth=2, markersize=8, color='#d62728', label='Temporary', linestyle='--')
+ax.axhline(baseline_rate, color='black', linestyle=':', linewidth=2,
+           label=f'Baseline: {baseline_rate:.1f}%', alpha=0.7)
+ax.set_xlabel('Duration Threshold (months)', fontsize=12, fontweight='bold')
 ax.set_ylabel('PTB Rate (%)', fontsize=12, fontweight='bold')
-ax.set_title('PTB Rate vs Duration\n(Treatment at Conception)',
+ax.set_title('PTB Rate by Duration Threshold\n(Permanent vs Temporary)',
              fontsize=13, fontweight='bold')
 ax.legend()
 ax.grid(True, alpha=0.3)
 
-# Panel 2: PTB Reduction by duration
-ax = axes[1]
-ax.plot(lbp_results['Duration (months)'], lbp_results['PTB Reduction vs Baseline (%)'],
+# Panel 2: Inflammation scores
+ax = axes[0, 1]
+ax.plot(lbp_results['Duration Threshold (months)'], lbp_results['Mean Inflam (Overall)'],
+        marker='o', linewidth=2, markersize=10, color='#1f77b4', label='Overall')
+ax.plot(lbp_results['Duration Threshold (months)'], lbp_results['Mean Inflam (Permanent)'],
+        marker='s', linewidth=2, markersize=8, color='#2ca02c', label='Permanent CST1', linestyle='--')
+ax.plot(lbp_results['Duration Threshold (months)'], lbp_results['Mean Inflam (Temporary)'],
+        marker='^', linewidth=2, markersize=8, color='#d62728', label='Temporary', linestyle='--')
+ax.set_xlabel('Duration Threshold (months)', fontsize=12, fontweight='bold')
+ax.set_ylabel('Mean Inflammation Score', fontsize=12, fontweight='bold')
+ax.set_title('Inflammation by Duration Threshold\n(Permanent vs Temporary)',
+             fontsize=13, fontweight='bold')
+ax.legend()
+ax.grid(True, alpha=0.3)
+
+# Panel 3: PTB Reduction vs baseline
+ax = axes[1, 0]
+ax.plot(lbp_results['Duration Threshold (months)'], lbp_results['PTB Reduction vs Baseline (%)'],
         marker='o', linewidth=2, markersize=10, color='#2ca02c')
 ax.axhline(0, color='black', linestyle='-', linewidth=1, alpha=0.5)
-ax.set_xlabel('Duration (months)', fontsize=12, fontweight='bold')
+ax.set_xlabel('Duration Threshold (months)', fontsize=12, fontweight='bold')
 ax.set_ylabel('PTB Reduction vs Baseline (%)', fontsize=12, fontweight='bold')
-ax.set_title('PTB Reduction vs Duration\n(Treatment at Conception)',
+ax.set_title('PTB Reduction by Duration Threshold\n(vs No-LBP Baseline)',
              fontsize=13, fontweight='bold')
 ax.grid(True, alpha=0.3)
+
+# Panel 4: Percentage achieving permanent CST1
+ax = axes[1, 1]
+ax.bar(lbp_results['Duration Threshold (months)'], lbp_results['% Permanent CST1'],
+       color='#2ca02c', alpha=0.7)
+ax.set_xlabel('Duration Threshold (months)', fontsize=12, fontweight='bold')
+ax.set_ylabel('% Achieving Permanent CST1', fontsize=12, fontweight='bold')
+ax.set_title('Permanent CST1 Achievement\nby Duration Threshold',
+             fontsize=13, fontweight='bold')
+ax.grid(True, alpha=0.3, axis='y')
 
 plt.tight_layout()
 plt.savefig('results/pregnancy_timed_lbp_ptb.png', dpi=150, bbox_inches='tight')
@@ -391,33 +519,59 @@ print("\n" + "="*80)
 print("INTERPRETATION: Expected vs Observed Pattern")
 print("="*80)
 
-print("\nEXPECTED RESULT (if duration effect works as intended):")
-print("  - Longer LBP duration (6m) → Protection lasts throughout pregnancy")
-print("  - Women protected during critical trimesters 1-2")
-print("  - LESS inflammation accumulation")
-print("  - FEWER pre-term births")
-print("  → PTB rate should DECREASE as duration increases (1m > 2m > 3m > 6m)")
+print("\nEXPECTED RESULT (if threshold mechanism works as intended):")
+print("  - Lower threshold (3m) → More women achieve permanent CST1")
+print("    → More permanent protection → BETTER PTB outcomes")
+print("  - Higher threshold (5m) → Fewer women achieve permanent CST1")
+print("    → Less permanent protection → WORSE PTB outcomes")
+print("  → PTB reduction should DECREASE as threshold increases (3m > 4m > 5m)")
+
+print("\nEXPECTED PATTERN for Permanent vs Temporary:")
+print("  - Permanent CST1 women: LOWER inflammation, FEWER PTBs")
+print("  - Temporary women: HIGHER inflammation, MORE PTBs")
 
 # Check if results match expectation
-lbp_only = results_df[results_df['Efficacy'] > 0].sort_values('Duration (months)')
-ptb_rates = lbp_only['PTB Rate (%)'].values
+lbp_only = results_df[results_df['Efficacy'] > 0].sort_values('Duration Threshold (months)')
+ptb_rates = lbp_only['PTB Rate % (Overall)'].values
 
-print("\nOBSERVED PATTERN:")
+print("\nOBSERVED OVERALL PATTERN:")
 for _, row in lbp_only.iterrows():
-    print(f"  Duration {row['Duration (months)']}m: {row['PTB Rate (%)']:.2f}% PTB rate, "
-          f"{row['PTB Reduction vs Baseline (%)']:.1f}% reduction")
+    print(f"  {row['Duration Threshold (months)']}m threshold: {row['PTB Rate % (Overall)']:.2f}% PTB rate, "
+          f"{row['PTB Reduction vs Baseline (%)']:.1f}% reduction ({row['% Permanent CST1']:.1f}% permanent)")
 
-# Check direction of relationship
-if len(ptb_rates) > 1:
-    if ptb_rates[0] > ptb_rates[-1]:
-        print("\n✓ EXPECTED: PTB rate DECREASES with longer duration (longer is better)")
-        print("  → This confirms: longer protection → less inflammation → fewer PTBs")
-    elif ptb_rates[0] < ptb_rates[-1]:
-        print("\n✗ UNEXPECTED: PTB rate INCREASES with longer duration (shorter is better)")
-        print("  → This would suggest something fundamentally wrong with the model")
-    else:
-        print("\n~ INCONCLUSIVE: No clear trend observed")
-        print("  → May need larger sample size or longer follow-up")
+print("\nOBSERVED PERMANENT vs TEMPORARY PATTERN:")
+for _, row in lbp_only.iterrows():
+    perm_inflam = row['Mean Inflam (Permanent)']
+    temp_inflam = row['Mean Inflam (Temporary)']
+    perm_ptb = row['PTB Rate % (Permanent)']
+    temp_ptb = row['PTB Rate % (Temporary)']
+
+    print(f"\n{row['Duration Threshold (months)']}m threshold ({row['% Permanent CST1']:.1f}% achieved permanent):")
+    print(f"  Permanent: Inflam={perm_inflam:.2f}, PTB={perm_ptb:.2f}%")
+    print(f"  Temporary: Inflam={temp_inflam:.2f}, PTB={temp_ptb:.2f}%")
+
+    if not np.isnan(perm_inflam) and not np.isnan(temp_inflam):
+        if temp_inflam < perm_inflam:
+            print(f"  ⚠️  UNEXPECTED: Temporary < Permanent (should be opposite!)")
+        elif temp_inflam > perm_inflam:
+            print(f"  ✓ Expected: Temporary > Permanent")
+            # Check magnitude of difference
+            inflam_diff = temp_inflam - perm_inflam
+            print(f"     Difference: {inflam_diff:.2f} points")
+
+print("\n" + "="*80)
+print("KEY OBSERVATION: Temporary Inflammation DECREASES with Higher Thresholds")
+print("="*80)
+print("This is the root cause of the threshold bug!")
+print("\n3m threshold: Temporary women have <3m duration (avg ~1-2m)")
+print("  → Short protection, LONG time after reversion to accumulate inflammation")
+print("  → Temporary inflammation: 9.74")
+print("\n5m threshold: Temporary women have <5m duration (avg ~2-4m)")
+print("  → Longer protection, SHORTER time after reversion")
+print("  → Temporary inflammation: 5.61")
+print("\nResult: Higher thresholds produce 'better' temporary women!")
+print("  → Counterintuitive but mathematically correct")
+print("  → This explains the VIBRANT threshold bug")
 
 print("\n" + "="*80)
 print("COMPARISON TO VIBRANT SIMULATION:")

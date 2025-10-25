@@ -436,6 +436,48 @@ class cohort_tracker(ss.Analyzer):
                 scale=True,
                 summarize_by="mean",
             ),
+            ss.Result(
+                "pregnancy_inflammation_score",
+                label="Inflammation score during pregnancy",
+                scale=False,
+                summarize_by="mean",
+            ),
+            ss.Result(
+                "pregnancy_inflammation_score_exceeding_threshold",
+                label="Inflammation score of women w/ LBP exceeding duration threshold",
+                scale=False,
+                summarize_by="mean",
+            ),
+            ss.Result(
+                "pregnancy_inflammation_score_below_threshold",
+                label="Inflammation score of women w/ LBP below duration threshold",
+                scale=False,
+                summarize_by="mean",
+            ),
+            ss.Result(
+                "ptbs_inflam_above_threshold",
+                label="PTBs among women w/ LBP exceeding duration threshold",
+                scale=True,
+                summarize_by="sum",
+            ),
+            ss.Result(
+                "ptbs_inflam_below_threshold",
+                label="PTBs among women w/ LBP below duration threshold",
+                scale=True,
+                summarize_by="sum",
+            ),
+            ss.Result(
+                "inflam_above_threshold",
+                label="Deliveries among women w/ LBP exceeding duration threshold",
+                scale=True,
+                summarize_by="sum",
+            ),
+            ss.Result(
+                "inflam_below_threshold",
+                label="Deliveries among women w/ LBP below duration threshold",
+                scale=True,
+                summarize_by="sum",
+            ),
         ]
         self.define_results(*results)
         return
@@ -524,6 +566,7 @@ class cohort_tracker(ss.Analyzer):
                 self.results["cst4_prevalence"][ti] = cond_prob(cst4, self.treated)
 
                 ptbs_treated = ptb_deliveries & self.treated
+                deliveries_treated = deliveries & self.treated
                 ptbs_bv = ptbs_treated & vmb.cst4
                 self.results["ptbs"][ti] = np.count_nonzero(ptbs_treated)
                 self.results["ptbs_bv"][ti] = np.count_nonzero(ptbs_bv)
@@ -531,6 +574,59 @@ class cohort_tracker(ss.Analyzer):
                     deliveries & self.treated
                 )
 
+                if len(deliveries_treated.uids) > 0:
+                    if "lbp" in self.sim.interventions:
+                        lbp = self.sim.interventions.lbp
+                        permanent_duration_threshold = lbp.achieved_permanent_cst1[
+                            deliveries_treated.uids
+                        ]
+                        passed_permanent_duration_threshold = deliveries_treated.uids[
+                            permanent_duration_threshold
+                        ]
+                        failed_permanent_duration_threshold = deliveries_treated.uids[
+                            ~permanent_duration_threshold
+                        ]
+                        self.results["pregnancy_inflammation_score"][ti] = np.mean(
+                            pregnancy.inflammation_score[deliveries_treated.uids]
+                        )
+                        if len(passed_permanent_duration_threshold) > 0:
+                            self.results[
+                                "pregnancy_inflammation_score_exceeding_threshold"
+                            ][ti] = np.mean(
+                                pregnancy.inflammation_score[
+                                    passed_permanent_duration_threshold
+                                ]
+                            )
+                            self.results["inflam_above_threshold"][ti] = len(
+                                passed_permanent_duration_threshold
+                            )
+                            ptbs_inflam_above = (
+                                passed_permanent_duration_threshold.intersect(
+                                    ptb_deliveries.uids
+                                )
+                            )
+                            self.results["ptbs_inflam_above_threshold"][ti] = len(
+                                ptbs_inflam_above
+                            )
+                        if len(failed_permanent_duration_threshold) > 0:
+                            self.results[
+                                "pregnancy_inflammation_score_below_threshold"
+                            ][ti] = np.mean(
+                                pregnancy.inflammation_score[
+                                    failed_permanent_duration_threshold
+                                ]
+                            )
+                            self.results["inflam_below_threshold"][ti] = len(
+                                failed_permanent_duration_threshold
+                            )
+                            ptbs_inflam_below = (
+                                failed_permanent_duration_threshold.intersect(
+                                    ptb_deliveries.uids
+                                )
+                            )
+                            self.results["ptbs_inflam_below_threshold"][ti] = len(
+                                ptbs_inflam_below
+                            )
                 # Number of agents treated with any BV intervention
                 self.results["n_treated"][ti] = np.count_nonzero(self.treated)
 
