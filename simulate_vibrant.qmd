@@ -370,8 +370,8 @@ def simulate_vibrant_study(calib_pars, n_agents=50e3):
 
     # LBP scenarios with varying efficacy and duration threshold
     # Lower threshold = easier to achieve durable CST = better outcomes
-    # Testing only efficacy = 1.0 to speed up testing
-    for eff in [1]:  # Only test 100% efficacy
+    # Testing efficacy = 0.25, 0.5, and 0.75
+    for eff in [0.25, 0.5, 0.75]:  # Test 25%, 50%, and 75% efficacy
         for duration_threshold in [3, 6, 12]:
             lbp_copy = sc.dcp(lbp)
             lbp_copy.pars["tx_effectiveness"]["durable_cst3"] = eff
@@ -1064,8 +1064,9 @@ vibrant_data = vibrant_data.set_index("time")
 # Create comparison plot
 fig, ax = plt.subplots(figsize=(10, 7))
 
-# Plot selected simulation scenarios (baseline and duration=3 months)
+# Plot baseline and 3-month duration threshold scenarios only
 for sim in sims:
+    # Filter to only show baseline (dur=0) or 3-month duration threshold
     if sim.meta.dur == 0 or sim.meta.dur == 3:
         simres = sim.results
         t_start = sc.findfirst(sim.t.yearvec, 2025) - 2
@@ -1074,14 +1075,18 @@ for sim in sims:
 
         # Create cleaner labels
         label = sim.label.replace(", Dur 3m", "").replace(", Dur 6m", "").replace(", Dur 12m", "")
+
+        # Style baseline differently
         if sim.meta.dur == 0:
             linestyle = '-'
             alpha = 1.0
             linewidth = 2.5
+            markersize = 7
         else:
             linestyle = '-'
-            alpha = 0.8
+            alpha = 0.7
             linewidth = 2
+            markersize = 6
 
         ax.plot(
             tvec - 1,
@@ -1091,22 +1096,31 @@ for sim in sims:
             linestyle=linestyle,
             alpha=alpha,
             linewidth=linewidth,
-            markersize=6
+            markersize=markersize
         )
 
-# Add VIBRANT trial data
+# Add VIBRANT trial data with error bars
 colors_vibrant = ['#E63946', '#F77F00', '#06A77D']
 for idx, col in enumerate(vibrant_data.columns):
-    ax.plot(
+    # Error bars are ±0.2 (±20 percentage points) starting from 3rd timepoint
+    # Create error array: 0 for first two points, 20 for the rest
+    error_values = np.zeros(len(vibrant_data))
+    error_values[2:] = 20  # ±20 percentage points from 3rd timepoint onwards
+
+    # Plot with error bars
+    ax.errorbar(
         vibrant_data.index - 1,
         100 * vibrant_data[col],
+        yerr=error_values,
         label=f"VIBRANT Trial: {col}",
         marker='s',
         alpha=0.7,
         linestyle='--',
         color=colors_vibrant[idx],
         markersize=8,
-        linewidth=2
+        linewidth=2,
+        capsize=5,
+        capthick=2
     )
 
 ax.legend(loc='upper right', fontsize=10, frameon=True, fancybox=True, shadow=True)
@@ -1260,7 +1274,7 @@ for idx, duration in enumerate(durations):
             value = matrix_data[i, j]
             text = ax.text(j, i, f'{value:.1f}%',
                           ha="center", va="center",
-                          color="white" if value > 50 else "black",
+                          color="black",
                           fontsize=11, fontweight='bold')
 
     # Add colorbar
