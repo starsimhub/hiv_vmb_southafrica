@@ -64,8 +64,8 @@ class Pregnancy(ss.Pregnancy):
         return
 
     def make_inflammation_fn(self):
-        ic = np.array([0, 4, 8, 12], dtype=float)  # Placeholder values
-        rr = np.array([1, 1, 1.5, 2], dtype=float)
+        ic = np.array([0, 4, 8], dtype=float)  # Placeholder values
+        rr = np.array([1, 1.5, 2], dtype=float)
 
         return dict(inflammation_cost=ic, rel_risk=rr)
 
