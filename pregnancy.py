@@ -45,29 +45,16 @@ class Pregnancy(ss.Pregnancy):
             dur_refractory=ss.uniform(ss.months(3), ss.months(9)),
             trimester_cutoff=2,  # Cutoff for VMB dynamics changing pregnancy outcomes
             inflammation_cost={
-                1: {1: 0, 3: 1.2, 4: 2},
-                2: {1: 0, 3: 0.7, 4: 1.2},
-                3: {1: 0, 3: 0, 4: 0},
+                1: {1: 0, 3: 1, 4: 2},
+                2: {1: 0, 3: 0.7, 4: 1.5},
+                3: {1: 0, 3: 0.1, 4: 0.3},
             },  # Cost of inflammation by trimester and CST
-            inflammation_fn=None,
-            # dict(
-            #     inflammation_cost=[0, 4, 8, 12],  # Placeholder values
-            #     rel_risk=[1, 1.5, 2, 3],
-            # ),
+            inflammation_fn=lambda x: 1
+            + (x / 16),  # Function mapping inflammation score to relative risk of PTB
         )
         self.update_pars(pars, **kwargs)
-        if self.pars.inflammation_fn is None:
-            inflammation_fn = self.make_inflammation_fn()
-            self.update_pars(inflammation_fn=inflammation_fn)
-
         self.p_ptb = ss.bernoulli(p=self.p_ptb)
         return
-
-    def make_inflammation_fn(self):
-        ic = np.array([0, 4, 8], dtype=float)  # Placeholder values
-        rr = np.array([1, 1.25, 2], dtype=float)
-
-        return dict(inflammation_cost=ic, rel_risk=rr)
 
     @property
     def gestational_age(self):
@@ -196,14 +183,7 @@ class Pregnancy(ss.Pregnancy):
         if len(deliveries.uids) > 0:
             # Update PTB status based upon inflammation score
             inflammation_scores = self.inflammation_score[deliveries.uids]
-            inflammation_score_bins = np.searchsorted(
-                self.pars["inflammation_fn"]["inflammation_cost"][1:],
-                inflammation_scores,
-                side="left",
-            )
-            rel_sus_ptb = self.pars["inflammation_fn"]["rel_risk"][
-                inflammation_score_bins
-            ]
+            rel_sus_ptb = self.pars.inflammation_fn(inflammation_scores)
             self.rel_sus_ptb[deliveries.uids] *= rel_sus_ptb
             ptb_deliveries = self.p_ptb.filter(deliveries.uids)
             self.ptb[ptb_deliveries] = True

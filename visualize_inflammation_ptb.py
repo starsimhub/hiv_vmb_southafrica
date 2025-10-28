@@ -24,14 +24,21 @@ plt.style.use("default")
 
 # Inflammation cost per month by trimester and CST (lines 47-51)
 inflammation_cost = {
-    1: {1: 0, 3: 1.2, 4: 2},  # Trimester 1: CST1=0, CST3=1.2, CST4=2
-    2: {1: 0, 3: 0.7, 4: 1.2},  # Trimester 2: CST1=0, CST3=0.7, CST4=1.2
-    3: {1: 0, 3: 0, 4: 0},  # Trimester 3: No inflammation cost
+    1: {1: 0, 3: 1, 4: 2},  # Trimester 1: CST1=0, CST3=1.2, CST4=2
+    2: {1: 0, 3: 0.7, 4: 1.5},  # Trimester 2: CST1=0, CST3=0.7, CST4=1.2
+    3: {1: 0, 3: 0.1, 4: 0.3},  # Trimester 3: Small inflammation cost
 }
 
-# Inflammation score to relative risk mapping (lines 67-68)
-inflammation_bins = np.array([0, 4, 8], dtype=float)
-relative_risk = np.array([1, 1.25, 2], dtype=float)
+
+# Inflammation score to relative risk mapping (linear function: RR = 1 + score/16)
+# This replaces the previous step function
+def inflammation_to_risk(inflammation_score):
+    """
+    Convert inflammation score to relative PTB risk using linear function.
+    RR = 1 + (inflammation_score / 16)
+    """
+    return 1 + (inflammation_score / 16)
+
 
 # Duration of each trimester (in months)
 trimester_duration = {1: 3, 2: 3, 3: 3}  # 9 months total
@@ -93,14 +100,7 @@ def calculate_inflammation_trajectory(cst_sequence):
     )
 
 
-def inflammation_to_risk(inflammation_score):
-    """
-    Convert inflammation score to relative PTB risk.
-
-    Based on lines 199-206 of pregnancy.py using searchsorted.
-    """
-    bin_idx = np.searchsorted(inflammation_bins[1:], inflammation_score, side="left")
-    return relative_risk[bin_idx]
+# inflammation_to_risk function now defined above with parameters
 
 
 # ============================================================================
@@ -115,15 +115,15 @@ trajectories = {
         (3, 1, 3),  # CST1 throughout pregnancy
     ],
     "Good (CST1 after Tri 1)": [(1, 4, 3), (2, 1, 3), (3, 1, 3)],  # CST4→CST1 early
-    "Moderate (CST3 Tri 1-2)": [
+    "Moderate (CST3 Tri 1)": [
         (1, 3, 3),
-        (2, 3, 3),
-        (3, 1, 3),  # CST3 in critical trimesters
+        (2, 1, 3),
+        (3, 1, 3),  # CST3 in Tri 1, CST1 in Tri 2-3
     ],
-    "Poor (CST4 Tri 1-2)": [
+    "Poor (CST4 Tri 1, CST3 Tri 2-3)": [
         (1, 4, 3),
-        (2, 4, 3),
-        (3, 1, 3),  # CST4 in critical trimesters
+        (2, 3, 3),
+        (3, 3, 3),  # CST4 in Tri 1, CST3 in Tri 2-3
     ],
     "Worst (CST4 throughout)": [
         (1, 4, 3),
@@ -156,7 +156,7 @@ gs = GridSpec(3, 3, figure=fig, hspace=0.35, wspace=0.3)
 
 # Define colors
 cst_colors = {1: "#2E7D32", 3: "#F57C00", 4: "#C62828"}  # Green, Orange, Red
-trimester_colors = {1: "#E3F2FD", 2: "#BBDEFB", 3: "#90CAF9"}
+trimester_colors = {1: "#90CAF9", 2: "#BBDEFB", 3: "#E3F2FD"}  # Darkest to lightest
 
 # ============================================================================
 # PANEL A: Inflammation Cost Matrix (Heatmap)
@@ -211,7 +211,7 @@ ax1.set_ylabel("Pregnancy Trimester", fontsize=11, fontweight="bold")
 ax1.text(
     0.5,
     -0.35,
-    "Note: Inflammation accumulates only in Trimesters 1-2\n(critical window for PTB risk)",
+    "Note: Inflammation accumulates primarily in Trimesters 1-2 (critical window)\nwith minimal accumulation in Trimester 3",
     ha="center",
     va="top",
     transform=ax1.transAxes,
@@ -221,7 +221,7 @@ ax1.text(
 )
 
 # ============================================================================
-# PANEL B: Inflammation to Risk Mapping (Step Function)
+# PANEL B: Inflammation to Risk Mapping (Linear Function)
 # ============================================================================
 ax2 = fig.add_subplot(gs[0, 1:])
 
@@ -229,52 +229,67 @@ ax2 = fig.add_subplot(gs[0, 1:])
 inflammation_range = np.linspace(0, 12, 1000)
 risk_values = np.array([inflammation_to_risk(score) for score in inflammation_range])
 
-# Plot step function
+# Plot linear function
 ax2.plot(
-    inflammation_range, risk_values, linewidth=3, color="#1976D2", label="Risk Function"
+    inflammation_range,
+    risk_values,
+    linewidth=3,
+    color="#1976D2",
+    label="RR = 1 + score/16",
 )
 
-# Add vertical lines at bin boundaries
-for i, bin_val in enumerate(inflammation_bins[1:]):
-    ax2.axvline(bin_val, color="gray", linestyle="--", alpha=0.5, linewidth=1.5)
-    # Label the risk zones
-    if i == 0:
-        mid_point = (inflammation_bins[0] + bin_val) / 2
-        ax2.text(
-            mid_point,
-            1.9,
-            f"Low Risk\n(RR={relative_risk[i]:.2f}x)",
-            ha="center",
-            va="top",
-            fontsize=10,
+# Add horizontal reference lines at key RR values
+for rr_val in [1.0, 1.5]:
+    ax2.axhline(rr_val, color="gray", linestyle=":", alpha=0.4, linewidth=1)
+    ax2.text(
+        -0.3,
+        rr_val,
+        f"{rr_val:.1f}x",
+        ha="right",
+        va="center",
+        fontsize=9,
+        color="gray",
+    )
+
+# Add vertical lines and annotations at key inflammation scores
+key_points = [
+    (0, 1.0, "Score 0\nRR=1.0x"),
+    (6, 1.375, "Score 6\nRR=1.38x"),
+    (12, 1.75, "Score 12\nRR=1.75x"),
+]
+
+for score, rr, label in key_points:
+    ax2.plot(score, rr, "o", markersize=10, color="#1976D2", zorder=5)
+    if score == 0:
+        ax2.annotate(
+            label,
+            xy=(score, rr),
+            xytext=(0, 1.5),
+            fontsize=9,
             fontweight="bold",
             bbox=dict(boxstyle="round", facecolor="#E8F5E9", alpha=0.8),
+            ha="left",
+        )
+    elif score == 12:
+        ax2.annotate(
+            label,
+            xy=(score, rr),
+            xytext=(12, 1.5),
+            fontsize=9,
+            fontweight="bold",
+            bbox=dict(boxstyle="round", facecolor="#FFCDD2", alpha=0.8),
+            ha="right",
         )
     else:
-        mid_point = (inflammation_bins[i] + bin_val) / 2
-        ax2.text(
-            mid_point,
-            1.9,
-            f"RR={relative_risk[i]:.2f}x",
-            ha="center",
-            va="top",
-            fontsize=10,
+        ax2.annotate(
+            label,
+            xy=(score, rr),
+            xytext=(score, 1.5),
+            fontsize=9,
             fontweight="bold",
-            bbox=dict(boxstyle="round", facecolor="#FFEBEE", alpha=0.8),
+            bbox=dict(boxstyle="round", facecolor="#FFF9C4", alpha=0.8),
+            ha="center",
         )
-
-# Final risk zone (between last bin and max score of 12)
-mid_point = (inflammation_bins[-1] + 12) / 2
-ax2.text(
-    mid_point,
-    1.9,
-    f"High Risk\n(RR={relative_risk[-1]:.2f}x)",
-    ha="center",
-    va="top",
-    fontsize=10,
-    fontweight="bold",
-    bbox=dict(boxstyle="round", facecolor="#FFCDD2", alpha=0.8),
-)
 
 ax2.set_xlabel("Cumulative Inflammation Score", fontsize=12, fontweight="bold")
 ax2.set_ylabel("Relative Risk of PTB", fontsize=12, fontweight="bold")
@@ -285,14 +300,14 @@ ax2.set_title(
     pad=15,
 )
 ax2.grid(True, alpha=0.3, linestyle="--")
-ax2.set_xlim(0, 12)
-ax2.set_ylim(0.8, 2.2)
+ax2.set_xlim(-0.5, 12.5)
+ax2.set_ylim(0.95, 1.85)
 
-# Add explanation text
+# Add explanation text with linear function formula
 ax2.text(
     0.98,
     0.05,
-    "Risk threshold bins: [0-4) → RR=1.0x | [4-8) → RR=1.25x | ≥8 → RR=2.0x",
+    "Linear Function: RR = 1 + (inflammation_score / 16)",
     transform=ax2.transAxes,
     ha="right",
     va="bottom",
@@ -345,22 +360,9 @@ for idx, (name, data) in enumerate(sorted_traj):
     ax.axvspan(3, 6, alpha=0.15, color=trimester_colors[2], label="Trimester 2")
     ax.axvspan(6, 9, alpha=0.15, color=trimester_colors[3], label="Trimester 3")
 
-    # Add critical window annotation
-    ax.axvspan(0, 6, alpha=0.05, color="red", linewidth=0)
-    ax.text(
-        3,
-        10,
-        "Critical Window",
-        ha="center",
-        va="center",
-        fontsize=9,
-        bbox=dict(boxstyle="round", facecolor="#FFEBEE", alpha=0.7),
-        fontweight="bold",
-    )
-
-    # Add risk threshold lines
-    for threshold in inflammation_bins[1:]:
-        ax.axhline(threshold, color="gray", linestyle=":", alpha=0.4, linewidth=1)
+    # Add reference lines at key RR values (score 6 = RR 1.38, score 12 = RR 1.75)
+    for score in [6, 12]:
+        ax.axhline(score, color="gray", linestyle=":", alpha=0.4, linewidth=1)
 
     # Formatting
     ax.set_xlabel("Month of Pregnancy", fontsize=10, fontweight="bold")
@@ -368,7 +370,7 @@ for idx, (name, data) in enumerate(sorted_traj):
 
     # Title with final stats
     title = f"{chr(67+idx)}. {name}\n"
-    title += f'Final Score: {data["final_inflammation"]:.1f} → PTB Risk: {data["relative_risk"]:.1f}x'
+    title += f'Final Score: {data["final_inflammation"]:.1f} → PTB Risk: {data["relative_risk"]:.2f}x'
     ax.set_title(title, fontsize=11, fontweight="bold", pad=10)
 
     ax.set_xlim(0, 9.5)
@@ -385,26 +387,20 @@ ax_legend.axis("off")
 # CST legend
 cst_patches = [
     mpatches.Patch(
-        color=cst_colors[1], label="CST 1 (Lactobacillus-dominant, healthy)"
+        color=cst_colors[1], label="CST 1 (Lactobacillus crispatus-dominant)"
     ),
-    mpatches.Patch(color=cst_colors[3], label="CST 3 (Intermediate dysbiosis)"),
+    mpatches.Patch(color=cst_colors[3], label="CST 3 (Lactobacillus iners-dominant)"),
     mpatches.Patch(color=cst_colors[4], label="CST 4 (Bacterial vaginosis)"),
 ]
 
-# Risk legend
+# Risk legend - reformatted to be wider and shorter
 risk_text = [
-    "Inflammation Score → PTB Risk:",
-    "  • 0-4: Baseline risk (RR = 1.0x)",
-    "  • 4-8: Elevated risk (RR = 1.25x)",
-    "  • ≥8: High risk (RR = 2.0x)",
+    "Inflammation Score → PTB Risk: Linear accumulation",
     "",
     "Key Mechanism:",
-    "  • Inflammation accumulates ONLY",
-    "    during Trimesters 1-2",
-    "  • CST4 (BV) causes highest cost",
-    "  • CST1 (healthy) causes no cost",
-    "  • Total score at delivery determines",
-    "    PTB risk",
+    " • Inflammation accumulates primarily in trimesters \n   1-2, with small accumulation in Tri 3",
+    " • CST4 causes highest cost | CST1 causes no cost",
+    " • Inflammation score at delivery determines PTB \n   risk",
 ]
 
 # Add CST legend
