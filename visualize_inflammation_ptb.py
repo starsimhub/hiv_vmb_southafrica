@@ -24,14 +24,14 @@ plt.style.use("default")
 
 # Inflammation cost per month by trimester and CST (lines 47-51)
 inflammation_cost = {
-    1: {1: 0, 3: 1.5, 4: 2},  # Trimester 1: CST1=0, CST3=1.5, CST4=2
-    2: {1: 0, 3: 1, 4: 1.5},  # Trimester 2: CST1=0, CST3=1, CST4=1.5
+    1: {1: 0, 3: 1.2, 4: 2},  # Trimester 1: CST1=0, CST3=1.2, CST4=2
+    2: {1: 0, 3: 0.7, 4: 1.2},  # Trimester 2: CST1=0, CST3=0.7, CST4=1.2
     3: {1: 0, 3: 0, 4: 0},  # Trimester 3: No inflammation cost
 }
 
 # Inflammation score to relative risk mapping (lines 67-68)
 inflammation_bins = np.array([0, 4, 8], dtype=float)
-relative_risk = np.array([1, 1.5, 2], dtype=float)
+relative_risk = np.array([1, 1.25, 2], dtype=float)
 
 # Duration of each trimester (in months)
 trimester_duration = {1: 3, 2: 3, 3: 3}  # 9 months total
@@ -243,7 +243,7 @@ for i, bin_val in enumerate(inflammation_bins[1:]):
         ax2.text(
             mid_point,
             1.9,
-            f"Low Risk\n(RR={relative_risk[i]:.1f}x)",
+            f"Low Risk\n(RR={relative_risk[i]:.2f}x)",
             ha="center",
             va="top",
             fontsize=10,
@@ -255,7 +255,7 @@ for i, bin_val in enumerate(inflammation_bins[1:]):
         ax2.text(
             mid_point,
             1.9,
-            f"RR={relative_risk[i]:.1f}x",
+            f"RR={relative_risk[i]:.2f}x",
             ha="center",
             va="top",
             fontsize=10,
@@ -268,7 +268,7 @@ mid_point = (inflammation_bins[-1] + 12) / 2
 ax2.text(
     mid_point,
     1.9,
-    f"High Risk\n(RR={relative_risk[-1]:.1f}x)",
+    f"High Risk\n(RR={relative_risk[-1]:.2f}x)",
     ha="center",
     va="top",
     fontsize=10,
@@ -292,7 +292,7 @@ ax2.set_ylim(0.8, 2.2)
 ax2.text(
     0.98,
     0.05,
-    "Risk threshold bins: [0-4) → RR=1.0x | [4-8) → RR=1.5x | ≥8 → RR=2.0x",
+    "Risk threshold bins: [0-4) → RR=1.0x | [4-8) → RR=1.25x | ≥8 → RR=2.0x",
     transform=ax2.transAxes,
     ha="right",
     va="bottom",
@@ -395,7 +395,7 @@ cst_patches = [
 risk_text = [
     "Inflammation Score → PTB Risk:",
     "  • 0-4: Baseline risk (RR = 1.0x)",
-    "  • 4-8: Elevated risk (RR = 1.5x)",
+    "  • 4-8: Elevated risk (RR = 1.25x)",
     "  • ≥8: High risk (RR = 2.0x)",
     "",
     "Key Mechanism:",

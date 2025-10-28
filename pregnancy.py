@@ -45,8 +45,8 @@ class Pregnancy(ss.Pregnancy):
             dur_refractory=ss.uniform(ss.months(3), ss.months(9)),
             trimester_cutoff=2,  # Cutoff for VMB dynamics changing pregnancy outcomes
             inflammation_cost={
-                1: {1: 0, 3: 1.5, 4: 2},
-                2: {1: 0, 3: 1, 4: 1.5},
+                1: {1: 0, 3: 1.2, 4: 2},
+                2: {1: 0, 3: 0.7, 4: 1.2},
                 3: {1: 0, 3: 0, 4: 0},
             },  # Cost of inflammation by trimester and CST
             inflammation_fn=None,
@@ -65,7 +65,7 @@ class Pregnancy(ss.Pregnancy):
 
     def make_inflammation_fn(self):
         ic = np.array([0, 4, 8], dtype=float)  # Placeholder values
-        rr = np.array([1, 1.5, 2], dtype=float)
+        rr = np.array([1, 1.25, 2], dtype=float)
 
         return dict(inflammation_cost=ic, rel_risk=rr)
 
