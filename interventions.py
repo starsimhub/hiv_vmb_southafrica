@@ -335,7 +335,7 @@ class lbp_treatment(ss.Intervention):
             ),  # Probability of establishing basal crispatus among responders
             # baseline_dur_durable_cst_change=ss.months(6),
             baseline_dur_durable_cst_change=ss.lognorm_ex(
-                mean=6, std=3, unit="months", strict=False
+                mean=12, std=8, unit="months", strict=False
             ),  # based on preliminary LACTIN V results
             duration_threshold=ss.months(
                 3
