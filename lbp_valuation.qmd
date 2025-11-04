@@ -1,0 +1,1335 @@
+---
+title: "LBP Valuation Analysis"
+author: "Jamie Cohen"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: true
+    code-summary: "Show code"
+    theme: cosmo
+    embed-resources: true
+jupyter: hiv_vmb_venv
+---
+
+## Overview
+
+This analysis evaluates different LBP intervention scenarios for economic valuation, examining the effects of varying:
+
+**LBP Product Attributes:**
+- Efficacy (probability of successful CST transition)
+- Mean duration of effect (how long protection lasts on average)
+- Relative stability of CST I (durability of microbiome change)
+
+**LBP Delivery Strategy:**
+- Introduction year (when intervention begins)
+- Target population (age range, baseline CST state)
+- Frequency of administration (one-time, annual, etc.)
+
+**Key objectives:**
+- Simulate diverse LBP scenarios with varying product and delivery characteristics
+- Calculate health outcomes: BV recurrence, PTB, HIV infections
+- Generate inputs for cost-effectiveness and economic valuation analyses
+- Identify key drivers of intervention impact
+
+**Note:** This document includes functionality to save and load simulation results. Set `RUN_SIMS = True` to re-run simulations, or `RUN_SIMS = False` to load previously saved results for faster rendering.
+
+## Setup
+
+```{python}
+#| label: setup
+#| message: false
+#| warning: false
+
+import sciris as sc
+import starsim as ss
+import pandas as pd
+import numpy as np
+from model import make_sim_components, load_calib_pars
+from analyzers import cohort_tracker
+from interventions import lbp_treatment, treat_BV
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+# Set time units and plot style
+time_units = dict(dt=ss.months(1))
+plt.style.use('default')
+sns.set_palette("husl")
+```
+
+## Load Calibration Parameters
+
+```{python}
+#| label: load-calib-pars
+
+# Load calibrated parameters
+calib_pars = sc.loadobj("results/calib_pars_oct6.obj")
+# calib_pars = load_calib_pars(calib, i=0)
+# del calib
+
+# # Update parameters if needed
+# calib_pars["vmb_pars"]["p_cst_change"]["cst3"] = 0.06
+# calib_pars["vmb_pars"]["rr_sex"] = 2.0
+# calib_pars['vmb_pars']["rr_durable_cst1"] = 1
+
+print(f"Calibration parameters loaded successfully")
+print(f"Simulation period: 1990-2030")
+```
+
+## Define Scenario Parameters
+
+```{python}
+#| label: define-scenarios
+
+# Define the parameter space for LBP valuation scenarios
+scenario_params = sc.objdict()
+
+# LBP Product Attributes
+scenario_params.efficacy_levels = [0.5, 0.65, 0.8]  # Efficacy of CST transition
+scenario_params.duration_levels = [6, 12, 18]  # Months for LBP mean duration
+
+# Fixed parameters
+scenario_params.duration_threshold = 12  # Fixed threshold at 12 months for all scenarios
+scenario_params.stability = 0.1  # Fixed rr_durable_cst1 (stability doesn't significantly impact outcomes)
+
+print("Scenario Parameter Space:")
+print("="*60)
+print(f"Efficacy levels: {scenario_params.efficacy_levels}")
+print(f"Mean duration levels: {scenario_params.duration_levels} months")
+print(f"Duration threshold (fixed): {scenario_params.duration_threshold} months")
+print(f"Stability (fixed): {scenario_params.stability}")
+print(f"\nTotal combinations: {len(scenario_params.efficacy_levels)} × {len(scenario_params.duration_levels)} = {len(scenario_params.efficacy_levels) * len(scenario_params.duration_levels)} scenarios")
+```
+
+## Define Simulation Function
+
+```{python}
+#| label: define-sim-function
+
+def create_lbp_valuation_sims(calib_pars, scenario_list, n_agents=50e3):
+    """
+    Create LBP valuation simulations following simulate_vibrant pattern.
+
+    This creates ONE base simulation setup, then creates baseline and LBP
+    scenarios as copies of that base. This ensures all scenarios use the
+    SAME population and random seed for fair comparison.
+
+    Parameters:
+    -----------
+    calib_pars : dict
+        Calibrated model parameters
+    scenario_list : list
+        List of scenario dicts with 'efficacy', 'duration', 'duration_threshold', 'stability' keys
+    n_agents : int
+        Number of agents in simulation
+
+    Returns:
+    --------
+    sims : list
+        List of simulation objects
+    """
+
+    # Create simulation base arguments (ONCE for all scenarios)
+    sim_args = make_sim_components(
+        n_agents=n_agents,
+        verbose=-1,
+        start=2000,
+        stop=2030,
+        **calib_pars,
+    )
+
+    # Define inclusion criteria: women aged 18-40 with CST IV (BV)
+    age_range = (18, 40)
+    inclusion_criteria = lambda sim: ss.uids(
+        np.intersect1d(
+            sim.diseases.bv.cst4.uids,
+            ((sim.people.age >= age_range[0]) & (sim.people.age < age_range[1])).uids,
+        )
+    )
+
+    # Define those who were just treated with metronidazole
+    to_treat = lambda sim: sim.interventions["mtz"].just_treated
+
+    # Add cohort tracker analyzer
+    cohort_tracker_analyzer = cohort_tracker(
+        start_year=2024,
+        start_beginning=False,
+        who_to_track=inclusion_criteria
+    )
+    sim_args["analyzers"] += [cohort_tracker_analyzer]
+
+    # Setup metronidazole treatment for eligible women in 2025
+    mtz = treat_BV(
+        name="mtz",
+        eligibility=inclusion_criteria,
+        pars=sc.mergedicts(
+            calib_pars["mtz_pars"],
+            sc.objdict(start_year=2025, stop_year=2025, p_seek_care=ss.bernoulli(p=1)),
+        ),
+        **time_units,
+    )
+    sim_args["interventions"][6] = mtz
+
+    # Define LBP intervention template
+    lbp = lbp_treatment(
+        pars=sc.objdict(
+            start_year=2025,
+            stop_year=2025,
+            p_seek_care=ss.bernoulli(p=1),
+        ),
+        eligibility=to_treat,
+        name="lbp",
+    )
+
+    # Create simulations list
+    sims = sc.autolist()
+
+    # Baseline simulation without LBP
+    sim = ss.Sim(**sim_args)
+    sim.label = "No LBP"
+    sim.meta = sc.objdict(efficacy=0, duration=0, stability=1.0)
+    sims.append(sim)
+
+    # LBP scenarios from scenario_list
+    for scenario in scenario_list:
+        efficacy = scenario['efficacy']
+        duration = scenario['duration']
+        duration_threshold = scenario['duration_threshold']
+        stability = scenario['stability']
+
+        lbp_copy = sc.dcp(lbp)
+        lbp_copy.pars["tx_effectiveness"]["durable_cst3"] = efficacy
+        lbp_copy.pars["duration_threshold"] = ss.months(duration_threshold)
+        lbp_copy.pars["baseline_dur_durable_cst_change"] = ss.lognorm_ex(
+                mean=duration, std=8, unit="months", strict=False
+            )
+        lbp_copy.pars["rr_durable_cst1"] = stability
+
+        sim_args_copy = sc.dcp(sim_args)
+        sim_args_copy["interventions"] += [lbp_copy]
+        sim = ss.Sim(**sim_args_copy)
+        sim.label = f"Eff={int(efficacy*100)}%, Mean Dur={duration}m"
+        sim.meta = sc.objdict(efficacy=efficacy, duration=duration, stability=stability)
+        sims.append(sim)
+
+    return sims
+```
+
+## Select Scenarios to Run
+
+```{python}
+#| label: select-scenarios
+
+# Full factorial design: all combinations of efficacy and duration
+scenario_list = []
+
+for eff in scenario_params.efficacy_levels:
+    for dur in scenario_params.duration_levels:
+        scenario_list.append({
+            'efficacy': eff,
+            'duration': dur,
+            'duration_threshold': scenario_params.duration_threshold,  # Fixed threshold
+            'stability': scenario_params.stability,  # Fixed stability
+        })
+
+print(f"Full factorial design: {len(scenario_list)} LBP scenarios")
+print("="*60)
+for i, scenario in enumerate(scenario_list):
+    print(f"{i+1}. Eff={scenario['efficacy']}, Mean Dur={scenario['duration']}m")
+print(f"\nTotal simulations: {len(scenario_list) + 1} (including baseline)")
+```
+
+## Run Simulations
+
+```{python}
+#| label: run-simulations
+
+import os
+
+# Set this to True to re-run simulations, False to load saved results
+RUN_SIMS = False  # Must re-run with new duration parameter
+RESULTS_FILE = "results/lbp_valuation_results.obj"
+
+if RUN_SIMS or not os.path.exists(RESULTS_FILE):
+    # Create all simulations using the corrected function
+    print("Creating simulations...")
+    sims = create_lbp_valuation_sims(calib_pars, scenario_list, n_agents=10e3)
+
+    print(f"\nCreated {len(sims)} simulations:")
+    for i, sim in enumerate(sims):
+        print(f"  {i+1}. {sim.label}")
+
+    print(f"\nRunning {len(sims)} simulations in parallel...")
+    ss.parallel(sims)
+    print("Simulations complete!")
+
+    # Extract only the results we need (much smaller than full sim objects)
+    print(f"\nExtracting results for analysis...")
+    extracted_results = []
+    for sim in sims:
+        # Find the year index for intervention start
+        year_idx = sc.findfirst(sim.t.yearvec, 2025)
+
+        # Extract only what we need
+        result_dict = {
+            'label': sim.label,
+            'meta': {
+                'efficacy': sim.meta.efficacy,
+                'duration': sim.meta.duration,
+                'stability': sim.meta.stability,
+            },
+            'year_idx_intervention': year_idx,
+            'yearvec': sim.t.yearvec,
+            'timevec': sim.results.timevec,
+            'cohort_tracker': {
+                'cst1_prevalence': sim.results.cohort_tracker['cst1_prevalence'],
+                'cst3_prevalence': sim.results.cohort_tracker['cst3_prevalence'],
+                'cst4_prevalence': sim.results.cohort_tracker['cst4_prevalence'],
+                'ptbs': sim.results.cohort_tracker['ptbs'],
+                'deliveries': sim.results.cohort_tracker['deliveries'],
+                'new_hiv_infections': sim.results.cohort_tracker['new_hiv_infections'],
+                'n_treated': sim.results.cohort_tracker['n_treated']
+            },
+            'new_hiv_infections_population': sim.results.hiv.new_infections,
+            'lbp_intervention': None  # Will store LBP data for non-baseline scenarios
+        }
+
+        # Extract LBP intervention data if present
+        if 'lbp' in sim.interventions:
+            lbp = sim.interventions['lbp']
+            result_dict['lbp_intervention'] = {
+                'lbp_duration': lbp.lbp_duration[:],
+                'achieved_permanent_cst1': lbp.achieved_permanent_cst1[:]
+            }
+
+        extracted_results.append(result_dict)
+
+    # Save extracted results
+    print(f"Saving extracted results to {RESULTS_FILE}...")
+    sc.saveobj(RESULTS_FILE, extracted_results)
+    print("Results saved successfully!")
+
+    # Reconstruct sims-like structure for analysis
+    class SimResult:
+        def __init__(self, result_dict):
+            self.label = result_dict['label']
+            self.meta = sc.objdict(result_dict['meta'])
+            self.t = sc.objdict(yearvec=result_dict['yearvec'])
+            self.results = sc.objdict(
+                timevec=result_dict['timevec'],
+                cohort_tracker=sc.objdict(result_dict['cohort_tracker']),
+                hiv=sc.objdict(new_infections=result_dict['new_hiv_infections_population'])
+            )
+            # Add LBP intervention data if present
+            self.interventions = {}
+            if result_dict['lbp_intervention'] is not None:
+                lbp_data = result_dict['lbp_intervention']
+                self.interventions['lbp'] = sc.objdict(
+                    lbp_duration=lbp_data['lbp_duration'],
+                    achieved_permanent_cst1=lbp_data['achieved_permanent_cst1']
+                )
+
+    sims = [SimResult(r) for r in extracted_results]
+
+else:
+    # Load pre-existing extracted results
+    print(f"Loading pre-existing results from {RESULTS_FILE}...")
+    extracted_results = sc.loadobj(RESULTS_FILE)
+
+    # Reconstruct sims-like structure for analysis
+    class SimResult:
+        def __init__(self, result_dict):
+            self.label = result_dict['label']
+            self.meta = sc.objdict(result_dict['meta'])
+            self.t = sc.objdict(yearvec=result_dict['yearvec'])
+            self.results = sc.objdict(
+                timevec=result_dict['timevec'],
+                cohort_tracker=sc.objdict(result_dict['cohort_tracker']),
+                hiv=sc.objdict(new_infections=result_dict['new_hiv_infections_population'])
+            )
+            # Add LBP intervention data if present
+            self.interventions = {}
+            if result_dict.get('lbp_intervention') is not None:
+                lbp_data = result_dict['lbp_intervention']
+                self.interventions['lbp'] = sc.objdict(
+                    lbp_duration=lbp_data['lbp_duration'],
+                    achieved_permanent_cst1=lbp_data['achieved_permanent_cst1']
+                )
+
+    sims = [SimResult(r) for r in extracted_results]
+    print(f"Loaded {len(sims)} simulation results successfully!")
+
+print(f"\nTotal scenarios: {len(sims)}")
+print(f"  - 1 baseline (no LBP)")
+print(f"  - {len(sims)-1} LBP scenarios")
+```
+
+## Calculate Health Outcomes
+
+```{python}
+#| label: calculate-outcomes
+
+def calculate_health_outcomes(sims, follow_up_years=10):
+    """
+    Calculate health outcomes for each scenario over the follow-up period.
+
+    Parameters:
+    -----------
+    sims : list
+        List of simulation result objects
+    follow_up_years : int
+        Number of years to follow after intervention
+
+    Returns:
+    --------
+    outcomes_df : pd.DataFrame
+        DataFrame with health outcomes by scenario
+    """
+
+    results = []
+
+    for sim in sims:
+        # Find intervention start year
+        start_year = 2025
+        year_idx = sc.findfirst(sim.t.yearvec, start_year)
+
+        # Calculate follow-up period (in months)
+        follow_up_months = follow_up_years * 12
+        end_idx = min(year_idx + follow_up_months, len(sim.results.timevec))
+
+        # Get number treated
+        if sim.meta.efficacy > 0:  # LBP scenario
+            n_treated = int(sim.results.cohort_tracker['n_treated'][year_idx])
+        else:  # Baseline scenario
+            n_treated = 0
+
+        # Calculate cumulative outcomes over follow-up period
+        total_ptbs = np.sum(sim.results.cohort_tracker['ptbs'][year_idx:end_idx])
+        total_deliveries = np.sum(sim.results.cohort_tracker['deliveries'][year_idx:end_idx])
+        total_hiv = np.sum(sim.results.cohort_tracker['new_hiv_infections'][year_idx:end_idx])
+        total_hiv_population = np.sum(sim.results.hiv.new_infections[year_idx:end_idx])
+
+        # Calculate rates
+        ptb_rate = (total_ptbs / total_deliveries * 100) if total_deliveries > 0 else 0
+
+        # Calculate BV prevalence at key timepoints
+        if end_idx > year_idx + 12:
+            bv_prev_12m = sim.results.cohort_tracker['cst4_prevalence'][year_idx + 12] * 100
+        else:
+            bv_prev_12m = np.nan
+
+        if end_idx > year_idx + 60:
+            bv_prev_5y = sim.results.cohort_tracker['cst4_prevalence'][year_idx + 60] * 100
+        else:
+            bv_prev_5y = np.nan
+
+        results.append({
+            'Label': sim.label,
+            'Efficacy (%)': int(sim.meta.efficacy * 100),
+            'Mean Duration (months)': sim.meta.duration,
+            'N Treated': n_treated,
+            'Total PTBs': int(total_ptbs),
+            'Total Deliveries': int(total_deliveries),
+            'PTB Rate (%)': round(ptb_rate, 2),
+            'Total HIV Infections (Cohort)': int(total_hiv),
+            'Total HIV Infections (Population)': int(total_hiv_population),
+            'BV Prevalence 12m (%)': round(bv_prev_12m, 1) if not np.isnan(bv_prev_12m) else np.nan,
+            'BV Prevalence 5y (%)': round(bv_prev_5y, 1) if not np.isnan(bv_prev_5y) else np.nan,
+        })
+
+    outcomes_df = pd.DataFrame(results)
+
+    # Calculate reductions compared to baseline
+    baseline = outcomes_df[outcomes_df['Efficacy (%)'] == 0].iloc[0]
+
+    outcomes_df['PTB Reduction (%)'] = outcomes_df.apply(
+        lambda row: round((baseline['Total PTBs'] - row['Total PTBs']) /
+                         baseline['Total PTBs'] * 100, 2) if row['Efficacy (%)'] > 0 else 0,
+        axis=1
+    )
+
+    outcomes_df['HIV Reduction - Cohort (%)'] = outcomes_df.apply(
+        lambda row: round((baseline['Total HIV Infections (Cohort)'] - row['Total HIV Infections (Cohort)']) /
+                         baseline['Total HIV Infections (Cohort)'] * 100, 2) if row['Efficacy (%)'] > 0 else 0,
+        axis=1
+    )
+
+    outcomes_df['HIV Reduction - Population (%)'] = outcomes_df.apply(
+        lambda row: round((baseline['Total HIV Infections (Population)'] - row['Total HIV Infections (Population)']) /
+                         baseline['Total HIV Infections (Population)'] * 100, 2) if row['Efficacy (%)'] > 0 else 0,
+        axis=1
+    )
+
+    return outcomes_df
+
+# Calculate outcomes
+outcomes_df = calculate_health_outcomes(sims, follow_up_years=10)
+print(f"\nCalculated health outcomes for {len(outcomes_df)} scenarios")
+print(f"Follow-up period: 10 years")
+```
+
+## Results Summary
+
+```{python}
+#| label: results-summary
+
+# Display summary table
+print("Health Outcomes Summary")
+print("="*80)
+
+# Show baseline first
+baseline_df = outcomes_df[outcomes_df['Efficacy (%)'] == 0]
+print("\nBaseline (No LBP):")
+display(baseline_df[['Label', 'Total PTBs', 'PTB Rate (%)', 'Total HIV Infections (Cohort)',
+                      'Total HIV Infections (Population)',
+                      'BV Prevalence 12m (%)', 'BV Prevalence 5y (%)']].style.format({
+    'Total PTBs': '{:,.0f}',
+    'PTB Rate (%)': '{:.2f}',
+    'Total HIV Infections (Cohort)': '{:,.0f}',
+    'Total HIV Infections (Population)': '{:,.0f}',
+    'BV Prevalence 12m (%)': '{:.1f}',
+    'BV Prevalence 5y (%)': '{:.1f}',
+}))
+
+# Show LBP scenarios
+lbp_df = outcomes_df[outcomes_df['Efficacy (%)'] > 0]
+print("\nLBP Scenarios:")
+display(lbp_df[['Efficacy (%)', 'Mean Duration (months)', 'N Treated',
+                'PTB Reduction (%)', 'HIV Reduction - Cohort (%)', 'HIV Reduction - Population (%)',
+                'BV Prevalence 12m (%)', 'BV Prevalence 5y (%)']].style.format({
+    'N Treated': '{:,.0f}',
+    'PTB Reduction (%)': '{:.2f}',
+    'HIV Reduction - Cohort (%)': '{:.2f}',
+    'HIV Reduction - Population (%)': '{:.2f}',
+    'BV Prevalence 12m (%)': '{:.1f}',
+    'BV Prevalence 5y (%)': '{:.1f}',
+}))
+
+# Save to CSV
+outcomes_df.to_csv('results/lbp_valuation_outcomes.csv', index=False)
+print("\nResults saved to: results/lbp_valuation_outcomes.csv")
+```
+
+## Calculate BV Recurrence
+
+```{python}
+#| label: calculate-bv-recurrence
+
+def calculate_bv_recurrence(sims):
+    """
+    Calculate relative reduction in BV (CST IV) recurrence at 3, 6, and 12 months post-LBP.
+
+    Parameters:
+    -----------
+    sims : list
+        List of simulation objects
+
+    Returns:
+    --------
+    results_df : pd.DataFrame
+        DataFrame with BV recurrence metrics
+    """
+
+    # Find baseline simulation
+    baseline_sim = [s for s in sims if s.meta.efficacy == 0][0]
+    baseline_year_idx = sc.findfirst(baseline_sim.t.yearvec, 2025)
+
+    # Get baseline CST4 prevalence at follow-up timepoints
+    baseline_cst4_3m = baseline_sim.results.cohort_tracker['cst4_prevalence'][baseline_year_idx + 3]
+    baseline_cst4_6m = baseline_sim.results.cohort_tracker['cst4_prevalence'][baseline_year_idx + 6]
+    baseline_cst4_12m = baseline_sim.results.cohort_tracker['cst4_prevalence'][baseline_year_idx + 12]
+
+    results = []
+
+    # Get N treated in 2025
+    n_treated_2025 = int(baseline_sim.results.cohort_tracker['n_treated'][baseline_year_idx])
+
+    for sim in sims:
+        if sim.meta.efficacy > 0:  # Only LBP scenarios
+            # Find 2025 timepoint
+            year_idx = sc.findfirst(sim.t.yearvec, 2025)
+
+            # Extract CST4 prevalence at different timepoints
+            cst4_3m = sim.results.cohort_tracker['cst4_prevalence'][year_idx + 3]
+            cst4_6m = sim.results.cohort_tracker['cst4_prevalence'][year_idx + 6]
+            cst4_12m = sim.results.cohort_tracker['cst4_prevalence'][year_idx + 12]
+
+            # Calculate relative reduction compared to baseline
+            rr_3m = (baseline_cst4_3m - cst4_3m) / baseline_cst4_3m * 100 if baseline_cst4_3m > 0 else 0
+            rr_6m = (baseline_cst4_6m - cst4_6m) / baseline_cst4_6m * 100 if baseline_cst4_6m > 0 else 0
+            rr_12m = (baseline_cst4_12m - cst4_12m) / baseline_cst4_12m * 100 if baseline_cst4_12m > 0 else 0
+
+            results.append({
+                'Efficacy (%)': int(sim.meta.efficacy * 100),
+                'Mean Duration (months)': sim.meta.duration,
+                'Label': sim.label,
+                'N': n_treated_2025,
+                'CST4 Prevalence 3m': round(cst4_3m * 100, 1),
+                'CST4 Prevalence 6m': round(cst4_6m * 100, 1),
+                'CST4 Prevalence 12m': round(cst4_12m * 100, 1),
+                'Relative Reduction 3m (%)': round(rr_3m, 1),
+                'Relative Reduction 6m (%)': round(rr_6m, 1),
+                'Relative Reduction 12m (%)': round(rr_12m, 1),
+            })
+
+    # Add baseline results
+    results.insert(0, {
+        'Efficacy (%)': 0,
+        'Mean Duration (months)': 0,
+        'Label': 'No LBP',
+        'N': n_treated_2025,
+        'CST4 Prevalence 3m': round(baseline_cst4_3m * 100, 1),
+        'CST4 Prevalence 6m': round(baseline_cst4_6m * 100, 1),
+        'CST4 Prevalence 12m': round(baseline_cst4_12m * 100, 1),
+        'Relative Reduction 3m (%)': 0.0,
+        'Relative Reduction 6m (%)': 0.0,
+        'Relative Reduction 12m (%)': 0.0,
+    })
+
+    return pd.DataFrame(results)
+
+# Calculate BV recurrence metrics
+recurrence_df = calculate_bv_recurrence(sims)
+print(f"\nCalculated BV recurrence metrics for all {len(recurrence_df)} scenarios")
+print(f"Number of women treated with metronidazole in 2025: {recurrence_df['N'].iloc[0]:,.0f}")
+
+# Display table
+print("\nBV Recurrence Summary:")
+display(recurrence_df[['Efficacy (%)', 'Mean Duration (months)', 'CST4 Prevalence 3m', 'CST4 Prevalence 6m',
+                       'CST4 Prevalence 12m', 'Relative Reduction 3m (%)',
+                       'Relative Reduction 6m (%)', 'Relative Reduction 12m (%)']].style.format({
+    'CST4 Prevalence 3m': '{:.1f}',
+    'CST4 Prevalence 6m': '{:.1f}',
+    'CST4 Prevalence 12m': '{:.1f}',
+    'Relative Reduction 3m (%)': '{:.1f}',
+    'Relative Reduction 6m (%)': '{:.1f}',
+    'Relative Reduction 12m (%)': '{:.1f}',
+}))
+
+# Save to CSV
+recurrence_df.to_csv('results/lbp_valuation_bv_recurrence.csv', index=False)
+print("\nResults saved to: results/lbp_valuation_bv_recurrence.csv")
+```
+
+## Analyze LBP Duration and Permanent CST1 Achievement
+
+```{python}
+#| label: analyze-lbp-duration
+
+def analyze_lbp_duration_distribution(sims):
+    """
+    Analyze the distribution of LBP effect durations and what proportion
+    of treated women achieve permanent CST1 status (duration >= threshold).
+
+    Returns:
+    --------
+    duration_df : pd.DataFrame
+        DataFrame with duration statistics by scenario
+    """
+    results = []
+
+    for sim in sims:
+        # Skip baseline (no LBP)
+        if sim.meta.efficacy == 0:
+            continue
+
+        # Access LBP intervention to get duration data
+        if 'lbp' in sim.interventions:
+            lbp = sim.interventions['lbp']
+
+            # Get treated agents who have non-NaN durations
+            treated_mask = ~np.isnan(lbp.lbp_duration[:])
+            treated_uids = np.where(treated_mask)[0]
+
+            if len(treated_uids) > 0:
+                # Extract durations for treated individuals
+                durations = lbp.lbp_duration[treated_uids]
+
+                # Extract who achieved permanent CST1
+                permanent = lbp.achieved_permanent_cst1[treated_uids]
+
+                # Calculate statistics
+                n_treated = len(treated_uids)
+                n_permanent = np.sum(permanent)
+                pct_permanent = (n_permanent / n_treated * 100) if n_treated > 0 else 0
+
+                # Duration statistics (in months)
+                mean_duration = np.mean(durations)
+                median_duration = np.median(durations)
+                min_duration = np.min(durations)
+                max_duration = np.max(durations)
+
+                results.append({
+                    'Label': sim.label,
+                    'Efficacy (%)': int(sim.meta.efficacy * 100),
+                    'Mean Duration Parameter (months)': sim.meta.duration,
+                    'N Treated': n_treated,
+                    'N Achieved Permanent CST1': n_permanent,
+                    '% Achieved Permanent CST1': round(pct_permanent, 1),
+                    'Actual Mean Duration (months)': round(mean_duration, 1),
+                    'Median Duration (months)': round(median_duration, 1),
+                    'Min Duration (months)': round(min_duration, 1),
+                    'Max Duration (months)': round(max_duration, 1),
+                })
+
+    return pd.DataFrame(results)
+
+# Analyze LBP duration distributions (for CSV export)
+duration_df = analyze_lbp_duration_distribution(sims)
+
+# Save to CSV
+duration_df.to_csv('results/lbp_valuation_duration_analysis.csv', index=False)
+print("Duration analysis saved to: results/lbp_valuation_duration_analysis.csv")
+```
+
+### LBP Duration Distribution
+
+```{python}
+#| label: fig-lbp-duration-histogram
+#| fig-cap: "Comparison of two duration distributions: moderate mean/variance (default) and low mean/variance. Red dashed line shows 12-month duration threshold used in all scenarios."
+#| fig-width: 14
+#| fig-height: 10
+
+# Define module for starsim distributions
+module = sc.objdict({"dt": ss.months(1)})
+n_samples = 10000
+
+# Define two candidate distributions
+distributions = [
+    {
+        'name': 'Low mean',
+        'mean_months': 6,
+        'std_months': 8,
+        'color': '#ff7f0e'
+    },
+    {
+        'name': 'Moderate mean (default)',
+        'mean_months': 12,
+        'std_months': 8,
+        'color': '#1f77b4'
+    },
+
+        {
+        'name': 'High mean',
+        'mean_months': 18,
+        'std_months': 8,
+        'color': 'green'
+    }
+]
+
+# Sample from both distributions
+dist_samples = {}
+for dist_params in distributions:
+    d = ss.lognorm_ex(
+        mean=ss.months(dist_params['mean_months']),
+        std=ss.months(dist_params['std_months']),
+        strict=False,
+        module=module
+    )
+    dist_samples[dist_params['name']] = d.rvs(n_samples)
+
+# Create figure with 2x2 subplots
+fig, axes = plt.subplots(2, 2, figsize=(14, 10))
+
+# Panel 1: Histogram comparison
+ax = axes[0, 0]
+for dist_params in distributions:
+    samples = dist_samples[dist_params['name']]
+    ax.hist(samples, bins=50, alpha=0.5, label=dist_params['name'],
+            color=dist_params['color'], edgecolor='black', density=True)
+
+# Add threshold line
+threshold = scenario_params.duration_threshold
+ax.axvline(threshold, color='red', linestyle='--', linewidth=2, alpha=0.7, label=f'{threshold}m threshold')
+
+ax.set_xlabel('Duration (months)', fontsize=12, fontweight='bold')
+ax.set_ylabel('Probability Density', fontsize=12, fontweight='bold')
+ax.set_title('LBP Effect Duration Distributions', fontsize=13, fontweight='bold')
+ax.legend(loc='upper right', fontsize=10)
+ax.grid(True, alpha=0.3, linestyle='--')
+ax.set_xlim(0, 40)
+
+# Panel 2: Cumulative Distribution comparison
+ax = axes[0, 1]
+for dist_params in distributions:
+    samples = dist_samples[dist_params['name']]
+    sorted_samples = np.sort(samples)
+    cumulative = np.arange(1, len(sorted_samples) + 1) / len(sorted_samples)
+    pct_meeting = np.sum(samples >= threshold) / len(samples) * 100
+    ax.plot(sorted_samples, cumulative, linewidth=2, color=dist_params['color'],
+            label=f"{dist_params['name']}: {pct_meeting:.1f}% ≥ {threshold}m")
+
+# Add threshold line
+ax.axvline(threshold, color='red', linestyle='--', linewidth=2, alpha=0.7)
+
+ax.set_xlabel('Duration (months)', fontsize=12, fontweight='bold')
+ax.set_ylabel('Cumulative Probability', fontsize=12, fontweight='bold')
+ax.set_title('Cumulative Distribution Comparison', fontsize=13, fontweight='bold')
+ax.legend(loc='lower right', fontsize=10)
+ax.grid(True, alpha=0.3, linestyle='--')
+ax.set_xlim(0, 40)
+ax.set_ylim(0, 1)
+
+# Panel 3: Bar chart of % meeting threshold
+ax = axes[1, 0]
+percentages = []
+names = []
+colors_bar = []
+for dist_params in distributions:
+    samples = dist_samples[dist_params['name']]
+    pct = np.sum(samples >= threshold) / len(samples) * 100
+    percentages.append(pct)
+    names.append(dist_params['name'].replace('(default)', '').strip())
+    colors_bar.append(dist_params['color'])
+
+bars = ax.bar(range(len(percentages)), percentages, color=colors_bar, alpha=0.7, edgecolor='black')
+ax.set_xticks(range(len(names)))
+ax.set_xticklabels(names, rotation=0, ha='center', fontsize=10)
+ax.set_ylabel('Percentage (%)', fontsize=12, fontweight='bold')
+ax.set_title(f'Percentage Achieving Permanent CST1 (≥ {threshold} months)', fontsize=13, fontweight='bold')
+ax.grid(True, alpha=0.3, linestyle='--', axis='y')
+ax.set_ylim(0, 100)
+
+# Add value labels on bars
+for i, (bar, pct) in enumerate(zip(bars, percentages)):
+    height = bar.get_height()
+    ax.text(bar.get_x() + bar.get_width()/2., height,
+            f'{pct:.1f}%',
+            ha='center', va='bottom', fontsize=11, fontweight='bold')
+
+# Panel 4: Summary statistics table
+ax = axes[1, 1]
+ax.axis('off')
+
+# Create table data
+table_data = []
+table_data.append(['Distribution', 'Mean', 'Median', 'Std Dev', f'% ≥ {threshold}m'])
+for dist_params in distributions:
+    samples = dist_samples[dist_params['name']]
+    mean_val = np.mean(samples)
+    median_val = np.median(samples)
+    std_val = np.std(samples)
+    pct_val = np.sum(samples >= threshold) / len(samples) * 100
+    table_data.append([
+        dist_params['name'],
+        f'{mean_val:.1f}',
+        f'{median_val:.1f}',
+        f'{std_val:.1f}',
+        f'{pct_val:.1f}%'
+    ])
+
+table = ax.table(cellText=table_data, cellLoc='left', loc='center',
+                colWidths=[0.5, 0.12, 0.12, 0.12, 0.14])
+table.auto_set_font_size(False)
+table.set_fontsize(10)
+table.scale(1, 2)
+
+# Style header row
+for i in range(len(table_data[0])):
+    cell = table[(0, i)]
+    cell.set_facecolor('#cccccc')
+    cell.set_text_props(weight='bold')
+
+ax.set_title('Summary Statistics', fontsize=13, fontweight='bold', pad=20)
+
+plt.tight_layout()
+plt.savefig('results/lbp_valuation_duration_histogram.png', dpi=150, bbox_inches='tight')
+plt.show()
+
+print("\nLBP Duration Distribution Analysis:")
+print("="*80)
+print(f"Fixed duration threshold for all scenarios: {threshold} months")
+print("\nComparison of duration distributions:")
+for dist_params in distributions:
+    samples = dist_samples[dist_params['name']]
+    pct = np.sum(samples >= threshold) / len(samples) * 100
+    print(f"\n{dist_params['name']}:")
+    print(f"  Mean: {np.mean(samples):.1f} months")
+    print(f"  Median: {np.median(samples):.1f} months")
+    print(f"  Std Dev: {np.std(samples):.1f} months")
+    print(f"  % achieving permanent CST1 (≥ {threshold}m): {pct:.1f}%")
+```
+
+## Visualizations
+
+### CST Prevalence Trajectories Over Time
+
+```{python}
+#| label: fig-cst-trajectories
+#| fig-cap: "CST prevalence long-term trajectories (2025-2030) for all LBP intervention scenarios"
+#| fig-width: 18
+#| fig-height: 6
+
+# Plot CST prevalence over time for all scenarios
+fig, axes = plt.subplots(1, 3, figsize=(18, 6), sharex=True, sharey=True)
+prevalence_metrics = [
+    ('cst1_prevalence', 'CST I'),
+    ('cst3_prevalence', 'CST III'),
+    ('cst4_prevalence', 'CST IV'),
+]
+
+# Define color palette with enough colors for all scenarios
+n_sims = len(sims)
+colors = plt.cm.tab20(np.linspace(0, 1, n_sims))
+
+for idx, (metric, title) in enumerate(prevalence_metrics):
+    ax = axes[idx]
+    for i, sim in enumerate(sims):
+        simres = sim.results
+        t_start = sc.findfirst(sim.t.yearvec, 2025)
+        t_end = len(simres.timevec)  # Through end of simulation
+        tvec = np.arange(len(simres.timevec[t_start:t_end]))
+
+        # Use different line styles for baseline vs LBP
+        if sim.meta.efficacy == 0:
+            linestyle = '--'
+            linewidth = 3
+            alpha = 1.0
+            label = sim.label
+        else:
+            linestyle = '-'
+            linewidth = 1.5
+            alpha = 0.7
+            label = sim.label
+
+        ax.plot(
+            tvec,
+            100 * simres.cohort_tracker[metric][t_start:t_end],
+            label=label,
+            color=colors[i],
+            linewidth=linewidth,
+            linestyle=linestyle,
+            alpha=alpha,
+        )
+
+    ax.set_title(f'Proportion with {title}', fontsize=14, fontweight='bold')
+    ax.set_xlabel('Months since intervention (2025 = 0)', fontsize=12)
+    if idx == 0:
+        ax.set_ylabel('Prevalence (%)', fontsize=12)
+        ax.legend(loc='best', fontsize=8, ncol=1)
+
+plt.tight_layout()
+plt.savefig('results/lbp_valuation_cst_trajectories.png', dpi=150, bbox_inches='tight')
+plt.show()
+
+print("\nTrajectory Interpretation:")
+print("="*60)
+print("- Baseline (dashed line): Natural CST dynamics without LBP (75.4% BV prevalence at 5 years)")
+print("- LBP scenarios (solid lines): Show initial shifts toward healthier microbiome states")
+print("- CST I: LBP drives increases proportional to efficacy; higher efficacy = higher prevalence")
+print("- CST IV (BV): Strong initial reductions with LBP; longer mean duration = more sustained reductions")
+print("  * 18-month mean duration maintains lowest BV prevalence (42.4-54.0%) at 5 years")
+print("  * 6-month mean duration shows more rebound (69.6-72.0% BV) by 5 years")
+print("  * Best scenario (80% efficacy + 18m mean duration): 42.4% BV prevalence (43.8% reduction from baseline)")
+print("- CST III: Intermediate/transitional state with complex dynamics")
+print("- Clear dose-response: benefits increase with both higher efficacy and longer mean duration")
+```
+
+### BV Recurrence Reduction Heatmaps
+
+```{python}
+#| label: fig-bv-recurrence
+#| fig-cap: "Relative reduction in BV recurrence at 3, 6, and 12 months post-LBP across efficacy and duration combinations"
+#| fig-width: 16
+#| fig-height: 5
+
+# Filter to only LBP scenarios
+lbp_recurrence = recurrence_df[recurrence_df['Efficacy (%)'] > 0].copy()
+
+# Create pivot tables for each timepoint
+rr_3m_pivot = lbp_recurrence.pivot(index='Mean Duration (months)', columns='Efficacy (%)', values='Relative Reduction 3m (%)')
+rr_6m_pivot = lbp_recurrence.pivot(index='Mean Duration (months)', columns='Efficacy (%)', values='Relative Reduction 6m (%)')
+rr_12m_pivot = lbp_recurrence.pivot(index='Mean Duration (months)', columns='Efficacy (%)', values='Relative Reduction 12m (%)')
+
+# Create figure with 3 subplots
+fig, axes = plt.subplots(1, 3, figsize=(16, 5))
+
+# 3 months post-LBP
+ax = axes[0]
+sns.heatmap(rr_3m_pivot, annot=True, fmt='.1f', cmap='RdYlGn', ax=ax,
+            cbar_kws={'label': 'Relative Reduction (%)'}, vmin=0, vmax=60)
+ax.set_title('BV Recurrence Reduction at 3 Months', fontsize=13, fontweight='bold')
+ax.set_xlabel('LBP Efficacy (%)', fontsize=11, fontweight='bold')
+ax.set_ylabel('Mean Duration (months)', fontsize=11, fontweight='bold')
+
+# 6 months post-LBP
+ax = axes[1]
+sns.heatmap(rr_6m_pivot, annot=True, fmt='.1f', cmap='RdYlGn', ax=ax,
+            cbar_kws={'label': 'Relative Reduction (%)'}, vmin=0, vmax=60)
+ax.set_title('BV Recurrence Reduction at 6 Months', fontsize=13, fontweight='bold')
+ax.set_xlabel('LBP Efficacy (%)', fontsize=11, fontweight='bold')
+ax.set_ylabel('Mean Duration (months)', fontsize=11, fontweight='bold')
+
+# 12 months post-LBP
+ax = axes[2]
+sns.heatmap(rr_12m_pivot, annot=True, fmt='.1f', cmap='RdYlGn', ax=ax,
+            cbar_kws={'label': 'Relative Reduction (%)'}, vmin=0, vmax=60)
+ax.set_title('BV Recurrence Reduction at 12 Months', fontsize=13, fontweight='bold')
+ax.set_xlabel('LBP Efficacy (%)', fontsize=11, fontweight='bold')
+ax.set_ylabel('Mean Duration (months)', fontsize=11, fontweight='bold')
+
+plt.tight_layout()
+plt.savefig('results/lbp_valuation_bv_recurrence_heatmaps.png', dpi=150, bbox_inches='tight')
+plt.show()
+
+print("\nBV Recurrence Interpretation:")
+print("="*60)
+print("- Greener = higher reduction in BV recurrence (better outcome)")
+print("- Efficacy gradient: Clear dose-response with higher efficacy producing greater reductions")
+print("  * 80% efficacy: 30.5-45.2% reduction at 3 months")
+print("  * 50% efficacy: 20.6-29.3% reduction at 3 months")
+print("  * 65% efficacy: intermediate effects (25.8-37.5%)")
+print("- Mean duration effect: Critical for sustained reductions, especially at 12 months")
+print("  * 18-month mean duration: 31.5-48.9% reduction at 12 months across efficacy levels")
+print("  * 6-month mean duration: only 8.3-12.1% reduction at 12 months (rapid waning)")
+print("  * 12-month mean duration: intermediate (21.6-32.0% reduction at 12 months)")
+print("- Temporal dynamics: Strongest reductions at 3 months; 18-month mean duration maintains benefits over time")
+print("- Synergistic effects: High efficacy (80%) + long mean duration (18m) achieves best outcomes")
+print("  * 48.9% reduction at 12 months")
+print("  * 52.2% reduction at 6 months")
+```
+
+### HIV Infections and PTB Trajectories Over Time
+
+```{python}
+#| label: fig-hiv-ptb-trajectories
+#| fig-cap: "Cumulative HIV infections (cohort and population-level) and PTBs over time (2025-2030) for all LBP intervention scenarios"
+#| fig-width: 18
+#| fig-height: 6
+
+# Plot cumulative HIV infections (cohort and population) and PTBs over time for all scenarios
+fig, axes = plt.subplots(1, 3, figsize=(18, 6), sharex=True)
+
+# Define color palette with enough colors for all scenarios
+n_sims = len(sims)
+colors = plt.cm.tab20(np.linspace(0, 1, n_sims))
+
+# HIV Infections - Cohort
+ax = axes[0]
+for i, sim in enumerate(sims):
+    simres = sim.results
+    t_start = sc.findfirst(sim.t.yearvec, 2025)
+    t_end = len(simres.timevec)  # Through end of simulation
+    tvec = np.arange(len(simres.timevec[t_start:t_end]))
+
+    # Calculate cumulative HIV infections (cohort)
+    hiv_cumulative = np.cumsum(simres.cohort_tracker['new_hiv_infections'][t_start:t_end])
+
+    # Use different line styles for baseline vs LBP
+    if sim.meta.efficacy == 0:
+        linestyle = '--'
+        linewidth = 3
+        alpha = 1.0
+        label = sim.label
+    else:
+        linestyle = '-'
+        linewidth = 1.5
+        alpha = 0.7
+        label = sim.label
+
+    ax.plot(
+        tvec,
+        hiv_cumulative,
+        label=label,
+        color=colors[i],
+        linewidth=linewidth,
+        linestyle=linestyle,
+        alpha=alpha,
+    )
+
+ax.set_title('Cumulative HIV Infections - Cohort', fontsize=14, fontweight='bold')
+ax.set_xlabel('Months since intervention (2025 = 0)', fontsize=12)
+ax.set_ylabel('Cumulative HIV Infections', fontsize=12)
+ax.legend(loc='best', fontsize=8, ncol=1)
+
+# HIV Infections - Population
+ax = axes[1]
+for i, sim in enumerate(sims):
+    simres = sim.results
+    t_start = sc.findfirst(sim.t.yearvec, 2025)
+    t_end = len(simres.timevec)  # Through end of simulation
+    tvec = np.arange(len(simres.timevec[t_start:t_end]))
+
+    # Calculate cumulative HIV infections (population)
+    hiv_cumulative_pop = np.cumsum(simres.hiv.new_infections[t_start:t_end])
+
+    # Use different line styles for baseline vs LBP
+    if sim.meta.efficacy == 0:
+        linestyle = '--'
+        linewidth = 3
+        alpha = 1.0
+        label = sim.label
+    else:
+        linestyle = '-'
+        linewidth = 1.5
+        alpha = 0.7
+        label = sim.label
+
+    ax.plot(
+        tvec,
+        hiv_cumulative_pop,
+        label=label,
+        color=colors[i],
+        linewidth=linewidth,
+        linestyle=linestyle,
+        alpha=alpha,
+    )
+
+ax.set_title('Cumulative HIV Infections - Population', fontsize=14, fontweight='bold')
+ax.set_xlabel('Months since intervention (2025 = 0)', fontsize=12)
+ax.set_ylabel('Cumulative HIV Infections', fontsize=12)
+
+# PTBs
+ax = axes[2]
+for i, sim in enumerate(sims):
+    simres = sim.results
+    t_start = sc.findfirst(sim.t.yearvec, 2025)
+    t_end = len(simres.timevec)  # Through end of simulation
+    tvec = np.arange(len(simres.timevec[t_start:t_end]))
+
+    # Calculate cumulative PTBs
+    ptb_cumulative = np.cumsum(simres.cohort_tracker['ptbs'][t_start:t_end])
+
+    # Use different line styles for baseline vs LBP
+    if sim.meta.efficacy == 0:
+        linestyle = '--'
+        linewidth = 3
+        alpha = 1.0
+        label = sim.label
+    else:
+        linestyle = '-'
+        linewidth = 1.5
+        alpha = 0.7
+        label = sim.label
+
+    ax.plot(
+        tvec,
+        ptb_cumulative,
+        label=label,
+        color=colors[i],
+        linewidth=linewidth,
+        linestyle=linestyle,
+        alpha=alpha,
+    )
+
+ax.set_title('Cumulative Preterm Births', fontsize=14, fontweight='bold')
+ax.set_xlabel('Months since intervention (2025 = 0)', fontsize=12)
+ax.set_ylabel('Cumulative PTBs', fontsize=12)
+
+plt.tight_layout()
+plt.savefig('results/lbp_valuation_hiv_ptb_trajectories.png', dpi=150, bbox_inches='tight')
+plt.show()
+
+print("\nTrajectory Interpretation:")
+print("="*60)
+print("- Baseline (dashed line): Natural HIV and PTB incidence without LBP")
+print("- LBP scenarios (solid lines): Show cumulative impact over 5 years (2025-2030)")
+print("")
+print("HIV Impact Patterns:")
+print("- Cohort: Direct effect on ~7.6M treated women (reductions: 3.1-23.1%)")
+print("  * Best outcome: 80% efficacy + 18m duration = 23.1% reduction")
+print("  * Worst outcome: 50% efficacy + 6m duration = 3.1% reduction")
+print("  * Middle efficacy (65%): 4.6-16.9% reduction depending on duration")
+print("- Population: Effect diluted across entire female population (reductions: 1.4-16.6%)")
+print("  * Best outcome: 80% efficacy + 18m duration = 16.6% reduction")
+print("  * Cohort % reductions are LARGER than population-level (concentrated vs diffuse effects)")
+print("")
+print("PTB Impact Patterns:")
+print("- PTB reductions: 7.2-17.5% across scenarios")
+print("  * 80% efficacy: 16.5-17.5% reduction (minimal duration effect)")
+print("  * 50% efficacy: 7.2-9.3% reduction (minimal duration effect)")
+print("  * Efficacy is primary driver; duration has minimal additional impact")
+print("")
+print("Mean Duration Effects:")
+print("- Critical for HIV prevention: 18m mean duration provides 2-5x greater HIV reduction than 6m")
+print("- Minimal impact on PTB outcomes")
+print("- Short mean duration (6m) shows limited HIV benefit despite initial BV reductions")
+```
+
+### Health Outcome Heatmaps
+
+```{python}
+#| label: fig-heatmaps
+#| fig-cap: "LBP intervention impact at 5 years post-intervention across efficacy and duration combinations"
+#| fig-width: 14
+#| fig-height: 6
+
+# Prepare data for heatmaps - only LBP scenarios
+lbp_df = outcomes_df[outcomes_df['Efficacy (%)'] > 0].copy()
+
+# Calculate reductions at 5 years
+baseline = outcomes_df[outcomes_df['Efficacy (%)'] == 0].iloc[0]
+
+results_by_time = []
+for sim in sims:
+    if sim.meta.efficacy > 0:
+        year_idx = sc.findfirst(sim.t.yearvec, 2025)
+
+        # 5 years (60 months) post-intervention
+        ptb_5y = np.sum(sim.results.cohort_tracker['ptbs'][year_idx:year_idx+60])
+        del_5y = np.sum(sim.results.cohort_tracker['deliveries'][year_idx:year_idx+60])
+        hiv_5y = np.sum(sim.results.cohort_tracker['new_hiv_infections'][year_idx:year_idx+60])
+
+        results_by_time.append({
+            'Efficacy (%)': int(sim.meta.efficacy * 100),
+            'Mean Duration (months)': sim.meta.duration,
+            'PTB 5y': ptb_5y,
+            'Deliveries 5y': del_5y,
+            'HIV 5y': hiv_5y,
+        })
+
+# Get baseline values
+baseline_sim = [s for s in sims if s.meta.efficacy == 0][0]
+baseline_idx = sc.findfirst(baseline_sim.t.yearvec, 2025)
+baseline_ptb_5y = np.sum(baseline_sim.results.cohort_tracker['ptbs'][baseline_idx:baseline_idx+60])
+baseline_hiv_5y = np.sum(baseline_sim.results.cohort_tracker['new_hiv_infections'][baseline_idx:baseline_idx+60])
+
+# Calculate reductions
+for r in results_by_time:
+    r['PTB Reduction 5y (%)'] = (baseline_ptb_5y - r['PTB 5y']) / baseline_ptb_5y * 100
+    r['HIV Reduction 5y (%)'] = (baseline_hiv_5y - r['HIV 5y']) / baseline_hiv_5y * 100 if baseline_hiv_5y > 0 else 0
+
+time_df = pd.DataFrame(results_by_time)
+
+# Create pivot tables for each metric
+ptb_5y_pivot = time_df.pivot(index='Mean Duration (months)', columns='Efficacy (%)', values='PTB Reduction 5y (%)')
+hiv_5y_pivot = time_df.pivot(index='Mean Duration (months)', columns='Efficacy (%)', values='HIV Reduction 5y (%)')
+
+# Create figure with 1x2 subplots
+fig, axes = plt.subplots(1, 2, figsize=(14, 6))
+
+# PTB Reduction at 5 years
+ax = axes[0]
+sns.heatmap(ptb_5y_pivot, annot=True, fmt='.1f', cmap='RdYlGn', ax=ax,
+            cbar_kws={'label': 'PTB Reduction (%)'}, vmin=0, vmax=30)
+ax.set_title('PTB Reduction at 5 Years (%)', fontsize=14, fontweight='bold')
+ax.set_xlabel('LBP Efficacy (%)', fontsize=12, fontweight='bold')
+ax.set_ylabel('Mean Duration (months)', fontsize=12, fontweight='bold')
+
+# HIV Reduction at 5 years
+ax = axes[1]
+sns.heatmap(hiv_5y_pivot, annot=True, fmt='.1f', cmap='RdYlGn', ax=ax,
+            cbar_kws={'label': 'HIV Reduction (%)'}, vmin=0, vmax=30)
+ax.set_title('HIV Reduction at 5 Years (%)', fontsize=14, fontweight='bold')
+ax.set_xlabel('LBP Efficacy (%)', fontsize=12, fontweight='bold')
+ax.set_ylabel('Mean Duration (months)', fontsize=12, fontweight='bold')
+
+plt.tight_layout()
+plt.savefig('results/lbp_valuation_heatmaps.png', dpi=150, bbox_inches='tight')
+plt.show()
+
+print("\nHeatmap Interpretation:")
+print("="*60)
+print("- Greener colors = better outcomes (higher reductions)")
+print("")
+print("PTB Reduction Patterns (5-year follow-up):")
+print("- Efficacy is the dominant driver: 7.2-17.5% reduction range")
+print("  * 50% efficacy: 7.2-9.3% reduction (minimal mean duration effect)")
+print("  * 80% efficacy: 16.5-17.5% reduction (minimal mean duration effect)")
+print("  * 65% efficacy: 13.4-14.4% reduction (intermediate)")
+print("- Mean duration has minimal incremental impact beyond efficacy")
+print("- PTB benefits largely determined by initial CST transition success (efficacy)")
+print("")
+print("HIV Reduction Patterns (5-year follow-up):")
+print("- Strong interaction between efficacy and mean duration")
+print("  * 50% efficacy: 3.1-12.3% reduction (4x effect from mean duration)")
+print("  * 65% efficacy: 4.6-16.9% reduction (3.7x effect from mean duration)")
+print("  * 80% efficacy: 4.6-23.1% reduction (5x effect from mean duration)")
+print("- Mean duration is critical for HIV prevention:")
+print("  * 6-month mean duration: 3.1-4.6% reduction across all efficacy levels (limited benefit)")
+print("  * 18-month mean duration: 12.3-23.1% reduction (substantial benefit, efficacy-dependent)")
+print("- Higher efficacy amplifies the benefit of longer mean duration")
+print("- Best scenario (80% + 18m mean duration): 23.1% cohort HIV reduction, 16.6% population reduction")
+```
+
+## Summary
+
+This analysis evaluated LBP intervention scenarios using a full factorial design across efficacy (50%, 65%, 80%) and mean duration (6, 12, 18 months) parameters, with a fixed 12-month duration threshold for achieving permanent CST1 status.
+
+**Key Findings:**
+
+1. **Efficacy Effects - Clear and Consistent:**
+   - PTB reductions: 7.2% (50% efficacy) to 17.5% (80% efficacy) at 5 years
+   - BV recurrence reductions at 12 months: 8.3-31.5% (50%) vs 12.1-48.9% (80%)
+   - Higher efficacy produces better outcomes across ALL health indicators
+   - Efficacy drives initial CST transitions and determines ceiling for benefits
+   - 65% efficacy provides intermediate outcomes between 50% and 80%
+
+2. **Mean Duration Effects - Outcome-Specific:**
+
+   **For BV Prevention:**
+   - Critical for sustained benefit: 18-month mean duration maintains 31.5-48.9% reduction at 12 months
+   - 6-month mean duration shows rapid waning: only 8.3-12.1% reduction by 12 months
+   - 12-month mean duration provides intermediate benefit: 21.6-32.0% reduction at 12 months
+
+   **For PTB Prevention:**
+   - Minimal impact beyond efficacy effects
+   - 80% efficacy achieves 16.5-17.5% reduction across all mean durations
+   - 50% efficacy achieves 7.2-9.3% reduction across all mean durations
+
+   **For HIV Prevention:**
+   - Most critical parameter for long-term benefit
+   - 6-month mean duration: 3.1-4.6% reduction (limited benefit, regardless of efficacy)
+   - 18-month mean duration: 12.3-23.1% reduction (substantial benefit, efficacy-dependent)
+   - Strong synergy with efficacy: 80% efficacy + 18m mean duration = 23.1% cohort HIV reduction
+   - Mean duration provides 3-5x multiplicative effect on HIV outcomes
+
+3. **Population vs Cohort Effects:**
+   - Cohort-level HIV reductions (3.1-23.1%) exceed population-level (1.4-16.6%)
+   - ~7.6M women treated in cohort; benefits diffuse across full female population
+   - Direct benefits to treated women are concentrated; population spillover effects are diluted
+   - Best scenario: 80% efficacy + 18m duration achieves 23.1% cohort / 16.6% population HIV reduction
+
+4. **Optimal Scenarios:**
+   - Best overall: 80% efficacy + 18-month mean duration
+     * 17.5% PTB reduction
+     * 23.1% cohort HIV reduction (16.6% population)
+     * 48.9% BV recurrence reduction at 12 months
+     * 42.4% BV prevalence at 5 years (vs 75.4% baseline)
+   - Middle ground: 65% efficacy + 12-18 months mean duration provides balanced cost-benefit
+     * 13.4-14.4% PTB reduction
+     * 10.8-16.9% cohort HIV reduction
+     * 26.7-40.1% BV recurrence reduction at 12 months
+   - Minimum effective: 50% efficacy + 6-month mean duration shows measurable but limited benefits
+
+**Strategic Insights:**
+- Efficacy is paramount for PTB prevention: nearly linear relationship (7.2% to 17.5%)
+- Mean duration is critical for HIV prevention: 3-5x multiplicative effect with longer mean duration
+- Different outcomes require different parameter combinations:
+  * PTB: prioritize efficacy over mean duration
+  * HIV: require both high efficacy AND long mean duration for substantial impact
+  * BV: benefits from both parameters, but mean duration is more critical at 12+ months
+- High efficacy + long mean duration produces synergistic benefits exceeding additive effects
+- 65% efficacy provides cost-benefit balance if 80% efficacy is unattainable
+
+**Output Files:**
+
+- `results/lbp_valuation_results.obj` - Saved simulation results
+- `results/lbp_valuation_outcomes.csv` - Health outcomes summary table (12 scenarios)
+- `results/lbp_valuation_bv_recurrence.csv` - BV recurrence metrics at 3, 6, and 12 months
+- `results/lbp_valuation_bv_recurrence_heatmaps.png` - BV recurrence reduction heatmaps (3 timepoints)
+- `results/lbp_valuation_hiv_ptb_trajectories.png` - Cumulative HIV infections and PTBs over time (2025-2030)
+- `results/lbp_valuation_heatmaps.png` - Health outcome heatmaps at 5 years (PTB and HIV reductions)
+- `results/lbp_valuation_cst_trajectories.png` - CST prevalence trajectories over time (2025-2030)
+
+**Next Steps:**
+
+- **Cost-Effectiveness Analysis:** Incorporate cost data to evaluate value across parameter space
+  * High efficacy + long mean duration scenarios may be cost-prohibitive despite better outcomes
+  * Identify cost-effective "sweet spot" balancing efficacy, mean duration, and cost
+
+- **Mean Duration Distribution Analysis:** Explore alternative duration distributions
+  * Current analysis varies mean duration (6, 12, 18 months) with fixed variance (std=8 months)
+  * Consider low mean/low variance options to optimize % achieving 12-month threshold
+  * Evaluate trade-offs between mean duration and proportion achieving permanent CST1
+
+- **Sensitivity Analyses:**
+  * Test robustness of duration threshold (currently fixed at 12 months)
+  * Vary stability parameter (rr_durable_cst1) despite minimal preliminary impact
+  * Assess impact of delivery strategy parameters (age range, targeting criteria)
+
+- **Extended Modeling:**
+  * Model repeat/booster dosing strategies for short mean duration products
+  * Evaluate combination strategies (e.g., high efficacy + shorter mean duration with boosters)
+  * Project longer follow-up periods (10+ years) to capture full HIV prevention benefits
