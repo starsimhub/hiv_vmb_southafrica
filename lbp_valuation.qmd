@@ -18,6 +18,19 @@ format:
     geometry:
       - margin=1in
     keep-tex: false
+    code-fold: false
+    echo: false
+    include-in-header:
+      text: |
+        \usepackage{ragged2e}
+        \setlength{\emergencystretch}{3em}
+        \setlength{\parindent}{0pt}
+        \usepackage{enumitem}
+        \setlist{nosep, leftmargin=1.5em, itemsep=3pt}
+        \sloppy
+        \usepackage{microtype}
+        \hyphenpenalty=1000
+        \tolerance=2000
 jupyter: hiv_vmb_venv
 ---
 
@@ -474,19 +487,19 @@ for idx, (metric, title) in enumerate(prevalence_metrics):
 plt.tight_layout()
 plt.savefig('results/lbp_valuation_cst_trajectories.png', dpi=150, bbox_inches='tight')
 plt.show()
-
-print("\nTrajectory Interpretation:")
-print("="*60)
-print("- Baseline (dashed line): Natural CST dynamics without LBP")
-print("- LBP scenarios (solid lines): Show initial shifts toward healthier microbiome states")
-print("- CST I: LBP drives increases proportional to efficacy; higher efficacy = higher prevalence")
-print("- CST IV (BV): Strong initial reductions with LBP; longer mean duration = more sustained reductions")
-print("  * 18-month mean duration maintains lowest BV prevalence at 2 years")
-print("  * 6-month mean duration shows more rebound by 2 years")
-print("  * Best scenario (80% efficacy + 18m mean duration): Maximum BV reduction from baseline")
-print("- CST III: Intermediate/transitional state with complex dynamics")
-print("- Clear dose-response: benefits increase with both higher efficacy and longer mean duration")
 ```
+
+**Trajectory Interpretation:**
+
+- **Baseline (dashed line):** Natural CST dynamics without LBP
+- **LBP scenarios (solid lines):** Show initial shifts toward healthier microbiome states
+- **CST I:** LBP drives increases proportional to efficacy; higher efficacy = higher prevalence
+- **CST IV (BV):** Strong initial reductions with LBP; longer mean duration = more sustained reductions
+  - 18-month mean duration maintains lowest BV prevalence at 2 years
+  - 6-month mean duration shows more rebound by 2 years
+  - Best scenario (80% efficacy + 18m mean duration): Maximum BV reduction from baseline
+- **CST III:** Intermediate/transitional state with complex dynamics
+- **Clear dose-response:** benefits increase with both higher efficacy and longer mean duration
 
 ### BV Recurrence Reduction
 
@@ -537,23 +550,23 @@ ax.set_ylabel('Mean Duration (months)', fontsize=11, fontweight='bold')
 plt.tight_layout()
 plt.savefig('results/lbp_valuation_bv_recurrence_heatmaps.png', dpi=150, bbox_inches='tight')
 plt.show()
-
-print("\nBV Recurrence Interpretation:")
-print("="*60)
-print("- Greener = higher reduction in BV recurrence (better outcome)")
-print("- Efficacy gradient: Clear dose-response with higher efficacy producing greater reductions")
-print("  * 80% efficacy: 30.5-45.2% reduction at 3 months")
-print("  * 50% efficacy: 20.6-29.3% reduction at 3 months")
-print("  * 65% efficacy: intermediate effects (25.8-37.5%)")
-print("- Mean duration effect: Critical for sustained reductions, especially at 12 months")
-print("  * 18-month mean duration: 31.5-48.9% reduction at 12 months across efficacy levels")
-print("  * 6-month mean duration: only 8.3-12.1% reduction at 12 months (rapid waning)")
-print("  * 12-month mean duration: intermediate (21.6-32.0% reduction at 12 months)")
-print("- Temporal dynamics: Strongest reductions at 3 months; 18-month mean duration maintains benefits over time")
-print("- Synergistic effects: High efficacy (80%) + long mean duration (18m) achieves best outcomes")
-print("  * 48.9% reduction at 12 months")
-print("  * 52.2% reduction at 6 months")
 ```
+
+**BV Recurrence Interpretation:**
+
+- **Greener = higher reduction in BV recurrence** (better outcome)
+- **Efficacy gradient:** Clear dose-response with higher efficacy producing greater reductions
+  - 80% efficacy: 30.5-45.2% reduction at 3 months
+  - 50% efficacy: 20.6-29.3% reduction at 3 months
+  - 65% efficacy: intermediate effects (25.8-37.5%)
+- **Mean duration effect:** Critical for sustained reductions, especially at 12 months
+  - 18-month mean duration: 31.5-48.9% reduction at 12 months across efficacy levels
+  - 6-month mean duration: only 8.3-12.1% reduction at 12 months (rapid waning)
+  - 12-month mean duration: intermediate (21.6-32.0% reduction at 12 months)
+- **Temporal dynamics:** Strongest reductions at 3 months; 18-month mean duration maintains benefits over time
+- **Synergistic effects:** High efficacy (80%) + long mean duration (18m) achieves best outcomes
+  - 48.9% reduction at 12 months
+  - 52.2% reduction at 6 months
 
 ### HIV Infections Trajectories Over Time
 
@@ -692,24 +705,26 @@ ax.set_ylabel('Cumulative HIV Infections', fontsize=12)
 plt.tight_layout()
 plt.savefig('results/lbp_valuation_hiv_trajectories.png', dpi=150, bbox_inches='tight')
 plt.show()
-
-print("\nHIV Trajectory Interpretation:")
-print("="*60)
-print("- Baseline (dashed line): Natural HIV incidence without LBP")
-print("- LBP scenarios (solid lines): Show cumulative impact over 2 years (2025-2027)")
-print("")
-print("HIV Impact Patterns:")
-print("- Cohort: Direct effect on treated women")
-print("  * Best outcome: 80% efficacy + 18m duration shows maximum reduction")
-print("  * Worst outcome: 50% efficacy + 6m duration shows minimal reduction")
-print("  * Middle efficacy (65%): Intermediate reduction depending on duration")
-print("- Population: Effect diluted across entire female population")
-print("  * Cohort % reductions are LARGER than population-level (concentrated vs diffuse effects)")
-print("")
-print("Mean Duration Effects:")
-print("- Critical for HIV prevention: 18m mean duration provides substantially greater HIV reduction than 6m")
-print("- Short mean duration (6m) shows limited HIV benefit despite initial BV reductions")
 ```
+
+**HIV Trajectory Interpretation:**
+
+- **Baseline (dashed line):** Natural HIV incidence without LBP
+- **LBP scenarios (solid lines):** Show cumulative impact over 2 years (2025-2027)
+
+**HIV Impact Patterns:**
+
+- **Cohort:** Direct effect on treated women
+  - Best outcome: 80% efficacy + 18m duration shows maximum reduction
+  - Worst outcome: 50% efficacy + 6m duration shows minimal reduction
+  - Middle efficacy (65%): Intermediate reduction depending on duration
+- **Population:** Effect diluted across entire female population
+  - Cohort % reductions are LARGER than population-level (concentrated vs diffuse effects)
+
+**Mean Duration Effects:**
+
+- Critical for HIV prevention: 18m mean duration provides substantially greater HIV reduction than 6m
+- Short mean duration (6m) shows limited HIV benefit despite initial BV reductions
 
 ### HIV Reduction
 
@@ -782,26 +797,28 @@ ax.set_ylabel('Mean Duration (months)', fontsize=12, fontweight='bold')
 plt.tight_layout()
 plt.savefig('results/lbp_valuation_hiv_heatmap.png', dpi=150, bbox_inches='tight')
 plt.show()
-
-print("\nHIV Reduction Heatmap Interpretation:")
-print("="*60)
-print("- Greener colors = better outcomes (higher reductions)")
-print("")
-print("HIV Reduction Patterns (2-year follow-up):")
-print("- Cohort-level: Direct effect on treated women with BV")
-print("  * Stronger reductions due to concentrated intervention effect")
-print("  * 80% efficacy + 18m duration: Maximum cohort-level reduction")
-print("- Population-level: Effect diluted across entire female population")
-print("  * Lower absolute % reductions compared to cohort")
-print("  * Similar pattern but attenuated magnitude")
-print("")
-print("Common patterns across both levels:")
-print("- Strong interaction between efficacy and mean duration")
-print("- Mean duration is critical for HIV prevention:")
-print("  * 6-month mean duration: Limited reduction across all efficacy levels")
-print("  * 18-month mean duration: Substantial benefit, efficacy-dependent")
-print("- Higher efficacy amplifies the benefit of longer mean duration")
 ```
+
+**HIV Reduction Heatmap Interpretation:**
+
+- **Greener colors = better outcomes** (higher reductions)
+
+**HIV Reduction Patterns (2-year follow-up):**
+
+- **Cohort-level:** Direct effect on treated women with BV
+  - Stronger reductions due to concentrated intervention effect
+  - 80% efficacy + 18m duration: Maximum cohort-level reduction
+- **Population-level:** Effect diluted across entire female population
+  - Lower absolute % reductions compared to cohort
+  - Similar pattern but attenuated magnitude
+
+**Common patterns across both levels:**
+
+- Strong interaction between efficacy and mean duration
+- Mean duration is critical for HIV prevention:
+  - 6-month mean duration: Limited reduction across all efficacy levels
+  - 18-month mean duration: Substantial benefit, efficacy-dependent
+- Higher efficacy amplifies the benefit of longer mean duration
 
 
 ## Summary
@@ -1110,17 +1127,5 @@ ax.set_title('Summary Statistics', fontsize=13, fontweight='bold', pad=20)
 plt.tight_layout()
 plt.savefig('results/lbp_valuation_duration_histogram.png', dpi=150, bbox_inches='tight')
 plt.show()
-
-print("\nLBP Duration Distribution Analysis:")
-print("="*80)
-print(f"Fixed duration threshold for all scenarios: {threshold} months")
-print("\nComparison of duration distributions:")
-for dist_params in distributions:
-    samples = dist_samples[dist_params['name']]
-    pct = np.sum(samples >= threshold) / len(samples) * 100
-    print(f"\n{dist_params['name']}:")
-    print(f"  Mean: {np.mean(samples):.1f} months")
-    print(f"  Median: {np.median(samples):.1f} months")
-    print(f"  Std Dev: {np.std(samples):.1f} months")
-    print(f"  % achieving permanent CST1 (≥ {threshold}m): {pct:.1f}%")
 ```
+
