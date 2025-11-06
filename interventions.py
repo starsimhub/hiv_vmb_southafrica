@@ -161,7 +161,7 @@ class treat_BV(ss.Intervention):
             # Treatment effects
             start_year=0,  # Day to start treatment
             stop_year=None,  # Day to stop treatment
-            p_seek_care=ss.bernoulli(p=0.5),  # Distribution of care-seeking behavior
+            p_seek_care=ss.bernoulli(p=0.075),  # Distribution of care-seeking behavior
             tx_delay=ss.weeks(1),  # Delay between symptoms and treatment
             tx_effect_delay=ss.weeks(1),  # Delay between treatment and effect
             tx_doses=14,  # Number of doses of treatment administered (2x/day for 7 days)
@@ -194,6 +194,13 @@ class treat_BV(ss.Intervention):
         results = [
             ss.Result("new_doses", dtype=int, label="New doses administered"),
             ss.Result("new_treated", dtype=int, label="New people treated"),
+            ss.Result(
+                "tx_coverage",
+                dtype=float,
+                label="Treatment coverage",
+                scale=False,
+                summarize_by="mean",
+            ),
         ]
         self.define_results(*results)
         return
@@ -218,7 +225,7 @@ class treat_BV(ss.Intervention):
 
     def check_eligibility(self):
         if self.eligibility is None:
-            return (self.sim.diseases.bv.ti_symptomatic == self.ti).uids
+            return (self.sim.diseases.bv.symptomatic == True).uids
         else:
             return self.eligibility(self.sim)
 
@@ -244,6 +251,10 @@ class treat_BV(ss.Intervention):
                     len(seeks_care) * self.pars.tx_doses
                 )
                 self.results["new_treated"][self.ti] += len(seeks_care)
+
+                self.results["tx_coverage"][self.ti] = sti.cond_prob(
+                    self.on_tx, bv.symptomatic
+                )
                 responders = self.responder.uids.intersect(seeks_care)
                 tx_effective = self.p_tx_effectiveness.filter(responders)
 

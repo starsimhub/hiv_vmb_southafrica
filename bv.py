@@ -13,7 +13,7 @@ class BVPars(sti.BaseSTIPars):
 
         # Transmission
         self.eff_condom = 0.45  # Condom effectiveness in reducing BV risk https://journals.lww.com/epidem/Fulltext/2007/11000/Condom_Use_and_its_Association_With_Bacterial.9.aspx
-        self.p_symp = ss.bernoulli(p=0.8)
+        self.p_symp = ss.bernoulli(p=0.5)
         self.init_prev = ss.bernoulli(
             p=0.23
         )  # Initial prevalence of BV (https://www.who.int/news-room/fact-sheets/detail/bacterial-vaginosis)
@@ -129,7 +129,9 @@ class BV(sti.BaseSTI):
             ss.Result("cst3_prevalence", scale=False, label="CST 3 Prevalence"),
             ss.Result("cst4_prevalence", scale=False, label="CST 4 Prevalence"),
             ss.Result("symp_prevalence", scale=False, label="Symptomatic prevalence"),
-            ss.Result("new_symptomatic", dtype=int, label="New symptomatic"),
+            ss.Result(
+                "new_symptomatic_bv", dtype=int, label="New symptomatic BV cases"
+            ),
             ss.Result("new_MTZ_doses", dtype=int, label="New MTZ doses administered"),
         ]
         self.define_results(*results)
@@ -348,6 +350,7 @@ class BV(sti.BaseSTI):
         self.infected[uids] = False
         self.susceptible[uids] = True
         self.ti_clearance[uids] = self.ti
+        self.ti_symptomatic[uids] = np.nan
         self.symptomatic[uids] = False
         self.asymptomatic[uids] = False
 
@@ -387,6 +390,7 @@ class BV(sti.BaseSTI):
         self.ti_symptomatic[symp] = self.ti
         dur = p.dur2clear["cst4"].rvs(uids)
         self.ti_clearance[uids] = dur + self.ti_cst_change[uids]
+        self.results["new_symptomatic_bv"][self.ti] = len(symp)
 
         return
 
