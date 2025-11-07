@@ -154,25 +154,46 @@ class BV(sti.BaseSTI):
         return (within_age & people.male).uids
 
     def bv_sus(self):
-        return self.sim.people.female & (self.sim.people.age > 15) & ~self.cst4
+        return (
+            self.sim.people.female
+            & (self.sim.people.age > 15)
+            & (self.sim.people.age < 50)
+            & ~self.cst4
+        )
 
     @property
     def cst1(self):
-        return self.sim.people.female & (self.sim.people.age > 15) & (self.cst == 1)
+        return (
+            self.sim.people.female
+            & (self.sim.people.age > 15)
+            & (self.sim.people.age < 50)
+            & (self.cst == 1)
+        )
 
     @property
     def cst3(self):
-        return self.sim.people.female & (self.sim.people.age > 15) & (self.cst == 3)
+        return (
+            self.sim.people.female
+            & (self.sim.people.age > 15)
+            & (self.sim.people.age < 50)
+            & (self.cst == 3)
+        )
 
     @property
     def cst4(self):
-        return self.sim.people.female & (self.sim.people.age > 15) & (self.cst == 4)
+        return (
+            self.sim.people.female
+            & (self.sim.people.age > 15)
+            & (self.sim.people.age < 50)
+            & (self.cst == 4)
+        )
 
     @property
     def durable_cst1(self):
         return (
             self.sim.people.female
             & (self.sim.people.age > 15)
+            & (self.sim.people.age < 50)
             & (self.durable_cst == 1)
         )
 
@@ -181,6 +202,7 @@ class BV(sti.BaseSTI):
         return (
             self.sim.people.female
             & (self.sim.people.age > 15)
+            & (self.sim.people.age < 50)
             & (self.durable_cst == 3)
         )
 
@@ -426,7 +448,11 @@ class BV(sti.BaseSTI):
     def update_results(self):
         super().update_results()
         ti = self.ti
-        women = (self.sim.people.age >= 15) & self.sim.people.female
+        women = (
+            (self.sim.people.age > 15)
+            & (self.sim.people.age < 50)
+            & self.sim.people.female
+        )
         self.results["cst1_prevalence"][ti] = ut.cond_prob(self.cst1, women)
         self.results["cst3_prevalence"][ti] = ut.cond_prob(self.cst3, women)
         self.results["cst4_prevalence"][ti] = ut.cond_prob(self.cst4, women)
