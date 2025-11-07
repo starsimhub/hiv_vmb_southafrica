@@ -734,44 +734,12 @@ plt.show()
 #| fig-width: 16
 #| fig-height: 6
 
-# Prepare data for heatmap - only LBP scenarios
+# Use HIV reductions already computed in outcomes_df
 lbp_df = outcomes_df[outcomes_df['Efficacy (%)'] > 0].copy()
 
-# Calculate reductions at 2 years
-baseline = outcomes_df[outcomes_df['Efficacy (%)'] == 0].iloc[0]
-
-results_by_time = []
-for sim in sims:
-    if sim.meta.efficacy > 0:
-        year_idx = sc.findfirst(sim.t.yearvec, 2025)
-
-        # 2 years (24 months) post-intervention
-        hiv_2y_cohort = np.sum(sim.results.cohort_tracker['new_hiv_infections'][year_idx:year_idx+24])
-        hiv_2y_pop = np.sum(sim.results.hiv.new_infections[year_idx:year_idx+24])
-
-        results_by_time.append({
-            'Efficacy (%)': int(sim.meta.efficacy * 100),
-            'Mean Duration (months)': sim.meta.duration,
-            'HIV 2y Cohort': hiv_2y_cohort,
-            'HIV 2y Population': hiv_2y_pop,
-        })
-
-# Get baseline values
-baseline_sim = [s for s in sims if s.meta.efficacy == 0][0]
-baseline_idx = sc.findfirst(baseline_sim.t.yearvec, 2025)
-baseline_hiv_2y_cohort = np.sum(baseline_sim.results.cohort_tracker['new_hiv_infections'][baseline_idx:baseline_idx+24])
-baseline_hiv_2y_pop = np.sum(baseline_sim.results.hiv.new_infections[baseline_idx:baseline_idx+24])
-
-# Calculate reductions
-for r in results_by_time:
-    r['HIV Reduction 2y Cohort (%)'] = (baseline_hiv_2y_cohort - r['HIV 2y Cohort']) / baseline_hiv_2y_cohort * 100 if baseline_hiv_2y_cohort > 0 else 0
-    r['HIV Reduction 2y Population (%)'] = (baseline_hiv_2y_pop - r['HIV 2y Population']) / baseline_hiv_2y_pop * 100 if baseline_hiv_2y_pop > 0 else 0
-
-time_df = pd.DataFrame(results_by_time)
-
-# Create pivot tables
-hiv_2y_cohort_pivot = time_df.pivot(index='Mean Duration (months)', columns='Efficacy (%)', values='HIV Reduction 2y Cohort (%)')
-hiv_2y_pop_pivot = time_df.pivot(index='Mean Duration (months)', columns='Efficacy (%)', values='HIV Reduction 2y Population (%)')
+# Create pivot tables directly from outcomes_df
+hiv_2y_cohort_pivot = lbp_df.pivot(index='Mean Duration (months)', columns='Efficacy (%)', values='HIV Reduction - Cohort (%)')
+hiv_2y_pop_pivot = lbp_df.pivot(index='Mean Duration (months)', columns='Efficacy (%)', values='HIV Reduction - Population (%)')
 
 # Create figure with two subplots
 fig, axes = plt.subplots(1, 2, figsize=(16, 6))
