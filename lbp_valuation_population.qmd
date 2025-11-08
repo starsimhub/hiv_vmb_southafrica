@@ -20,9 +20,12 @@ format:
     keep-tex: false
     code-fold: false
     echo: false
+    fig-pos: "H"
     include-in-header:
       text: |
         \usepackage{ragged2e}
+        \usepackage{float}
+        \floatplacement{figure}{H}
         \setlength{\emergencystretch}{3em}
         \setlength{\parindent}{0pt}
         \usepackage{enumitem}
@@ -343,7 +346,7 @@ outcomes_df.to_csv('results/lbp_population_valuation_outcomes.csv', index=False)
 
 ```{python}
 #| label: fig-cst-trajectories
-#| fig-cap: "CST prevalence trajectories (24 months post-LBP) for all LBP intervention scenarios"
+#| fig-cap: "CST prevalence trajectories for all LBP intervention scenarios"
 #| fig-width: 18
 #| fig-height: 6
 
@@ -373,7 +376,7 @@ for idx, (metric, title) in enumerate(prevalence_metrics):
     ax = axes[idx]
     for i, sim in enumerate(sims):
         simres = sim.results
-        t_start = sc.findfirst(sim.t.yearvec, sim.meta.intro_year)
+        t_start = sc.findfirst(sim.t.yearvec, sim.meta.intro_year-5)
         tvec = sim.t.yearvec[t_start:]
 
         # Use different styling for baseline vs LBP
@@ -792,15 +795,15 @@ for sim in sims:
 
 age_stratified_df = pd.DataFrame(age_stratified_results)
 
-# Display summary by age group
-print("HIV Infections by Age Group (2033-2050):")
-print("-" * 80)
-summary_cols = ['Label'] + [ag[0] for ag in age_groups]
-display_age_df = age_stratified_df[summary_cols].sort_values('Label').copy()
-# Format numbers with commas
-for age_label, _ in age_groups:
-    display_age_df[age_label] = display_age_df[age_label].apply(lambda x: f"{x:,}")
-display(display_age_df)
+# # Display summary by age group
+# print("HIV Infections by Age Group (2033-2050):")
+# print("-" * 80)
+# summary_cols = ['Label'] + [ag[0] for ag in age_groups]
+# display_age_df = age_stratified_df[summary_cols].sort_values('Label').copy()
+# # Format numbers with commas
+# for age_label, _ in age_groups:
+#     display_age_df[age_label] = display_age_df[age_label].apply(lambda x: f"{x:,}")
+# display(display_age_df)
 ```
 
 ```{python}
@@ -943,6 +946,7 @@ This section tests whether a very optimistic LBP scenario (80% efficacy, 18-mont
 
 ```{python}
 #| echo: false
+#| eval: false
 
 # Create optimistic test scenario
 optimistic_scenario = [{
