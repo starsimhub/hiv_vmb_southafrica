@@ -39,8 +39,16 @@ jupyter: hiv_vmb_venv
 
 ## Overview
 
-This analysis evaluates different LBP intervention scenarios for health impact valuation, examining the effects of varying key attributes of the LBP and conducting sensitivity analyses on critical model assumptions.
+This analysis evaluates different VMB-directed LBP intervention scenarios for health impact valuation, examining the effects of varying key attributes of the LBP and conducting sensitivity analyses on critical model assumptions.
 
+**What is the LBP and how does it work?**
+
+The Live Biotherapeutic Product (LBP) is a vaginal microbiome intervention designed to treat bacterial vaginosis (BV) by promoting transition to and maintenance of a protective Lactobacillus crispatus-dominated vaginal microbiome (Community State Type I, or CST I). The LBP is administered following standard metronidazole (Mtz) treatment for BV:
+
+- **Mechanism**: After Mtz clears BV, the LBP colonizes the vagina with beneficial Lactobacillus species that establish CST I
+- **Primary benefit**: CST I provides protection against HIV acquisition and reduces risk of preterm birth (PTB)
+- **Duration of effect**: The LBP effect persists for a variable duration (mean 6-18 months in scenarios analyzed), after which individuals may naturally maintain CST I permanently or revert to dysbiotic states
+- **Permanence**: If the LBP effect lasts beyond a duration threshold (12 months baseline), it can lead to permanent CST I establishment
 
 **Key objectives:**
 
@@ -67,7 +75,8 @@ This analysis evaluates different LBP intervention scenarios for health impact v
 
 - **Duration Threshold Sensitivity**: 120 months vs 12 months (baseline)
 - **Stability Sensitivity**: 1.0 (no stability benefit) vs 0.1 (baseline)
-- **Total additional scenarios**: 18 sensitivity simulations (9 per analysis)
+- **Introduction Year Sensitivity**: 2033 vs 2040 introduction year for the optimal LBP scenario (80% efficacy, 18m duration), quantifying the cost of a 7-year delay
+- **Total additional scenarios**: 18 sensitivity simulations (9 per duration threshold + 9 per stability) + 2 introduction year comparison scenarios
 
 **Simulation Settings:**
 
@@ -753,6 +762,150 @@ for col in ['Mtz General', 'Mtz Prenatal', 'LBP', 'Total Treatments']:
 display(display_df)
 
 ```
+
+### Number Needed to Treat (NNT)
+
+This section calculates the number of treatments (Mtz + LBP) needed to avert one HIV infection and one PTB, comparing each scenario to the no-LBP baseline.
+
+```{python}
+#| echo: false
+
+# Load outcomes data
+outcomes_df = pd.read_csv('results/lbp_population_valuation_outcomes.csv')
+
+# Get baseline values
+baseline = outcomes_df[outcomes_df['Efficacy (%)'] == 0].iloc[0]
+baseline_hiv = baseline['Total HIV Infections']
+baseline_ptb = baseline['Total PTBs']
+
+# Calculate NNT for each scenario
+nnt_results = []
+for idx, row in outcomes_df.iterrows():
+    if row['Efficacy (%)'] == 0:
+        continue  # Skip baseline
+
+    # Get treatment count for this scenario from treatment_df
+    scenario_total_treatments = treatment_df[treatment_df['Label'] == row['Label']]['Total Treatments'].values[0]
+
+    # Calculate infections/PTBs averted
+    hiv_averted = baseline_hiv - row['Total HIV Infections']
+    ptb_averted = baseline_ptb - row['Total PTBs']
+
+    # Calculate NNT (treatments per case averted)
+    nnt_hiv = scenario_total_treatments / hiv_averted if hiv_averted > 0 else float('inf')
+    nnt_ptb = scenario_total_treatments / ptb_averted if ptb_averted > 0 else float('inf')
+
+    nnt_results.append({
+        'Label': row['Label'],
+        'Efficacy (%)': int(row['Efficacy (%)']),
+        'Duration (months)': int(row['Mean Duration (months)']),
+        'Total Treatments': int(scenario_total_treatments),
+        'HIV Averted': int(hiv_averted),
+        'PTB Averted': int(ptb_averted),
+        'NNT for HIV': round(nnt_hiv, 1),
+        'NNT for PTB': round(nnt_ptb, 1),
+    })
+
+nnt_df = pd.DataFrame(nnt_results)
+# Create display dataframe without Efficacy and Duration columns
+nnt_display_df = nnt_df[['Label', 'Total Treatments', 'HIV Averted', 'PTB Averted', 'NNT for HIV', 'NNT for PTB']].copy()
+
+# Format numbers with commas for display
+for col in ['Total Treatments', 'HIV Averted', 'PTB Averted']:
+    nnt_display_df[col] = nnt_display_df[col].apply(lambda x: f"{x:,}")
+for col in ['NNT for HIV', 'NNT for PTB']:
+    nnt_display_df[col] = nnt_display_df[col].apply(lambda x: f"{x:,.1f}")
+
+print("\nNumber Needed to Treat: Total treatments (Mtz + LBP) required to avert one outcome")
+print("="*100)
+display(nnt_display_df)
+```
+
+```{python}
+#| label: fig-nnt-comparison
+#| fig-cap: "Number Needed to Treat (NNT) comparison across scenarios"
+#| fig-width: 14
+#| fig-height: 6
+
+# Create grouped bar chart using unformatted nnt_df
+fig, axes = plt.subplots(1, 2, figsize=(14, 6))
+
+# Color map for efficacy levels
+color_map = {50: '#d62728', 65: '#2ca02c', 80: '#1f77b4'}
+
+# NNT for HIV
+ax = axes[0]
+efficacy_groups = nnt_df.groupby('Efficacy (%)')
+x_labels = []
+x_pos = []
+colors = []
+values = []
+
+pos = 0
+for eff, group in efficacy_groups:
+    for _, row in group.sort_values('Duration (months)').iterrows():
+        values.append(row['NNT for HIV'])
+        colors.append(color_map[eff])
+        x_labels.append(f"{int(row['Duration (months)'])}m")
+        x_pos.append(pos)
+        pos += 1
+    pos += 0.5  # Gap between efficacy groups
+
+ax.bar(x_pos, values, color=colors, alpha=0.7, edgecolor='black')
+ax.set_title('NNT for HIV Infections', fontsize=13, fontweight='bold')
+ax.set_ylabel('Treatments per HIV Infection Averted', fontsize=10)
+ax.set_xlabel('Duration', fontsize=10)
+ax.set_xticks(x_pos)
+ax.set_xticklabels(x_labels, rotation=0, ha='center', fontsize=9)
+ax.grid(axis='y', alpha=0.3)
+
+# Add value labels on bars
+for i, (x, v) in enumerate(zip(x_pos, values)):
+    ax.text(x, v, f'{v:,.0f}', ha='center', va='bottom', fontsize=8)
+
+# NNT for PTB
+ax = axes[1]
+values = []
+pos = 0
+for eff, group in efficacy_groups:
+    for _, row in group.sort_values('Duration (months)').iterrows():
+        values.append(row['NNT for PTB'])
+        pos += 1
+    pos += 0.5
+
+ax.bar(x_pos, values, color=colors, alpha=0.7, edgecolor='black')
+ax.set_title('NNT for Preterm Births', fontsize=13, fontweight='bold')
+ax.set_ylabel('Treatments per PTB Averted', fontsize=10)
+ax.set_xlabel('Duration', fontsize=10)
+ax.set_xticks(x_pos)
+ax.set_xticklabels(x_labels, rotation=0, ha='center', fontsize=9)
+ax.grid(axis='y', alpha=0.3)
+
+# Add value labels on bars
+for i, (x, v) in enumerate(zip(x_pos, values)):
+    ax.text(x, v, f'{v:,.0f}', ha='center', va='bottom', fontsize=8)
+
+# Add efficacy legend
+from matplotlib.patches import Patch
+legend_elements = [
+    Patch(facecolor='#d62728', label='50% Efficacy', alpha=0.7),
+    Patch(facecolor='#2ca02c', label='65% Efficacy', alpha=0.7),
+    Patch(facecolor='#1f77b4', label='80% Efficacy', alpha=0.7)
+]
+fig.legend(handles=legend_elements, loc='upper center', bbox_to_anchor=(0.5, 0.98),
+           ncol=3, fontsize=10, frameon=True)
+
+plt.tight_layout()
+plt.subplots_adjust(top=0.88)
+plt.savefig('results/lbp_nnt_comparison.png', dpi=150, bbox_inches='tight')
+plt.show()
+```
+
+**Key Insights:**
+
+- **NNT for HIV**: The number of treatments (Mtz + LBP) needed to avert one HIV infection ranges across scenarios, with longer durations generally requiring fewer treatments per HIV infection averted
+- **NNT for PTB**: The number of treatments needed to avert one preterm birth, which is more directly influenced by efficacy than duration
+- **Lower NNT is better**: A lower number indicates greater efficiency - fewer treatments needed per case averted
 
 ### Age-Stratified HIV Infections
 
@@ -1527,6 +1680,141 @@ plt.show()
 - **PTB impact is MORE sensitive to stability than HIV impact**: This contrasts with threshold sensitivity where PTB was much less affected, suggesting that stability of CST I state matters more for pregnancy outcomes than the initial duration requirement
 - **Impact loss increases with longer mean durations**: Longer durations amplify the importance of stability in maintaining CST I over time, as individuals remain in the LBP-induced state longer and face greater cumulative risk of reversion without the stability benefit
 - The stability parameter has substantial effects across all scenarios, with greater impact loss at high efficacy/long duration combinations, highlighting the critical importance of achieving stable CST I establishment for maximizing long-term health benefits
+
+## Introduction Year Sensitivity
+
+This analysis examines how delaying LBP introduction from 2033 (baseline) to 2040 affects the absolute number of health outcomes averted. We focus on the optimal scenario (80% efficacy, 18-month duration) to understand the opportunity cost of delayed implementation.
+
+```{python}
+#| echo: false
+
+# Define introduction year sensitivity scenarios (optimal LBP only)
+intro_year_scenarios = []
+for intro_year in [2033, 2040]:
+    intro_year_scenarios.append({
+        'efficacy': 0.8,
+        'duration': 18,
+        'duration_std': scenario_params.duration_std,
+        'duration_threshold': scenario_params.duration_threshold,
+        'stability': scenario_params.stability,
+        'intro_year': intro_year,
+    })
+
+# Run simulations
+INTRO_YEAR_RESULTS_FILE = "results/lbp_intro_year_sensitivity_results.obj"
+RUN_INTRO_YEAR = False
+
+if RUN_INTRO_YEAR or not os.path.exists(INTRO_YEAR_RESULTS_FILE):
+    intro_year_sims = create_lbp_valuation_sims(calib_pars, intro_year_scenarios, n_agents=100e3)
+    ss.parallel(intro_year_sims)
+
+    intro_year_extracted_results = []
+    for sim in intro_year_sims:
+        # Skip the baseline (No LBP) scenario
+        if sim.meta.efficacy == 0:
+            continue
+
+        simres = sim.to_df(resample="year", use_years=True, sep="_")
+        year_idx = sc.findfirst(simres.timevec, sim.meta.intro_year)
+        result_dict = {
+            'label': sim.label,
+            'meta': {
+                'efficacy': sim.meta.efficacy,
+                'duration': sim.meta.duration,
+                'intro_year': sim.meta.intro_year,
+            },
+            'year_idx_intervention': year_idx,
+            'yearvec': simres.timevec,
+            'new_hiv_infections': simres.hiv_new_infections,
+            'new_ptbs': simres.pregnancy_ptbs,
+        }
+        intro_year_extracted_results.append(result_dict)
+    sc.saveobj(INTRO_YEAR_RESULTS_FILE, intro_year_extracted_results)
+else:
+    intro_year_extracted_results = sc.loadobj(INTRO_YEAR_RESULTS_FILE)
+    # Filter out baseline if it exists in cached results
+    intro_year_extracted_results = [r for r in intro_year_extracted_results if r['meta']['efficacy'] > 0]
+
+# Create result objects (should only have 2: 2035 and 2040)
+intro_year_sims = [SensitivitySimResult(r) for r in intro_year_extracted_results]
+print(f"Loaded {len(intro_year_sims)} scenarios: {[s.meta.intro_year for s in intro_year_sims]}")
+```
+
+```{python}
+#| echo: false
+
+# Get baseline (no LBP) values from main analysis
+baseline_2033_idx = sc.findfirst(baseline_sim.t.yearvec, 2033)
+baseline_2040_idx = sc.findfirst(baseline_sim.t.yearvec, 2040)
+
+baseline_hiv_2033 = np.sum(baseline_sim.results.new_hiv_infections[baseline_2033_idx:])
+baseline_ptb_2033 = np.sum(baseline_sim.results.new_ptbs[baseline_2033_idx:])
+baseline_hiv_2040 = np.sum(baseline_sim.results.new_hiv_infections[baseline_2040_idx:])
+baseline_ptb_2040 = np.sum(baseline_sim.results.new_ptbs[baseline_2040_idx:])
+
+# Calculate infections/PTBs averted for each introduction year
+intro_year_comparison = []
+for sim in intro_year_sims:
+    start_year = sim.meta.intro_year
+    year_idx = sc.findfirst(sim.t.yearvec, start_year)
+
+    total_hiv = np.sum(sim.results.new_hiv_infections[year_idx:])
+    total_ptb = np.sum(sim.results.new_ptbs[year_idx:])
+
+    # Compare to corresponding baseline period
+    if start_year == 2033:
+        baseline_hiv = baseline_hiv_2033
+        baseline_ptb = baseline_ptb_2033
+    else:
+        baseline_hiv = baseline_hiv_2040
+        baseline_ptb = baseline_ptb_2040
+
+    hiv_averted = baseline_hiv - total_hiv
+    ptb_averted = baseline_ptb - total_ptb
+
+    intro_year_comparison.append({
+        'Introduction Year': int(start_year),
+        'HIV Infections Averted': int(hiv_averted),
+        'PTB Averted': int(ptb_averted),
+        'HIV Reduction (%)': round(hiv_averted / baseline_hiv * 100, 2),
+        'PTB Reduction (%)': round(ptb_averted / baseline_ptb * 100, 2),
+    })
+
+intro_year_comp_df = pd.DataFrame(intro_year_comparison)
+# Sort by introduction year to ensure 2033 is first
+intro_year_comp_df = intro_year_comp_df.sort_values('Introduction Year').reset_index(drop=True)
+
+# Calculate the impact loss from delaying (2033 impact - 2040 impact)
+# Row 0 should be 2033, Row 1 should be 2040 after sorting
+delay_hiv_loss = intro_year_comp_df.loc[0, 'HIV Infections Averted'] - intro_year_comp_df.loc[1, 'HIV Infections Averted']
+delay_ptb_loss = intro_year_comp_df.loc[0, 'PTB Averted'] - intro_year_comp_df.loc[1, 'PTB Averted']
+
+# Create display version with formatted numbers
+intro_year_display_df = intro_year_comp_df.copy()
+for col in ['HIV Infections Averted', 'PTB Averted']:
+    intro_year_display_df[col] = intro_year_display_df[col].apply(lambda x: f"{x:,}")
+
+print("\nIntroduction Year Sensitivity: Optimal LBP Scenario (80% efficacy, 18m duration)")
+print("="*100)
+print(f"\nOutcomes averted (vs no LBP, from introduction year through 2050):")
+display(intro_year_display_df)
+
+print(f"\n{'='*100}")
+print(f"\nImpact LOST from 7-year delay (2033 vs 2040 introduction):")
+print(f"  • Additional {int(delay_hiv_loss):,} HIV infections that could have been prevented")
+print(f"    ({delay_hiv_loss/intro_year_comp_df.loc[0, 'HIV Infections Averted']*100:.1f}% reduction in total HIV impact)")
+print(f"  • Additional {int(delay_ptb_loss):,} preterm births that could have been prevented")
+print(f"    ({delay_ptb_loss/intro_year_comp_df.loc[0, 'PTB Averted']*100:.1f}% reduction in total PTB impact)")
+print(f"{'='*100}\n")
+```
+
+**Key Findings:**
+
+- **Significant opportunity cost of delay**: Delaying LBP introduction from 2033 to 2040 results in tens of thousands of additional HIV infections and preterm births that could have been prevented (see quantitative results above)
+
+- **Window of opportunity shrinks with delay**: Earlier introduction (2033) provides 17 years of impact through 2050, while delayed introduction (2040) provides only 10 years, resulting in substantially fewer cumulative health benefits despite similar percentage reductions
+
+- **Both outcomes equally affected by timing**: The 7-year delay reduces both HIV and PTB prevention proportionally, highlighting the importance of timely implementation for maximizing population health benefits
 
 ---
 
