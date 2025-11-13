@@ -122,8 +122,16 @@ scenario_params.intro_year = 2033
 ```{python}
 #| echo: false
 
-def create_lbp_valuation_sims(calib_pars, scenario_list, n_agents=100e3):
-    """Create LBP valuation simulations."""
+def create_lbp_valuation_sims(calib_pars, scenario_list, n_agents=100e3, bv_required=True):
+    """Create LBP valuation simulations.
+
+    Args:
+        calib_pars: Calibrated parameters
+        scenario_list: List of scenario dictionaries
+        n_agents: Number of agents to simulate
+        bv_required: If True (default), LBP is only given after MTZ treatment for BV.
+                     If False, LBP is also given to pregnant women with CST1/CST3 (no BV).
+    """
     sim_args = make_sim_components(
         n_agents=n_agents,
         verbose=-1,
@@ -132,8 +140,40 @@ def create_lbp_valuation_sims(calib_pars, scenario_list, n_agents=100e3):
         **calib_pars,
     )
     intro_year = scenario_list[0]['intro_year']
+
+    # Define eligibility function for CST4 pregnant women at month 3 of pregnancy
+    # This will be used by both baseline and LBP scenarios
+    pregnant_cst4_women = lambda sim: ss.uids(
+        np.intersect1d(
+            (sim.demographics.pregnancy.ti_pregnant == sim.ti - 3).uids,
+            sim.diseases.bv.cst4.uids
+        )
+    )
+
+    # Define eligibility function for pregnant women without BV (CST1 or CST3)
+    # This is used when bv_required=False
+    pregnant_not_cst4_women = lambda sim: ss.uids(
+        np.intersect1d(
+            (sim.demographics.pregnancy.ti_pregnant == sim.ti - 3).uids,
+            np.union1d(sim.diseases.bv.cst1.uids, sim.diseases.bv.cst3.uids)
+        )
+    )
+
+    # Create baseline simulation with prenatal MTZ for CST4 pregnant women
     sims = sc.autolist()
-    sim = ss.Sim(**sim_args)
+    sim_args_baseline = sc.dcp(sim_args)
+    mtz_prenatal_baseline = treat_BV(
+        name="prenatal mtz",
+        eligibility=pregnant_cst4_women,
+        pars=sc.mergedicts(
+            calib_pars["mtz_pars"],
+            sc.objdict(start_year=intro_year,
+            p_seek_care=ss.bernoulli(p=0.72)), # Using ANC syphilis screened and treated as a proxy (from LS)
+        ),
+        **time_units,
+    )
+    sim_args_baseline["interventions"] += [mtz_prenatal_baseline]
+    sim = ss.Sim(**sim_args_baseline)
     sim.label = "No LBP"
     sim.meta = sc.objdict(efficacy=0, duration=0, stability=1.0, intro_year=intro_year)
     sims.append(sim)
@@ -146,15 +186,10 @@ def create_lbp_valuation_sims(calib_pars, scenario_list, n_agents=100e3):
         stability = scenario['stability']
         intro_year = scenario['intro_year']
 
-        # Define eligibility functions
-        # Women who are in month 3 of pregnancy
-        pregnant_women = lambda sim: (
-            (sim.demographics.pregnancy.ti_pregnant == sim.ti - 3)
-        ).uids
-
+        # Use the same prenatal MTZ eligibility function for CST4 pregnant women
         mtz_prenatal = treat_BV(
             name="prenatal mtz",
-            eligibility=pregnant_women,
+            eligibility=pregnant_cst4_women,
             pars=sc.mergedicts(
                 calib_pars["mtz_pars"],
                 sc.objdict(start_year=intro_year,
@@ -172,6 +207,7 @@ def create_lbp_valuation_sims(calib_pars, scenario_list, n_agents=100e3):
             to_treat_general(sim)
         ]))
 
+        # LBP for women who received MTZ treatment (standard pathway)
         lbp = lbp_treatment(
             pars=sc.objdict(
                 start_year=intro_year,
@@ -191,9 +227,32 @@ def create_lbp_valuation_sims(calib_pars, scenario_list, n_agents=100e3):
 
         sim_args_copy = sc.dcp(sim_args)
         sim_args_copy["interventions"] += [lbp_copy, mtz_prenatal]
+
+        # If bv_required=False, add additional LBP intervention for pregnant women without BV
+        if not bv_required:
+            lbp_pregnant_no_bv = lbp_treatment(
+                pars=sc.objdict(
+                    start_year=intro_year,
+                    p_seek_care=ss.bernoulli(p=0.72),  # Same coverage as prenatal screening
+                ),
+                eligibility=pregnant_not_cst4_women,
+                name="lbp_prenatal_no_bv",
+            )
+
+            lbp_pregnant_no_bv_copy = sc.dcp(lbp_pregnant_no_bv)
+            lbp_pregnant_no_bv_copy.pars["tx_effectiveness"]["durable_cst3"] = efficacy
+            lbp_pregnant_no_bv_copy.pars["duration_threshold"] = ss.months(duration_threshold)
+            lbp_pregnant_no_bv_copy.pars["baseline_dur_durable_cst_change"] = ss.lognorm_ex(
+                    mean=duration, std=duration_std, unit="months", strict=False
+                )
+            lbp_pregnant_no_bv_copy.pars["rr_durable_cst1"] = stability
+
+            sim_args_copy["interventions"] += [lbp_pregnant_no_bv_copy]
+
         sim = ss.Sim(**sim_args_copy)
-        sim.label = f"Eff={int(efficacy*100)}%, Mean Dur={duration}m"
-        sim.meta = sc.objdict(efficacy=efficacy, duration=duration, stability=stability, intro_year=intro_year)
+        label_suffix = " +Prenatal" if not bv_required else ""
+        sim.label = f"Eff={int(efficacy*100)}%, Mean Dur={duration}m{label_suffix}"
+        sim.meta = sc.objdict(efficacy=efficacy, duration=duration, stability=stability, intro_year=intro_year, bv_required=bv_required)
         sims.append(sim)
 
     return sims
@@ -245,6 +304,7 @@ if RUN_SIMS or not os.path.exists(RESULTS_FILE):
             'cst3_prevalence': simres.bv_cst3_prevalence,
             'cst4_prevalence': simres.bv_cst4_prevalence,
             'new_symptomatic': simres.bv_new_symptomatic_bv,
+            # Overall HIV infections
             'new_hiv_infections': simres.hiv_new_infections,
             'new_hiv_infections_0_15': simres.hiv_new_infections_0_15,
             'new_hiv_infections_15_20': simres.hiv_new_infections_15_20,
@@ -254,6 +314,26 @@ if RUN_SIMS or not os.path.exists(RESULTS_FILE):
             'new_hiv_infections_35_50': simres.hiv_new_infections_35_50,
             'new_hiv_infections_50_65': simres.hiv_new_infections_50_65,
             'new_hiv_infections_65_100': simres.hiv_new_infections_65_100,
+            # Female HIV infections
+            'new_hiv_infections_f': simres.hiv_new_infections_f,
+            'new_hiv_infections_f_0_15': simres.hiv_new_infections_f_0_15,
+            'new_hiv_infections_f_15_20': simres.hiv_new_infections_f_15_20,
+            'new_hiv_infections_f_20_25': simres.hiv_new_infections_f_20_25,
+            'new_hiv_infections_f_25_30': simres.hiv_new_infections_f_25_30,
+            'new_hiv_infections_f_30_35': simres.hiv_new_infections_f_30_35,
+            'new_hiv_infections_f_35_50': simres.hiv_new_infections_f_35_50,
+            'new_hiv_infections_f_50_65': simres.hiv_new_infections_f_50_65,
+            'new_hiv_infections_f_65_100': simres.hiv_new_infections_f_65_100,
+            # Male HIV infections
+            'new_hiv_infections_m': simres.hiv_new_infections_m,
+            'new_hiv_infections_m_0_15': simres.hiv_new_infections_m_0_15,
+            'new_hiv_infections_m_15_20': simres.hiv_new_infections_m_15_20,
+            'new_hiv_infections_m_20_25': simres.hiv_new_infections_m_20_25,
+            'new_hiv_infections_m_25_30': simres.hiv_new_infections_m_25_30,
+            'new_hiv_infections_m_30_35': simres.hiv_new_infections_m_30_35,
+            'new_hiv_infections_m_35_50': simres.hiv_new_infections_m_35_50,
+            'new_hiv_infections_m_50_65': simres.hiv_new_infections_m_50_65,
+            'new_hiv_infections_m_65_100': simres.hiv_new_infections_m_65_100,
             'new_ptbs': simres.pregnancy_ptbs,
             'new_deliveries': simres.pregnancy_deliveries,
             'mtz_treatments': simres.mtz_new_treated,
@@ -283,6 +363,7 @@ class SimResult:
             cst3_prevalence=result_dict['cst3_prevalence'],
             cst4_prevalence=result_dict['cst4_prevalence'],
             new_symptomatic=result_dict['new_symptomatic'],
+            # Overall HIV infections
             new_hiv_infections=result_dict['new_hiv_infections'],
             new_hiv_infections_0_15=result_dict['new_hiv_infections_0_15'],
             new_hiv_infections_15_20=result_dict['new_hiv_infections_15_20'],
@@ -292,6 +373,26 @@ class SimResult:
             new_hiv_infections_35_50=result_dict['new_hiv_infections_35_50'],
             new_hiv_infections_50_65=result_dict['new_hiv_infections_50_65'],
             new_hiv_infections_65_100=result_dict['new_hiv_infections_65_100'],
+            # Female HIV infections
+            new_hiv_infections_f=result_dict['new_hiv_infections_f'],
+            new_hiv_infections_f_0_15=result_dict['new_hiv_infections_f_0_15'],
+            new_hiv_infections_f_15_20=result_dict['new_hiv_infections_f_15_20'],
+            new_hiv_infections_f_20_25=result_dict['new_hiv_infections_f_20_25'],
+            new_hiv_infections_f_25_30=result_dict['new_hiv_infections_f_25_30'],
+            new_hiv_infections_f_30_35=result_dict['new_hiv_infections_f_30_35'],
+            new_hiv_infections_f_35_50=result_dict['new_hiv_infections_f_35_50'],
+            new_hiv_infections_f_50_65=result_dict['new_hiv_infections_f_50_65'],
+            new_hiv_infections_f_65_100=result_dict['new_hiv_infections_f_65_100'],
+            # Male HIV infections
+            new_hiv_infections_m=result_dict['new_hiv_infections_m'],
+            new_hiv_infections_m_0_15=result_dict['new_hiv_infections_m_0_15'],
+            new_hiv_infections_m_15_20=result_dict['new_hiv_infections_m_15_20'],
+            new_hiv_infections_m_20_25=result_dict['new_hiv_infections_m_20_25'],
+            new_hiv_infections_m_25_30=result_dict['new_hiv_infections_m_25_30'],
+            new_hiv_infections_m_30_35=result_dict['new_hiv_infections_m_30_35'],
+            new_hiv_infections_m_35_50=result_dict['new_hiv_infections_m_35_50'],
+            new_hiv_infections_m_50_65=result_dict['new_hiv_infections_m_50_65'],
+            new_hiv_infections_m_65_100=result_dict['new_hiv_infections_m_65_100'],
             new_ptbs=result_dict['new_ptbs'],
             new_deliveries=result_dict['new_deliveries'],
             mtz_treatments=result_dict['mtz_treatments'],
@@ -587,6 +688,116 @@ ax.set_ylabel('Cumulative PTBs', fontsize=12)
 
 plt.tight_layout()
 plt.savefig('results/lbp_population_valuation_hiv_ptb_trajectories.png', dpi=150, bbox_inches='tight')
+plt.show()
+```
+
+### HIV Incidence Over Time (Annual New Infections)
+
+```{python}
+#| label: fig-hiv-incidence-timeseries
+#| fig-cap: "Annual HIV incidence over time (2000-2050) for all scenarios"
+#| fig-width: 14
+#| fig-height: 7
+
+# Plot annual HIV infections over time for all scenarios starting from 2000
+fig, ax = plt.subplots(1, 1, figsize=(14, 7))
+
+# Define color mapping for efficacy levels
+efficacy_colors = {
+    0.5: '#d62728',   # Red for 50%
+    0.65: '#2ca02c',  # Green for 65%
+    0.8: '#1f77b4'    # Blue for 80%
+}
+
+# Define line style mapping for durations
+duration_styles = {
+    6: ':',    # Dotted for 6 months
+    12: '--',  # Dashed for 12 months
+    18: '-'    # Solid for 18 months
+}
+
+# Plot each scenario
+for i, sim in enumerate(sims):
+    simres = sim.results
+    # Start from 2000
+    t_start = sc.findfirst(sim.t.yearvec, 2000)
+    tvec = sim.t.yearvec[t_start:]
+
+    # Get annual new HIV infections
+    hiv_annual = simres.new_hiv_infections[t_start:]
+
+    # Use different styling for baseline vs LBP
+    if sim.meta.efficacy == 0:
+        color = 'black'
+        linestyle = '-'
+        linewidth = 3
+        alpha = 1.0
+        label = sim.label
+        zorder = 10  # Plot baseline on top
+    else:
+        color = efficacy_colors[sim.meta.efficacy]
+        linestyle = duration_styles[sim.meta.duration]
+        linewidth = 2
+        alpha = 0.7
+        label = sim.label
+        zorder = 5
+
+    ax.plot(
+        tvec,
+        hiv_annual,
+        label=label,
+        color=color,
+        linewidth=linewidth,
+        linestyle=linestyle,
+        alpha=alpha,
+        zorder=zorder,
+    )
+
+# Add vertical line at intervention start year
+intro_year = sims[0].meta.intro_year
+ax.axvline(intro_year, color='gray', linestyle=':', linewidth=2, alpha=0.5,
+           label=f'LBP Introduction ({intro_year})')
+
+ax.set_title('Annual HIV Incidence Over Time (2000-2050)', fontsize=14, fontweight='bold')
+ax.set_xlabel('Year', fontsize=12)
+ax.set_ylabel('Annual New HIV Infections', fontsize=12)
+ax.grid(True, alpha=0.3)
+ax.set_xlim(2000, 2050)
+
+# Create custom legend with three sections
+from matplotlib.lines import Line2D
+
+# Efficacy legend (colors)
+efficacy_handles = [
+    Line2D([0], [0], color='#d62728', linewidth=2, label='50% efficacy'),
+    Line2D([0], [0], color='#2ca02c', linewidth=2, label='65% efficacy'),
+    Line2D([0], [0], color='#1f77b4', linewidth=2, label='80% efficacy'),
+]
+
+# Duration legend (line styles)
+duration_handles = [
+    Line2D([0], [0], color='black', linewidth=2, linestyle=':', label='6 month duration'),
+    Line2D([0], [0], color='black', linewidth=2, linestyle='--', label='12 month duration'),
+    Line2D([0], [0], color='black', linewidth=2, linestyle='-', label='18 month duration'),
+]
+
+# Baseline legend
+baseline_handles = [
+    Line2D([0], [0], color='black', linewidth=3, linestyle='-', label='No LBP (baseline)'),
+    Line2D([0], [0], color='gray', linewidth=2, linestyle=':', label=f'LBP Introduction ({intro_year})'),
+]
+
+# Create three separate legends
+leg1 = ax.legend(handles=duration_handles, loc='upper right', fontsize=9, title='Duration', title_fontsize=10)
+leg2 = ax.legend(handles=efficacy_handles, loc='upper left', fontsize=9, title='Efficacy', title_fontsize=10)
+leg3 = ax.legend(handles=baseline_handles, loc='center right', fontsize=9)
+
+# Add the first two legends back to the plot
+ax.add_artist(leg1)
+ax.add_artist(leg2)
+
+plt.tight_layout()
+plt.savefig('results/lbp_hiv_incidence_timeseries.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -912,7 +1123,7 @@ plt.show()
 ```{python}
 #| echo: false
 
-# Define age groups
+# Define age groups - overall and female-specific
 age_groups = [
     ('0-15', 'new_hiv_infections_0_15'),
     ('15-20', 'new_hiv_infections_15_20'),
@@ -922,6 +1133,28 @@ age_groups = [
     ('35-50', 'new_hiv_infections_35_50'),
     ('50-65', 'new_hiv_infections_50_65'),
     ('65+', 'new_hiv_infections_65_100')
+]
+
+age_groups_female = [
+    ('0-15', 'new_hiv_infections_f_0_15'),
+    ('15-20', 'new_hiv_infections_f_15_20'),
+    ('20-25', 'new_hiv_infections_f_20_25'),
+    ('25-30', 'new_hiv_infections_f_25_30'),
+    ('30-35', 'new_hiv_infections_f_30_35'),
+    ('35-50', 'new_hiv_infections_f_35_50'),
+    ('50-65', 'new_hiv_infections_f_50_65'),
+    ('65+', 'new_hiv_infections_f_65_100')
+]
+
+age_groups_male = [
+    ('0-15', 'new_hiv_infections_m_0_15'),
+    ('15-20', 'new_hiv_infections_m_15_20'),
+    ('20-25', 'new_hiv_infections_m_20_25'),
+    ('25-30', 'new_hiv_infections_m_25_30'),
+    ('30-35', 'new_hiv_infections_m_30_35'),
+    ('35-50', 'new_hiv_infections_m_35_50'),
+    ('50-65', 'new_hiv_infections_m_50_65'),
+    ('65+', 'new_hiv_infections_m_65_100')
 ]
 
 # Get baseline simulation
@@ -1027,14 +1260,14 @@ plt.savefig('results/lbp_age_stratified_hiv.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
-<!-- ```{python}
+```{python}
 #| label: fig-age-stratified-timeseries
 #| fig-cap: "Time series of HIV infections averted by age group (Baseline - LBP)"
 #| fig-width: 18
 #| fig-height: 12
 
-# Create subplots for all age groups
-fig, axes = plt.subplots(2, 4, figsize=(18, 12))
+# Create subplots for all age groups with shared y-axis
+fig, axes = plt.subplots(2, 4, figsize=(18, 12), sharey=True)
 axes = axes.flatten()
 
 years = baseline_sim.t.yearvec
@@ -1091,222 +1324,71 @@ plt.tight_layout()
 plt.savefig('results/lbp_age_stratified_timeseries.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
--->
-
-<!-- ### Optimistic Scenario Test: Age-Stratified HIV Impact
-
-This section tests whether a very optimistic LBP scenario (80% efficacy, 18-month mean duration, 1-month threshold) achieves positive HIV impact across all age groups.
 
 ```{python}
-#| echo: false
-#| eval: false
+#| label: fig-age-stratified-timeseries-female
+#| fig-cap: "Time series of HIV infections averted by age group - FEMALES ONLY (Baseline - LBP)"
+#| fig-width: 18
+#| fig-height: 12
 
-# Create optimistic test scenario
-optimistic_scenario = [{
-    'efficacy': 0.8,
-    'duration': 18,
-    'duration_std': scenario_params.duration_std,
-    'duration_threshold': 1,  # Very lenient: 1 month
-    'stability': scenario_params.stability,  # Keep baseline stability
-    'intro_year': scenario_params.intro_year,
-}]
-
-print("\n" + "="*80)
-print("OPTIMISTIC SCENARIO TEST - DIAGNOSTIC OUTPUT")
-print("="*80)
-print(f"\nOptimistic scenario parameters:")
-print(f"  Efficacy: {optimistic_scenario[0]['efficacy']*100}%")
-print(f"  Duration (mean): {optimistic_scenario[0]['duration']} months")
-print(f"  Duration (std): {optimistic_scenario[0]['duration_std']} months")
-print(f"  Duration threshold: {optimistic_scenario[0]['duration_threshold']} months")
-print(f"  Stability: {optimistic_scenario[0]['stability']}")
-
-# Run simulation
-OPTIMISTIC_TEST_FILE = "results/lbp_optimistic_test_results.obj"
-RUN_OPTIMISTIC_TEST = False
-
-if RUN_OPTIMISTIC_TEST or not os.path.exists(OPTIMISTIC_TEST_FILE):
-    print(f"\n[RUNNING NEW SIMULATIONS - results will be saved to {OPTIMISTIC_TEST_FILE}]")
-    optimistic_sims = create_lbp_valuation_sims(calib_pars, optimistic_scenario, n_agents=100e3)
-
-    # Run both sims: baseline (no LBP) and optimistic LBP scenario
-    print(f"  Created {len(optimistic_sims)} sims: {[s.label for s in optimistic_sims]}")
-    print(f"  Running both baseline and optimistic scenarios...")
-    ss.parallel(optimistic_sims)
-
-    # Extract results from both sims
-    optimistic_extracted_results = []
-    for sim in optimistic_sims:
-        print(f"  Extracting results from: {sim.label}")
-        simres = sim.to_df(resample="year", use_years=True, sep="_")
-        year_idx = sc.findfirst(simres.timevec, sim.meta.intro_year)
-        result_dict = {
-            'label': sim.label,
-            'meta': {
-                'efficacy': sim.meta.efficacy,
-                'duration': sim.meta.duration,
-                'stability': sim.meta.stability,
-                'intro_year': sim.meta.intro_year,
-            },
-            'year_idx_intervention': year_idx,
-            'yearvec': simres.timevec,
-            'new_hiv_infections': simres.hiv_new_infections,
-            'new_hiv_infections_0_15': simres.hiv_new_infections_0_15,
-            'new_hiv_infections_15_20': simres.hiv_new_infections_15_20,
-            'new_hiv_infections_20_25': simres.hiv_new_infections_20_25,
-            'new_hiv_infections_25_30': simres.hiv_new_infections_25_30,
-            'new_hiv_infections_30_35': simres.hiv_new_infections_30_35,
-            'new_hiv_infections_35_50': simres.hiv_new_infections_35_50,
-            'new_hiv_infections_50_65': simres.hiv_new_infections_50_65,
-            'new_hiv_infections_65_100': simres.hiv_new_infections_65_100,
-            'lbp_treatments': simres.lbp_new_treated if 'lbp' in sim.interventions else None,
-        }
-        optimistic_extracted_results.append(result_dict)
-    sc.saveobj(OPTIMISTIC_TEST_FILE, optimistic_extracted_results)
-    print(f"[Simulations completed and saved]")
-else:
-    print(f"\n[LOADING CACHED RESULTS from {OPTIMISTIC_TEST_FILE}]")
-    optimistic_extracted_results = sc.loadobj(OPTIMISTIC_TEST_FILE)
-
-# Create result objects
-class OptimisticSimResult:
-    def __init__(self, result_dict):
-        self.label = result_dict['label']
-        self.meta = sc.objdict(result_dict['meta'])
-        self.t = sc.objdict(yearvec=result_dict['yearvec'])
-        self.results = sc.objdict(
-            new_hiv_infections=result_dict['new_hiv_infections'],
-            new_hiv_infections_0_15=result_dict['new_hiv_infections_0_15'],
-            new_hiv_infections_15_20=result_dict['new_hiv_infections_15_20'],
-            new_hiv_infections_20_25=result_dict['new_hiv_infections_20_25'],
-            new_hiv_infections_25_30=result_dict['new_hiv_infections_25_30'],
-            new_hiv_infections_30_35=result_dict['new_hiv_infections_30_35'],
-            new_hiv_infections_35_50=result_dict['new_hiv_infections_35_50'],
-            new_hiv_infections_50_65=result_dict['new_hiv_infections_50_65'],
-            new_hiv_infections_65_100=result_dict['new_hiv_infections_65_100'],
-            lbp_treatments=result_dict['lbp_treatments'],
-        )
-
-# Create result objects for baseline and optimistic
-baseline_optimistic = OptimisticSimResult(optimistic_extracted_results[0])  # No LBP baseline
-optimistic_sim = OptimisticSimResult(optimistic_extracted_results[1])  # Optimistic LBP scenario
-
-# Diagnostic output
-print(f"\nBaseline sim metadata (NO LBP):")
-print(f"  Label: {baseline_optimistic.label}")
-print(f"  Efficacy: {baseline_optimistic.meta.efficacy*100}%")
-print(f"  Duration: {baseline_optimistic.meta.duration} months")
-print(f"  Stability: {baseline_optimistic.meta.stability}")
-
-print(f"\nOptimistic sim metadata:")
-print(f"  Label: {optimistic_sim.label}")
-print(f"  Efficacy: {optimistic_sim.meta.efficacy*100}%")
-print(f"  Duration: {optimistic_sim.meta.duration} months")
-print(f"  Stability: {optimistic_sim.meta.stability}")
-
-# Sample data comparison for one age group (15-20)
-year_idx_2035 = sc.findfirst(baseline_optimistic.t.yearvec, baseline_optimistic.meta.intro_year)
-baseline_sample = baseline_optimistic.results.new_hiv_infections_15_20[year_idx_2035:year_idx_2035+5]
-optimistic_sample = optimistic_sim.results.new_hiv_infections_15_20[year_idx_2035:year_idx_2035+5]
-
-print(f"\nSample data (Age 15-20, years 2035-2034):")
-print(f"  Baseline:   {baseline_sample}")
-print(f"  Optimistic: {optimistic_sample}")
-print(f"  Difference: {baseline_sample - optimistic_sample}")
-print(f"  Are arrays identical? {np.array_equal(baseline_sample, optimistic_sample)}")
-
-# Calculate total infections post-2035 for overall comparison
-baseline_total_all = np.sum(baseline_optimistic.results.new_hiv_infections[year_idx_2035:])
-optimistic_total_all = np.sum(optimistic_sim.results.new_hiv_infections[year_idx_2035:])
-print(f"\nTotal HIV infections (all ages, 2035-2050):")
-print(f"  Baseline:   {int(baseline_total_all):,}")
-print(f"  Optimistic: {int(optimistic_total_all):,}")
-print(f"  Averted:    {int(baseline_total_all - optimistic_total_all):,}")
-print(f"  Reduction:  {(baseline_total_all - optimistic_total_all)/baseline_total_all*100:.2f}%")
-
-# Check LBP treatment counts
-if optimistic_sim.results.lbp_treatments is not None:
-    optimistic_lbp_total = np.sum(optimistic_sim.results.lbp_treatments[year_idx_2035:])
-    print(f"\nLBP Treatments (2035-2050):")
-    print(f"  Optimistic scenario: {int(optimistic_lbp_total):,} treatments")
-    print(f"  Baseline (No LBP): 0 treatments")
-
-    if optimistic_lbp_total == 0:
-        print(f"\n  WARNING: No LBP treatments recorded! The intervention may not be active.")
-else:
-    print(f"\nWARNING: No LBP treatments recorded! The intervention may not be active.")
-
-print("="*80 + "\n")
-
-# Create subplots for all age groups
-fig, axes = plt.subplots(2, 4, figsize=(18, 12))
+# Create subplots for all age groups with shared y-axis - FEMALE ONLY
+fig, axes = plt.subplots(2, 4, figsize=(18, 12), sharey=True)
 axes = axes.flatten()
 
-years = baseline_optimistic.t.yearvec
-year_idx_2035 = sc.findfirst(baseline_optimistic.t.yearvec, baseline_optimistic.meta.intro_year)
+years = baseline_sim.t.yearvec
 
-# Calculate summary statistics
-summary_stats = []
+# Get LBP scenarios only
+lbp_sims = [s for s in sims if s.meta.efficacy > 0]
 
-# Plot each age group
-for idx, (age_label, age_field) in enumerate(age_groups):
+# Color map for efficacy levels
+color_map = {50: '#d62728', 65: '#2ca02c', 80: '#1f77b4'}
+# Line style map for duration levels
+linestyle_map = {6: '-', 12: '--', 18: ':'}
+
+# Plot each age group - FEMALE ONLY
+for idx, (age_label, age_field) in enumerate(age_groups_female):
     ax = axes[idx]
 
-    # Get baseline and optimistic time series from the newly run sims
-    baseline_ts = getattr(baseline_optimistic.results, age_field)
-    optimistic_ts = getattr(optimistic_sim.results, age_field)
-    infections_averted = baseline_ts - optimistic_ts
+    # Get baseline time series for this age group (females)
+    baseline_ts = getattr(baseline_sim.results, age_field)
 
-    # Calculate cumulative infections post-2035
-    baseline_total = np.sum(baseline_ts[year_idx_2035:])
-    optimistic_total = np.sum(optimistic_ts[year_idx_2035:])
-    total_averted = baseline_total - optimistic_total
-    pct_reduction = (total_averted / baseline_total * 100) if baseline_total > 0 else 0
+    # Plot each LBP scenario
+    for sim in lbp_sims:
+        scenario_ts = getattr(sim.results, age_field)
+        infections_averted = baseline_ts - scenario_ts
 
-    summary_stats.append({
-        'Age Group': age_label,
-        'Baseline': int(baseline_total),
-        'Optimistic': int(optimistic_total),
-        'Averted': int(total_averted),
-        'Reduction (%)': round(pct_reduction, 2)
-    })
+        eff = int(sim.meta.efficacy * 100)
+        dur = sim.meta.duration
 
-    # Plot infections averted over time
-    ax.plot(years, infections_averted, linewidth=2, color='#1f77b4', label='Optimistic')
+        label = f"{eff}%, {int(dur)}m"
+        ax.plot(years, infections_averted,
+                linewidth=1.5,
+                color=color_map[eff],
+                linestyle=linestyle_map[dur],
+                alpha=0.7,
+                label=label)
 
     # Reference lines
-    ax.axhline(0, color='red', linestyle='--', linewidth=1.5, alpha=0.7, label='No Effect')
-    ax.axvline(baseline_optimistic.meta.intro_year, color='gray', linestyle=':', linewidth=1, alpha=0.4)
+    ax.axhline(0, color='black', linestyle='-', linewidth=1, alpha=0.3)
+    ax.axvline(sim.meta.intro_year, color='gray', linestyle=':', linewidth=1, alpha=0.4)
 
     # Formatting
-    ax.set_title(f'Age {age_label}\n({pct_reduction:.1f}% reduction)',
-                 fontsize=11, fontweight='bold')
+    ax.set_title(f'Age {age_label} (Females)', fontsize=11, fontweight='bold')
     ax.set_xlabel('Year', fontsize=9)
     ax.set_ylabel('Infections Averted', fontsize=9)
     ax.grid(True, alpha=0.2)
-    ax.set_xlim(baseline_optimistic.meta.intro_year, 2050)
+    ax.set_xlim(sim.meta.intro_year, 2050)
 
+    # Add legend to first subplot only
     if idx == 0:
-        ax.legend(loc='upper left', fontsize=8)
+        ax.legend(loc='upper left', fontsize=6, ncol=3)
 
-plt.suptitle('Optimistic Scenario: Age-Stratified HIV Infections Averted\n(80% Efficacy, 18m Duration, 1m Threshold)',
+plt.suptitle('Age-Stratified HIV Infections Averted (Females Only): Time Series by LBP Scenario',
              fontsize=14, fontweight='bold')
 plt.tight_layout()
-plt.savefig('results/lbp_optimistic_age_stratified_timeseries.png', dpi=150, bbox_inches='tight')
+plt.savefig('results/lbp_age_stratified_timeseries_female.png', dpi=150, bbox_inches='tight')
 plt.show()
-
-# Display summary table
-print("\n" + "="*80)
-print("OPTIMISTIC SCENARIO: Age-Stratified HIV Impact Summary (2035-2050)")
-print("="*80)
-summary_df = pd.DataFrame(summary_stats)
-# Format numbers with commas
-for col in ['Baseline', 'Optimistic', 'Averted']:
-    summary_df[col] = summary_df[col].apply(lambda x: f"{x:,}")
-display(summary_df)
-print("\n" + "="*80)
 ```
--->
 
 ---
 
@@ -1972,6 +2054,233 @@ ax.set_title('Summary Statistics', fontsize=13, fontweight='bold', pad=20)
 
 plt.tight_layout()
 plt.savefig('results/lbp_population_valuation_duration_histogram.png', dpi=150, bbox_inches='tight')
+plt.show()
+```
+
+## Prenatal LBP (No BV Required) Sensitivity
+
+This analysis examines the impact of providing LBP to pregnant women who do not have BV (i.e., women with CST1 or CST3) in addition to the standard pathway of LBP after MTZ treatment. This tests whether expanding LBP access to pregnant women without requiring BV treatment first would provide additional health benefits.
+
+```{python}
+#| echo: false
+
+# Create scenarios for prenatal LBP sensitivity (bv_required=False)
+prenatal_lbp_scenarios = []
+for eff in scenario_params.efficacy_levels:
+    for dur in scenario_params.duration_levels:
+        prenatal_lbp_scenarios.append({
+            'efficacy': eff,
+            'duration': dur,
+            'duration_std': scenario_params.duration_std,
+            'duration_threshold': scenario_params.duration_threshold,
+            'stability': scenario_params.stability,
+            'intro_year': scenario_params.intro_year
+        })
+```
+
+```{python}
+#| echo: false
+
+RUN_PRENATAL_LBP_SENSITIVITY_SIMS = True
+PRENATAL_LBP_RESULTS_FILE = "results/lbp_prenatal_no_bv_sensitivity_results.obj"
+
+if RUN_PRENATAL_LBP_SENSITIVITY_SIMS or not os.path.exists(PRENATAL_LBP_RESULTS_FILE):
+    prenatal_lbp_sims = create_lbp_valuation_sims(calib_pars, prenatal_lbp_scenarios, n_agents=100e3, bv_required=False)
+    ss.parallel(prenatal_lbp_sims)
+
+    prenatal_lbp_extracted_results = []
+    for sim in prenatal_lbp_sims:
+        simres = sim.to_df(resample="year", use_years=True, sep="_")
+        year_idx = sc.findfirst(simres.timevec, sim.meta.intro_year)
+        result_dict = {
+            'label': sim.label,
+            'meta': {
+                'efficacy': sim.meta.efficacy,
+                'duration': sim.meta.duration,
+                'stability': sim.meta.stability,
+                'intro_year': sim.meta.intro_year,
+                'bv_required': sim.meta.bv_required,
+            },
+            'year_idx_intervention': year_idx,
+            'yearvec': simres.timevec,
+            'timevec': simres.timevec,
+            'cst1_prevalence': simres.bv_cst1_prevalence,
+            'cst3_prevalence': simres.bv_cst3_prevalence,
+            'cst4_prevalence': simres.bv_cst4_prevalence,
+            'new_symptomatic': simres.bv_new_symptomatic_bv,
+            # Overall HIV infections
+            'new_hiv_infections': simres.hiv_new_infections,
+            'new_hiv_infections_0_15': simres.hiv_new_infections_0_15,
+            'new_hiv_infections_15_20': simres.hiv_new_infections_15_20,
+            'new_hiv_infections_20_25': simres.hiv_new_infections_20_25,
+            'new_hiv_infections_25_30': simres.hiv_new_infections_25_30,
+            'new_hiv_infections_30_35': simres.hiv_new_infections_30_35,
+            'new_hiv_infections_35_50': simres.hiv_new_infections_35_50,
+            'new_hiv_infections_50_65': simres.hiv_new_infections_50_65,
+            'new_hiv_infections_65_100': simres.hiv_new_infections_65_100,
+            # Female HIV infections
+            'new_hiv_infections_f': simres.hiv_new_infections_f,
+            'new_hiv_infections_f_0_15': simres.hiv_new_infections_f_0_15,
+            'new_hiv_infections_f_15_20': simres.hiv_new_infections_f_15_20,
+            'new_hiv_infections_f_20_25': simres.hiv_new_infections_f_20_25,
+            'new_hiv_infections_f_25_30': simres.hiv_new_infections_f_25_30,
+            'new_hiv_infections_f_30_35': simres.hiv_new_infections_f_30_35,
+            'new_hiv_infections_f_35_50': simres.hiv_new_infections_f_35_50,
+            'new_hiv_infections_f_50_65': simres.hiv_new_infections_f_50_65,
+            'new_hiv_infections_f_65_100': simres.hiv_new_infections_f_65_100,
+            # Male HIV infections
+            'new_hiv_infections_m': simres.hiv_new_infections_m,
+            'new_hiv_infections_m_0_15': simres.hiv_new_infections_m_0_15,
+            'new_hiv_infections_m_15_20': simres.hiv_new_infections_m_15_20,
+            'new_hiv_infections_m_20_25': simres.hiv_new_infections_m_20_25,
+            'new_hiv_infections_m_25_30': simres.hiv_new_infections_m_25_30,
+            'new_hiv_infections_m_30_35': simres.hiv_new_infections_m_30_35,
+            'new_hiv_infections_m_35_50': simres.hiv_new_infections_m_35_50,
+            'new_hiv_infections_m_50_65': simres.hiv_new_infections_m_50_65,
+            'new_hiv_infections_m_65_100': simres.hiv_new_infections_m_65_100,
+            'new_ptbs': simres.pregnancy_ptbs,
+            'new_deliveries': simres.pregnancy_deliveries,
+            'mtz_treatments': simres.mtz_new_treated,
+            'mtz_coverage': simres.mtz_tx_coverage,
+            'mtz_treatments_pregnant': None,
+            'lbp_treatments': None,
+            'lbp_treatments_prenatal_no_bv': None
+        }
+        if 'lbp' in sim.interventions:
+            result_dict['mtz_treatments_pregnant'] = simres['prenatal mtz_new_treated']
+            result_dict['lbp_treatments'] = simres.lbp_new_treated
+            if 'lbp_prenatal_no_bv' in sim.interventions:
+                result_dict['lbp_treatments_prenatal_no_bv'] = simres.lbp_prenatal_no_bv_new_treated
+
+        prenatal_lbp_extracted_results.append(result_dict)
+    sc.saveobj(PRENATAL_LBP_RESULTS_FILE, prenatal_lbp_extracted_results)
+else:
+    prenatal_lbp_extracted_results = sc.loadobj(PRENATAL_LBP_RESULTS_FILE)
+
+# Reconstruct sims-like structure
+prenatal_lbp_results = []
+for result_dict in prenatal_lbp_extracted_results:
+    prenatal_lbp_results.append(SimResult(result_dict))
+```
+
+### Impact Comparison: Standard vs Prenatal LBP
+
+Compare health outcomes between standard LBP (BV required) and expanded prenatal LBP (no BV required).
+
+```{python}
+#| echo: false
+
+# Calculate differences between baseline results and prenatal LBP results
+# Match by efficacy and duration
+comparison_data = []
+
+for prenatal_result in prenatal_lbp_results:
+    if prenatal_result.label == "No LBP":
+        continue
+
+    # Find matching baseline result
+    baseline_match = None
+    for baseline_result in results:
+        if (baseline_result.meta.efficacy == prenatal_result.meta.efficacy and
+            baseline_result.meta.duration == prenatal_result.meta.duration and
+            baseline_result.label != "No LBP"):
+            baseline_match = baseline_result
+            break
+
+    if baseline_match:
+        year_idx = prenatal_result.year_idx_intervention
+
+        # Calculate cumulative outcomes from intervention year to end
+        baseline_hiv = np.sum(baseline_match.results.new_hiv_infections[year_idx:])
+        prenatal_hiv = np.sum(prenatal_result.results.new_hiv_infections[year_idx:])
+
+        baseline_ptb = np.sum(baseline_match.results.new_ptbs[year_idx:])
+        prenatal_ptb = np.sum(prenatal_result.results.new_ptbs[year_idx:])
+
+        # Calculate additional impact
+        additional_hiv_averted = baseline_hiv - prenatal_hiv
+        baseline_hiv_averted = baseline_hiv - np.sum(baseline.results.new_hiv_infections[year_idx:])
+
+        additional_ptb_averted = baseline_ptb - prenatal_ptb
+        baseline_ptb_averted = baseline_ptb - np.sum(baseline.results.new_ptbs[year_idx:])
+
+        comparison_data.append({
+            'Efficacy': f"{int(prenatal_result.meta.efficacy*100)}%",
+            'Duration': f"{prenatal_result.meta.duration}m",
+            'Baseline HIV Averted': int(baseline_hiv_averted),
+            'Prenatal HIV Averted': int(baseline_hiv - prenatal_hiv),
+            'Additional HIV Impact': int(additional_hiv_averted),
+            'Baseline PTB Averted': int(baseline_ptb_averted),
+            'Prenatal PTB Averted': int(baseline_ptb - prenatal_ptb),
+            'Additional PTB Impact': int(additional_ptb_averted),
+        })
+
+comparison_df = pd.DataFrame(comparison_data)
+print("\n" + "="*100)
+print("PRENATAL LBP SENSITIVITY: Additional Impact Beyond Standard LBP")
+print("="*100)
+print("\nComparison of cumulative outcomes (2033-2050):")
+display(comparison_df)
+print("\n" + "="*100)
+```
+
+```{python}
+#| label: fig-prenatal-lbp-hiv-comparison
+#| fig-cap: "HIV infections averted: Standard LBP vs Prenatal LBP (no BV required)"
+#| fig-width: 14
+#| fig-height: 8
+
+# Create comparison plot
+fig, axes = plt.subplots(2, 3, figsize=(14, 8))
+axes = axes.flatten()
+
+eff_levels = scenario_params.efficacy_levels
+dur_levels = scenario_params.duration_levels
+
+for idx, (eff, dur) in enumerate([(e, d) for e in eff_levels for d in dur_levels]):
+    ax = axes[idx]
+
+    # Find matching results
+    baseline_result = None
+    prenatal_result = None
+
+    for r in results:
+        if r.meta.efficacy == eff and r.meta.duration == dur and r.label != "No LBP":
+            baseline_result = r
+            break
+
+    for r in prenatal_lbp_results:
+        if r.meta.efficacy == eff and r.meta.duration == dur and r.label != "No LBP":
+            prenatal_result = r
+            break
+
+    if baseline_result and prenatal_result:
+        years = baseline_result.t.yearvec
+        year_idx = baseline_result.year_idx_intervention
+
+        # Calculate infections averted
+        baseline_infections_averted = baseline.results.new_hiv_infections - baseline_result.results.new_hiv_infections
+        prenatal_infections_averted = baseline.results.new_hiv_infections - prenatal_result.results.new_hiv_infections
+
+        ax.plot(years, baseline_infections_averted, linewidth=2, label='Standard LBP', color='#1f77b4')
+        ax.plot(years, prenatal_infections_averted, linewidth=2, label='Prenatal LBP', color='#ff7f0e')
+
+        ax.axhline(0, color='gray', linestyle='--', linewidth=1, alpha=0.5)
+        ax.axvline(year_idx, color='gray', linestyle=':', linewidth=1, alpha=0.4)
+
+        ax.set_title(f'Eff={int(eff*100)}%, Dur={dur}m', fontsize=10, fontweight='bold')
+        ax.set_xlabel('Year', fontsize=9)
+        ax.set_ylabel('HIV Infections Averted', fontsize=9)
+        ax.grid(True, alpha=0.2)
+        ax.set_xlim(scenario_params.intro_year, 2050)
+
+        if idx == 0:
+            ax.legend(loc='upper left', fontsize=8)
+
+plt.suptitle('Prenatal LBP Sensitivity: HIV Impact Comparison\n(Standard LBP vs Prenatal LBP without BV requirement)',
+             fontsize=12, fontweight='bold')
+plt.tight_layout()
+plt.savefig('results/lbp_prenatal_no_bv_hiv_comparison.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
