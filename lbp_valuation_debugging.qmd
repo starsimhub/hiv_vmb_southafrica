@@ -58,8 +58,17 @@ scenario_params.intro_year = 2033
 ```{python}
 #| echo: false
 
-def create_lbp_valuation_sims(calib_pars, scenario_list, n_agents=100e3, stop=2050):
-    """Create LBP valuation simulations."""
+def create_lbp_valuation_sims(calib_pars, scenario_list, n_agents=100e3, stop=2050, bv_required=True):
+    """Create LBP valuation simulations.
+
+    Args:
+        calib_pars: Calibrated parameters
+        scenario_list: List of scenario dictionaries
+        n_agents: Number of agents to simulate
+        stop: Year to stop simulation
+        bv_required: If True (default), LBP is only given after MTZ treatment for BV.
+                     If False, LBP is also given to pregnant women with CST1/CST3 (no BV).
+    """
     sim_args = make_sim_components(
         n_agents=n_agents,
         verbose=-1,
@@ -78,6 +87,15 @@ def create_lbp_valuation_sims(calib_pars, scenario_list, n_agents=100e3, stop=20
         np.intersect1d(
             (sim.demographics.pregnancy.ti_pregnant == sim.ti - 3).uids,
             sim.diseases.bv.cst4.uids
+        )
+    )
+
+    # Define eligibility function for pregnant women without BV (CST1 or CST3)
+    # This is used when bv_required=False
+    pregnant_not_cst4_women = lambda sim: ss.uids(
+        np.intersect1d(
+            (sim.demographics.pregnancy.ti_pregnant == sim.ti - 3).uids,
+            np.union1d(sim.diseases.bv.cst1.uids, sim.diseases.bv.cst3.uids)
         )
     )
 
@@ -148,9 +166,32 @@ def create_lbp_valuation_sims(calib_pars, scenario_list, n_agents=100e3, stop=20
 
         sim_args_copy = sc.dcp(sim_args)
         sim_args_copy["interventions"] += [lbp_copy, mtz_prenatal]
+
+        # If bv_required=False, add additional LBP intervention for pregnant women without BV
+        if not bv_required:
+            lbp_pregnant_no_bv = lbp_treatment(
+                pars=sc.objdict(
+                    start_year=intro_year,
+                    p_seek_care=ss.bernoulli(p=0.72),  # Same coverage as prenatal screening
+                ),
+                eligibility=pregnant_not_cst4_women,
+                name="lbp_prenatal_no_bv",
+            )
+
+            lbp_pregnant_no_bv_copy = sc.dcp(lbp_pregnant_no_bv)
+            lbp_pregnant_no_bv_copy.pars["tx_effectiveness"]["durable_cst3"] = efficacy
+            lbp_pregnant_no_bv_copy.pars["duration_threshold"] = ss.months(duration_threshold)
+            lbp_pregnant_no_bv_copy.pars["baseline_dur_durable_cst_change"] = ss.lognorm_ex(
+                    mean=duration, std=duration_std, unit="months", strict=False
+                )
+            lbp_pregnant_no_bv_copy.pars["rr_durable_cst1"] = stability
+
+            sim_args_copy["interventions"] += [lbp_pregnant_no_bv_copy]
+
         sim = ss.Sim(**sim_args_copy)
-        sim.label = f"Eff={int(efficacy*100)}%, Mean Dur={duration}m"
-        sim.meta = sc.objdict(efficacy=efficacy, duration=duration, stability=stability, intro_year=intro_year)
+        label_suffix = " +Prenatal" if not bv_required else ""
+        sim.label = f"Eff={int(efficacy*100)}%, Mean Dur={duration}m{label_suffix}"
+        sim.meta = sc.objdict(efficacy=efficacy, duration=duration, stability=stability, intro_year=intro_year, bv_required=bv_required)
         sims.append(sim)
 
     return sims
@@ -178,6 +219,11 @@ if RUN_CASCADE_ANALYSIS or not os.path.exists(CASCADE_RESULTS_FILE):
 
     print(f"Running baseline simulation: {baseline_sim.label}")
     baseline_sim.run()
+
+    # pull out art
+    art_intv = baseline_sim.interventions.art
+    print(art_intv.coverage_data)
+    print(art_intv.coverage)
 
     # Extract results
     simres = baseline_sim.to_df(resample="year", use_years=True, sep="_")
@@ -317,7 +363,7 @@ This section tests whether a very optimistic LBP scenario (80% efficacy, 18-mont
 
 # Create optimistic test scenario
 optimistic_scenario = [{
-    'efficacy': 0.8,
+    'efficacy': 0,
     'duration': 18,
     'duration_std': scenario_params.duration_std,
     'duration_threshold': 1,  # Very lenient: 1 month
@@ -338,7 +384,7 @@ print(f"  Stability: {optimistic_scenario[0]['stability']}")
 # Run simulation with multiple seeds
 OPTIMISTIC_TEST_FILE = "results/lbp_optimistic_test_results_multi_seed.obj"
 RUN_OPTIMISTIC_TEST = True
-TEST_SEEDS = [0, 1, 2, 4, 5]
+TEST_SEEDS = [0, 1, 2]#, 4, 5]
 
 if RUN_OPTIMISTIC_TEST or not os.path.exists(OPTIMISTIC_TEST_FILE):
     print(f"\n[RUNNING NEW SIMULATIONS WITH MULTIPLE SEEDS - results will be saved to {OPTIMISTIC_TEST_FILE}]")
@@ -352,7 +398,7 @@ if RUN_OPTIMISTIC_TEST or not os.path.exists(OPTIMISTIC_TEST_FILE):
         calib_pars_seed = sc.dcp(calib_pars)
         calib_pars_seed['seed'] = seed
 
-        optimistic_sims = create_lbp_valuation_sims(calib_pars_seed, optimistic_scenario, n_agents=100e3)
+        optimistic_sims = create_lbp_valuation_sims(calib_pars_seed, optimistic_scenario, n_agents=50e3)
 
         # Update seed in each sim
         for sim in optimistic_sims:

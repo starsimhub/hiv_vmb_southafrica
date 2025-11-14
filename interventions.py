@@ -413,10 +413,10 @@ class lbp_treatment(ss.Intervention):
         # First check if self.pars.baseline_dur_durable_cst_change is a distribution or a fixed value
         if isinstance(self.pars.baseline_dur_durable_cst_change, ss.Dist):
             dur_durable_cst_change = self.pars.baseline_dur_durable_cst_change.rvs(uids)
-        elif isinstance(self.pars.baseline_dur_durable_cst_change, rv_frozen):
-            dur_durable_cst_change = self.pars.baseline_dur_durable_cst_change.rvs(
-                len(uids)
-            )
+        # elif isinstance(self.pars.baseline_dur_durable_cst_change, rv_frozen):
+        #     dur_durable_cst_change = self.pars.baseline_dur_durable_cst_change.rvs(
+        #         len(uids)
+        #     )
         else:
             dur_durable_cst_change = np.full_like(
                 uids, fill_value=self.pars.baseline_dur_durable_cst_change, dtype=float
