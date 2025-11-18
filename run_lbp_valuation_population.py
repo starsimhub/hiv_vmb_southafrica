@@ -408,7 +408,9 @@ def extract_prenatal_lbp_results(sims):
             "yearvec": simres.timevec,
             "new_hiv_infections": simres.hiv_new_infections,
             "new_ptbs": simres.pregnancy_ptbs,
-            "lbp_treatments": simres.lbp_new_treated,
+            "lbp_treatments": simres.get(
+                "lbp_new_treated", np.zeros(len(simres.timevec))
+            ),
             "lbp_prenatal_no_bv_treatments": simres.get(
                 "lbp_prenatal_no_bv_new_treated", np.zeros(len(simres.timevec))
             ),
