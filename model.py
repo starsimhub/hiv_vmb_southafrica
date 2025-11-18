@@ -76,7 +76,6 @@ def make_sim_components(
     hiv_pars=None,
     mtz_pars=None,
     nw_pars=None,
-    art_coverage=None,
     connector_pars=None,
 ):
 
@@ -142,7 +141,6 @@ def make_sim_components(
     ####################################################################################################################
     intvs = make_intvs(
         mtz_pars=mtz_pars,
-        art_coverage=art_coverage,
         time_units=time_units,
         year_end=stop,
     )

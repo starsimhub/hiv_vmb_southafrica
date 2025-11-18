@@ -26,7 +26,7 @@ def hiv_testing(time_units=None, year_end=2050):
         [np.linspace(0, 0.85, n_years), np.linspace(0.85, 0.95, len(years) - n_years)]
     )
     gp_prob = np.concatenate(
-        [np.linspace(0, 0.5, n_years), np.linspace(0.5, 0.6, len(years) - n_years)]
+        [np.linspace(0, 0.5, n_years), np.linspace(0.5, 0.75, len(years) - n_years)]
     )
 
     # FSW agents who haven't been diagnosed or treated yet
@@ -65,7 +65,10 @@ def hiv_testing(time_units=None, year_end=2050):
 
     # Agents whose CD4 count is below 200.
     def low_cd4_eligibility(sim):
-        return (sim.diseases.hiv.cd4 < 200) & ~sim.diseases.hiv.diagnosed
+        return (
+            sim.diseases.hiv.cd4
+            < 200 & ~sim.diseases.hiv.diagnosed & ~sim.diseases.hiv.on_art
+        )
 
     low_cd4_testing = sti.HIVTest(
         years=years,
@@ -87,7 +90,7 @@ def hiv_intvs(art_coverage=0.9, time_units=None, year_end=2050):
     )
     art = sti.ART(
         coverage_data=n_art,
-        # future_coverage={"year": 2025, "prop": art_coverage},
+        future_coverage={"year": 2030, "prop": art_coverage},
         **time_units,
     )
     vmmc = sti.VMMC(coverage_data=n_vmmc, **time_units)
@@ -97,8 +100,8 @@ def hiv_intvs(art_coverage=0.9, time_units=None, year_end=2050):
     return interventions
 
 
-def make_intvs(mtz_pars=None, art_coverage=None, time_units=None, year_end=2050):
-    hiv = hiv_intvs(art_coverage=art_coverage, time_units=time_units, year_end=year_end)
+def make_intvs(mtz_pars=None, time_units=None, year_end=2050):
+    hiv = hiv_intvs(time_units=time_units, year_end=year_end)
     mtz = treat_BV(
         name="mtz",
         pars=mtz_pars,
@@ -234,9 +237,9 @@ class treat_BV(ss.Intervention):
         # Reset list of just treated agents
         self.just_treated = ss.uids()
         bv = self.sim.diseases.bv
-        # upper_age = self.t.dt.years  # TODO this looks wrong!
-        # self.set_responders(upper_age=upper_age)  # Set responders for new agents
-        self.set_responders()
+        upper_age = self.t.dt.years  # TODO this looks wrong!
+        self.set_responders(upper_age=upper_age)  # Set responders for new agents
+        # self.set_responders()
         if self.pars.stop_year >= self.ti >= self.pars.start_year:
             # Identify eligible agents for treatment
             eligible_inds = self.check_eligibility()
@@ -435,8 +438,8 @@ class lbp_treatment(ss.Intervention):
         # Reset list of just treated agents
         self.just_treated = ss.uids()
         bv = self.sim.diseases.bv
-        self.set_responders()  # Set responders at each step (in case of new agents or cst has changed)
         if self.pars.stop_year >= self.ti >= self.pars.start_year:
+            self.set_responders()  # Set responders at each step (in case of new agents or cst has changed)
             # Identify eligible agents for treatment
             eligible_inds = self.check_eligibility()
             seeks_care = self.pars.p_seek_care.filter(eligible_inds)
