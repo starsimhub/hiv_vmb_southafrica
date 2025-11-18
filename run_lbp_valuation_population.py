@@ -395,6 +395,17 @@ def extract_prenatal_lbp_results(sims):
     for sim in sims:
         simres = sim.to_df(resample="year", use_years=True, sep="_")
         year_idx = sc.findfirst(simres.timevec, sim.meta.intro_year)
+        # Handle optional columns that may not exist for baseline scenarios
+        if "lbp_new_treated" in simres.columns:
+            lbp_treatments = simres.lbp_new_treated
+        else:
+            lbp_treatments = np.zeros(len(simres.timevec))
+
+        if "lbp_prenatal_no_bv_new_treated" in simres.columns:
+            lbp_prenatal_no_bv_treatments = simres.lbp_prenatal_no_bv_new_treated
+        else:
+            lbp_prenatal_no_bv_treatments = np.zeros(len(simres.timevec))
+
         result_dict = {
             "label": sim.label,
             "metadata": {
@@ -408,12 +419,8 @@ def extract_prenatal_lbp_results(sims):
             "yearvec": simres.timevec,
             "new_hiv_infections": simres.hiv_new_infections,
             "new_ptbs": simres.pregnancy_ptbs,
-            "lbp_treatments": simres.get(
-                "lbp_new_treated", np.zeros(len(simres.timevec))
-            ),
-            "lbp_prenatal_no_bv_treatments": simres.get(
-                "lbp_prenatal_no_bv_new_treated", np.zeros(len(simres.timevec))
-            ),
+            "lbp_treatments": lbp_treatments,
+            "lbp_prenatal_no_bv_treatments": lbp_prenatal_no_bv_treatments,
         }
         extracted_results.append(result_dict)
 
