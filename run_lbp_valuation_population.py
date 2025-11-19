@@ -588,7 +588,14 @@ def run_main_analysis(force=False):
     print(f"Created {len(sims)} total simulations")
     print(f"Running all simulations in parallel...")
 
-    ss.parallel(sims)
+    # Run in batches to reduce memory pressure and avoid buffer conflicts
+    batch_size = 10  # Process 10 simulations at a time
+    for i in range(0, len(sims), batch_size):
+        batch = sims[i : i + batch_size]
+        print(
+            f"  Processing batch {i//batch_size + 1}/{(len(sims)-1)//batch_size + 1} ({len(batch)} simulations)..."
+        )
+        ss.parallel(batch)
 
     print("Parallel execution complete. Extracting results...")
 
@@ -624,7 +631,14 @@ def run_threshold_sensitivity(force=False):
     print(f"Created {len(threshold_sims)} total simulations")
     print(f"Running all simulations in parallel...")
 
-    ss.parallel(threshold_sims)
+    # Run in batches to reduce memory pressure and avoid buffer conflicts
+    batch_size = 10  # Process 10 simulations at a time
+    for i in range(0, len(threshold_sims), batch_size):
+        batch = threshold_sims[i : i + batch_size]
+        print(
+            f"  Processing batch {i//batch_size + 1}/{(len(threshold_sims)-1)//batch_size + 1} ({len(batch)} simulations)..."
+        )
+        ss.parallel(batch)
 
     print("Parallel execution complete. Extracting results...")
 
@@ -660,7 +674,14 @@ def run_stability_sensitivity(force=False):
     print(f"Created {len(stability_sims)} total simulations")
     print(f"Running all simulations in parallel...")
 
-    ss.parallel(stability_sims)
+    # Run in batches to reduce memory pressure and avoid buffer conflicts
+    batch_size = 10  # Process 10 simulations at a time
+    for i in range(0, len(stability_sims), batch_size):
+        batch = stability_sims[i : i + batch_size]
+        print(
+            f"  Processing batch {i//batch_size + 1}/{(len(stability_sims)-1)//batch_size + 1} ({len(batch)} simulations)..."
+        )
+        ss.parallel(batch)
 
     print("Parallel execution complete. Extracting results...")
 
@@ -696,7 +717,14 @@ def run_intro_year_sensitivity(force=False):
     print(f"Created {len(intro_year_sims)} total simulations")
     print(f"Running all simulations in parallel...")
 
-    ss.parallel(intro_year_sims)
+    # Run in batches to reduce memory pressure and avoid buffer conflicts
+    batch_size = 10  # Process 10 simulations at a time
+    for i in range(0, len(intro_year_sims), batch_size):
+        batch = intro_year_sims[i : i + batch_size]
+        print(
+            f"  Processing batch {i//batch_size + 1}/{(len(intro_year_sims)-1)//batch_size + 1} ({len(batch)} simulations)..."
+        )
+        ss.parallel(batch)
 
     print("Parallel execution complete. Extracting results...")
 
@@ -736,7 +764,14 @@ def run_prenatal_lbp_sensitivity(force=False):
     print(f"Created {len(prenatal_lbp_sims)} total simulations")
     print(f"Running all simulations in parallel...")
 
-    ss.parallel(prenatal_lbp_sims)
+    # Run in batches to reduce memory pressure and avoid buffer conflicts
+    batch_size = 10  # Process 10 simulations at a time
+    for i in range(0, len(prenatal_lbp_sims), batch_size):
+        batch = prenatal_lbp_sims[i : i + batch_size]
+        print(
+            f"  Processing batch {i//batch_size + 1}/{(len(prenatal_lbp_sims)-1)//batch_size + 1} ({len(batch)} simulations)..."
+        )
+        ss.parallel(batch)
 
     print("Parallel execution complete. Extracting results...")
 
