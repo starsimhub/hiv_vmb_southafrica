@@ -32,8 +32,8 @@ time_units = dict(dt=ss.months(1))
 calib_pars = sc.loadobj("results/calib_pars_oct6.obj")
 
 # Uncertainty quantification parameters
-N_SEEDS = 10  # Number of random seeds for uncertainty quantification
-SEED_LIST = list(range(N_SEEDS))  # Seeds 0-9 for full analysis
+N_SEEDS = 50  # Number of random seeds for uncertainty quantification
+SEED_LIST = list(range(N_SEEDS))  # Seeds 0-49 for full analysis
 
 # Define the parameter space for LBP valuation scenarios
 scenario_params = sc.objdict()
