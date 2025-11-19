@@ -21,6 +21,14 @@ import numpy as np
 from model import make_sim_components
 from interventions import lbp_treatment, treat_BV
 
+
+os.environ.update(
+    OMP_NUM_THREADS="1",
+    OPENBLAS_NUM_THREADS="1",
+    NUMEXPR_NUM_THREADS="1",
+    MKL_NUM_THREADS="1",
+)
+
 # ============================================================================
 # CONFIGURATION
 # ============================================================================
