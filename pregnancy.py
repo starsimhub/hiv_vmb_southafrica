@@ -68,8 +68,20 @@ class Pregnancy(ss.Pregnancy):
         """
         super().init_results()
         self.define_results(
-            ss.Result("ptbs", dtype=int, scale=True, label="New preterm births"),
-            ss.Result("deliveries", dtype=int, scale=True, label="Deliveries"),
+            ss.Result(
+                "ptbs",
+                dtype=int,
+                scale=True,
+                summarize_by="sum",
+                label="New preterm births",
+            ),
+            ss.Result(
+                "deliveries",
+                dtype=int,
+                scale=True,
+                summarize_by="sum",
+                label="Deliveries",
+            ),
             ss.Result(
                 "ptbs_cst1",
                 dtype=int,
