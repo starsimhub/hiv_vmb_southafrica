@@ -390,7 +390,7 @@ def extract_intro_year_results(sims):
 
 
 def extract_prenatal_lbp_results(sims):
-    """Extract results from prenatal LBP sensitivity simulations."""
+    """Extract full results from prenatal LBP sensitivity simulations."""
     extracted_results = []
     for sim in sims:
         simres = sim.to_df(resample="year", use_years=True, sep="_")
@@ -408,6 +408,7 @@ def extract_prenatal_lbp_results(sims):
 
         result_dict = {
             "label": sim.label,
+            "seed": sim.meta.seed,
             "metadata": {
                 "efficacy": sim.meta.efficacy,
                 "duration": sim.meta.duration,
@@ -416,9 +417,48 @@ def extract_prenatal_lbp_results(sims):
                 "seed": sim.meta.seed,
             },
             "year_idx_intervention": year_idx,
+            "years": simres.timevec,
             "yearvec": simres.timevec,
+            "timevec": simres.timevec,
+            "cst1_prevalence": simres.bv_cst1_prevalence,
+            "cst3_prevalence": simres.bv_cst3_prevalence,
+            "cst4_prevalence": simres.bv_cst4_prevalence,
+            "new_symptomatic": simres.bv_new_symptomatic_bv,
+            # Overall HIV infections
             "new_hiv_infections": simres.hiv_new_infections,
+            "new_hiv_infections_0_15": simres.hiv_new_infections_0_15,
+            "new_hiv_infections_15_20": simres.hiv_new_infections_15_20,
+            "new_hiv_infections_20_25": simres.hiv_new_infections_20_25,
+            "new_hiv_infections_25_30": simres.hiv_new_infections_25_30,
+            "new_hiv_infections_30_35": simres.hiv_new_infections_30_35,
+            "new_hiv_infections_35_50": simres.hiv_new_infections_35_50,
+            "new_hiv_infections_50_65": simres.hiv_new_infections_50_65,
+            "new_hiv_infections_65_100": simres.hiv_new_infections_65_100,
+            # Female HIV infections
+            "new_hiv_infections_f": simres.hiv_new_infections_f,
+            "new_hiv_infections_f_0_15": simres.hiv_new_infections_f_0_15,
+            "new_hiv_infections_f_15_20": simres.hiv_new_infections_f_15_20,
+            "new_hiv_infections_f_20_25": simres.hiv_new_infections_f_20_25,
+            "new_hiv_infections_f_25_30": simres.hiv_new_infections_f_25_30,
+            "new_hiv_infections_f_30_35": simres.hiv_new_infections_f_30_35,
+            "new_hiv_infections_f_35_50": simres.hiv_new_infections_f_35_50,
+            "new_hiv_infections_f_50_65": simres.hiv_new_infections_f_50_65,
+            "new_hiv_infections_f_65_100": simres.hiv_new_infections_f_65_100,
+            # Male HIV infections
+            "new_hiv_infections_m": simres.hiv_new_infections_m,
+            "new_hiv_infections_m_0_15": simres.hiv_new_infections_m_0_15,
+            "new_hiv_infections_m_15_20": simres.hiv_new_infections_m_15_20,
+            "new_hiv_infections_m_20_25": simres.hiv_new_infections_m_20_25,
+            "new_hiv_infections_m_25_30": simres.hiv_new_infections_m_25_30,
+            "new_hiv_infections_m_30_35": simres.hiv_new_infections_m_30_35,
+            "new_hiv_infections_m_35_50": simres.hiv_new_infections_m_35_50,
+            "new_hiv_infections_m_50_65": simres.hiv_new_infections_m_50_65,
+            "new_hiv_infections_m_65_100": simres.hiv_new_infections_m_65_100,
             "new_ptbs": simres.pregnancy_ptbs,
+            "new_deliveries": simres.pregnancy_deliveries,
+            "mtz_treatments": simres.mtz_new_treated,
+            "mtz_coverage": simres.mtz_tx_coverage,
+            "mtz_treatments_pregnant": simres["prenatal mtz_new_treated"],
             "lbp_treatments": lbp_treatments,
             "lbp_prenatal_no_bv_treatments": lbp_prenatal_no_bv_treatments,
         }
