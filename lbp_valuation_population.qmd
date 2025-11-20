@@ -112,7 +112,6 @@ calib_pars = sc.loadobj("results/calib_pars_oct6.obj")
 # Uncertainty quantification parameters
 N_SEEDS = 50  # Number of random seeds for uncertainty quantification
 SEED_LIST = list(range(N_SEEDS))  # Seeds 0-49 for full analysis
-UNCERTAINTY_PERCENTILES = [5, 50, 95]  # 5th percentile, median, 95th percentile (90% UI)
 
 # Define the parameter space for LBP valuation scenarios
 scenario_params = sc.objdict()
@@ -319,6 +318,29 @@ def calculate_health_outcomes_with_uncertainty(sims):
     outcomes_df = outcomes_df.drop(columns=[c for c in outcomes_df.columns if c.startswith('_')])
 
     return outcomes_df
+
+def extract_range(range_str):
+    """Extract p25 and p75 from '[p25-p75]' format, handling negative numbers"""
+    if pd.isna(range_str) or range_str == '[0.0-0.0]':
+        return None, None
+    range_str = range_str.strip('[]')
+    # Use regex to split on the dash between two numbers (handles negative numbers)
+    import re
+    parts = re.split(r'(?<=\d)-(?=-?\d)', range_str)
+    if len(parts) != 2:
+        # If regex doesn't work, try finding the middle dash
+        # For format like "-5.2--3.1", find the dash that's not at start/after another dash
+        mid_idx = None
+        for i in range(1, len(range_str)):
+            if range_str[i] == '-' and range_str[i-1] != '-':
+                mid_idx = i
+                break
+        if mid_idx:
+            p25 = range_str[:mid_idx]
+            p75 = range_str[mid_idx+1:]
+            return float(p25), float(p75)
+        return None, None
+    return float(parts[0]), float(parts[1])
 ```
 
 ```{python}
@@ -391,44 +413,6 @@ print(f"Created {len(aggregated_sims)} aggregated scenarios from {len(sims)} ind
 ```{python}
 #| echo: false
 
-def calculate_health_outcomes(sims):
-    """Calculate health outcomes for each scenario."""
-    results = []
-    for sim in sims:
-        start_year = sim.meta.intro_year
-        year_idx = sc.findfirst(sim.t.yearvec, start_year)
-
-        total_hiv = np.sum(sim.results.new_hiv_infections[year_idx:])
-        total_ptb = np.sum(sim.results.new_ptbs[year_idx:])
-        total_deliveries = np.sum(sim.results.new_deliveries[year_idx:])
- 
-        results.append({
-            'Label': sim.label,
-            'Efficacy (%)': int(sim.meta.efficacy * 100),
-            'Mean Duration (months)': sim.meta.duration,
-            'Total HIV Infections': int(total_hiv),
-            'Total PTBs': int(total_ptb),
-            'Total Deliveries': int(total_deliveries)
-        })
-
-    outcomes_df = pd.DataFrame(results)
-    baseline = outcomes_df[outcomes_df['Efficacy (%)'] == 0].iloc[0]
-
-    outcomes_df['HIV Reduction (%)'] = outcomes_df.apply(
-        lambda row: round((baseline['Total HIV Infections'] - row['Total HIV Infections']) /
-                         baseline['Total HIV Infections'] * 100, 2) if row['Efficacy (%)'] > 0 else 0,
-        axis=1
-    )
-
-    outcomes_df['PTB Reduction (%)'] = outcomes_df.apply(
-        lambda row: round((baseline['Total PTBs'] - row['Total PTBs']) /
-                         baseline['Total PTBs'] * 100, 2) if row['Efficacy (%)'] > 0 else 0,
-        axis=1
-    )
-
-    return outcomes_df
-
-# Use the new uncertainty-aware function instead of the old one
 outcomes_df = calculate_health_outcomes_with_uncertainty(sims)
 outcomes_df.to_csv('results/lbp_population_valuation_outcomes_with_uncertainty.csv', index=False)
 ```
@@ -1139,29 +1123,6 @@ ptb_reduction_pivot = lbp_df.pivot(
 )
 
 # Extract uncertainty ranges for annotations
-def extract_range(range_str):
-    """Extract p25 and p75 from '[p25-p75]' format, handling negative numbers"""
-    if pd.isna(range_str) or range_str == '[0.0-0.0]':
-        return None, None
-    range_str = range_str.strip('[]')
-    # Use regex to split on the dash between two numbers (handles negative numbers)
-    import re
-    parts = re.split(r'(?<=\d)-(?=-?\d)', range_str)
-    if len(parts) != 2:
-        # If regex doesn't work, try finding the middle dash
-        # For format like "-5.2--3.1", find the dash that's not at start/after another dash
-        mid_idx = None
-        for i in range(1, len(range_str)):
-            if range_str[i] == '-' and range_str[i-1] != '-':
-                mid_idx = i
-                break
-        if mid_idx:
-            p25 = range_str[:mid_idx]
-            p75 = range_str[mid_idx+1:]
-            return float(p25), float(p75)
-        return None, None
-    return float(parts[0]), float(parts[1])
-
 # Create annotation matrices with median (p25-p75) format
 hiv_annot = []
 for dur_idx, duration in enumerate(hiv_reduction_pivot.index):
@@ -2144,29 +2105,6 @@ threshold_outcomes_df['PTB Reduction (%)'] = threshold_outcomes_df.apply(
 baseline_outcomes = outcomes_df[outcomes_df['Efficacy (%)'] > 0].copy()
 
 # Helper function to extract range bounds (reuse from earlier)
-def extract_range_bounds(range_str):
-    """Extract p25 and p75 from '[p25-p75]' format, handling negative numbers"""
-    if pd.isna(range_str) or range_str == '[0.0-0.0]':
-        return None, None
-    range_str = range_str.strip('[]')
-    # Use regex to split on the dash between two numbers (handles negative numbers)
-    import re
-    parts = re.split(r'(?<=\d)-(?=-?\d)', range_str)
-    if len(parts) != 2:
-        # If regex doesn't work, try finding the middle dash
-        # For format like "-5.2--3.1", find the dash that's not at start/after another dash
-        mid_idx = None
-        for i in range(1, len(range_str)):
-            if range_str[i] == '-' and range_str[i-1] != '-':
-                mid_idx = i
-                break
-        if mid_idx:
-            p25 = range_str[:mid_idx]
-            p75 = range_str[mid_idx+1:]
-            return float(p25), float(p75)
-        return None, None
-    return float(parts[0]), float(parts[1])
-
 # Calculate impact loss relative to baseline (12 months)
 threshold_comparison = []
 for eff in scenario_params.efficacy_levels:
@@ -2188,8 +2126,8 @@ for eff in scenario_params.efficacy_levels:
         ptb_loss_median = baseline_row['PTB Reduction (%)'] - threshold_row['PTB Reduction (%)']
 
         # Calculate uncertainty bounds for impact loss using baseline uncertainty
-        baseline_hiv_p5, baseline_hiv_p95 = extract_range_bounds(baseline_row['HIV Reduction [5th-95th]'])
-        baseline_ptb_p5, baseline_ptb_p95 = extract_range_bounds(baseline_row['PTB Reduction [5th-95th]'])
+        baseline_hiv_p5, baseline_hiv_p95 = extract_range(baseline_row['HIV Reduction [5th-95th]'])
+        baseline_ptb_p5, baseline_ptb_p95 = extract_range(baseline_row['PTB Reduction [5th-95th]'])
 
         if baseline_hiv_p5 is not None:
             hiv_loss_p5 = baseline_hiv_p5 - threshold_row['HIV Reduction (%)']
@@ -2253,7 +2191,7 @@ for eff_idx, efficacy in enumerate(hiv_pivot.index):
             (threshold_comparison_df['Mean Duration (months)'] == duration)
         ].iloc[0]
         median_val = row['HIV Impact Loss (pp)']
-        p25, p75 = extract_range_bounds(row['HIV Impact Loss [5th-95th]'])
+        p25, p75 = extract_range(row['HIV Impact Loss [5th-95th]'])
         if p25 is not None:
             annot_text = f"{median_val:.1f}\n({p25:.1f}-{p75:.1f})"
         else:
@@ -2270,7 +2208,7 @@ for eff_idx, efficacy in enumerate(ptb_pivot.index):
             (threshold_comparison_df['Mean Duration (months)'] == duration)
         ].iloc[0]
         median_val = row['PTB Impact Loss (pp)']
-        p25, p75 = extract_range_bounds(row['PTB Impact Loss [5th-95th]'])
+        p25, p75 = extract_range(row['PTB Impact Loss [5th-95th]'])
         if p25 is not None:
             annot_text = f"{median_val:.1f}\n({p25:.1f}-{p75:.1f})"
         else:
@@ -2376,8 +2314,8 @@ for eff in scenario_params.efficacy_levels:
         ptb_loss_median = baseline_row['PTB Reduction (%)'] - stability_row['PTB Reduction (%)']
 
         # Calculate uncertainty bounds for impact loss using baseline uncertainty
-        baseline_hiv_p5, baseline_hiv_p95 = extract_range_bounds(baseline_row['HIV Reduction [5th-95th]'])
-        baseline_ptb_p5, baseline_ptb_p95 = extract_range_bounds(baseline_row['PTB Reduction [5th-95th]'])
+        baseline_hiv_p5, baseline_hiv_p95 = extract_range(baseline_row['HIV Reduction [5th-95th]'])
+        baseline_ptb_p5, baseline_ptb_p95 = extract_range(baseline_row['PTB Reduction [5th-95th]'])
 
         if baseline_hiv_p5 is not None:
             hiv_loss_p5 = baseline_hiv_p5 - stability_row['HIV Reduction (%)']
@@ -2440,7 +2378,7 @@ for eff_idx, efficacy in enumerate(hiv_pivot.index):
             (stability_comparison_df['Mean Duration (months)'] == duration)
         ].iloc[0]
         median_val = row['HIV Impact Loss (pp)']
-        p25, p75 = extract_range_bounds(row['HIV Impact Loss [5th-95th]'])
+        p25, p75 = extract_range(row['HIV Impact Loss [5th-95th]'])
         if p25 is not None:
             annot_text = f"{median_val:.1f}\n({p25:.1f}-{p75:.1f})"
         else:
@@ -2457,7 +2395,7 @@ for eff_idx, efficacy in enumerate(ptb_pivot.index):
             (stability_comparison_df['Mean Duration (months)'] == duration)
         ].iloc[0]
         median_val = row['PTB Impact Loss (pp)']
-        p25, p75 = extract_range_bounds(row['PTB Impact Loss [5th-95th]'])
+        p25, p75 = extract_range(row['PTB Impact Loss [5th-95th]'])
         if p25 is not None:
             annot_text = f"{median_val:.1f}\n({p25:.1f}-{p75:.1f})"
         else:
