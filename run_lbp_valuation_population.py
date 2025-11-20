@@ -546,8 +546,8 @@ def create_threshold_scenarios():
 def create_stability_scenarios():
     """Create stability sensitivity scenarios."""
     stability_scenarios = []
-    for eff in scenario_params.efficacy_levels:
-        for dur in scenario_params.duration_levels:
+    for eff in [0.5, 0.9]:  # scenario_params.efficacy_levels:
+        for dur in [6, 18]:  # scenario_params.duration_levels:
             stability_scenarios.append(
                 {
                     "efficacy": eff,
