@@ -4,17 +4,26 @@ Run LBP valuation population simulations and save results.
 This script runs all main and sensitivity analyses from lbp_valuation_population.qmd
 and saves the results to .obj files that can be loaded by the Quarto document.
 
+The script automatically detects CPU count and sets batch size:
+- 60 for machines with 60+ cores (VM)
+- CPU_COUNT // 2 for smaller machines (minimum 10)
+- Can be overridden with --batch-size flag
+
 Usage:
     python run_lbp_valuation_population.py [--run-all] [--run-main] [--run-threshold]
                                             [--run-stability] [--run-intro-year] [--run-prenatal-lbp]
+                                            [--batch-size N] [--force]
 
 Examples:
     python run_lbp_valuation_population.py --run-all
     python run_lbp_valuation_population.py --run-main --run-threshold
+    python run_lbp_valuation_population.py --run-all --batch-size 60
+    python run_lbp_valuation_population.py --run-main --force
 """
 
 import argparse
 import os
+import multiprocessing
 import sciris as sc
 import starsim as ss
 import numpy as np
@@ -35,6 +44,23 @@ os.environ.update(
 
 # Set time units
 time_units = dict(dt=ss.months(1))
+
+# Batch size for parallel processing
+# Determines how many simulations to run in parallel at once
+# Adjust this based on available CPU cores and memory
+# Default: 60 for VM with many cores, scaled down for local machines
+try:
+    CPU_COUNT = multiprocessing.cpu_count()
+    # Use 60 for machines with 60+ cores (VM), otherwise use half the CPU count (min 10)
+    if CPU_COUNT >= 60:
+        BATCH_SIZE = 60
+    else:
+        BATCH_SIZE = max(10, CPU_COUNT // 2)
+except:
+    BATCH_SIZE = 10  # Fallback if CPU count detection fails
+    CPU_COUNT = "unknown"
+
+print(f"Detected {CPU_COUNT} CPUs, using batch size: {BATCH_SIZE}")
 
 # Load calibrated parameters
 calib_pars = sc.loadobj("results/calib_pars_oct6.obj")
@@ -597,11 +623,10 @@ def run_main_analysis(force=False):
     print(f"Running all simulations in parallel...")
 
     # Run in batches to reduce memory pressure and avoid buffer conflicts
-    batch_size = 10  # Process 10 simulations at a time
-    for i in range(0, len(sims), batch_size):
-        batch = sims[i : i + batch_size]
+    for i in range(0, len(sims), BATCH_SIZE):
+        batch = sims[i : i + BATCH_SIZE]
         print(
-            f"  Processing batch {i//batch_size + 1}/{(len(sims)-1)//batch_size + 1} ({len(batch)} simulations)..."
+            f"  Processing batch {i//BATCH_SIZE + 1}/{(len(sims)-1)//BATCH_SIZE + 1} ({len(batch)} simulations)..."
         )
         ss.parallel(batch)
 
@@ -640,11 +665,10 @@ def run_threshold_sensitivity(force=False):
     print(f"Running all simulations in parallel...")
 
     # Run in batches to reduce memory pressure and avoid buffer conflicts
-    batch_size = 10  # Process 10 simulations at a time
-    for i in range(0, len(threshold_sims), batch_size):
-        batch = threshold_sims[i : i + batch_size]
+    for i in range(0, len(threshold_sims), BATCH_SIZE):
+        batch = threshold_sims[i : i + BATCH_SIZE]
         print(
-            f"  Processing batch {i//batch_size + 1}/{(len(threshold_sims)-1)//batch_size + 1} ({len(batch)} simulations)..."
+            f"  Processing batch {i//BATCH_SIZE + 1}/{(len(threshold_sims)-1)//BATCH_SIZE + 1} ({len(batch)} simulations)..."
         )
         ss.parallel(batch)
 
@@ -683,11 +707,10 @@ def run_stability_sensitivity(force=False):
     print(f"Running all simulations in parallel...")
 
     # Run in batches to reduce memory pressure and avoid buffer conflicts
-    batch_size = 10  # Process 10 simulations at a time
-    for i in range(0, len(stability_sims), batch_size):
-        batch = stability_sims[i : i + batch_size]
+    for i in range(0, len(stability_sims), BATCH_SIZE):
+        batch = stability_sims[i : i + BATCH_SIZE]
         print(
-            f"  Processing batch {i//batch_size + 1}/{(len(stability_sims)-1)//batch_size + 1} ({len(batch)} simulations)..."
+            f"  Processing batch {i//BATCH_SIZE + 1}/{(len(stability_sims)-1)//BATCH_SIZE + 1} ({len(batch)} simulations)..."
         )
         ss.parallel(batch)
 
@@ -726,11 +749,10 @@ def run_intro_year_sensitivity(force=False):
     print(f"Running all simulations in parallel...")
 
     # Run in batches to reduce memory pressure and avoid buffer conflicts
-    batch_size = 10  # Process 10 simulations at a time
-    for i in range(0, len(intro_year_sims), batch_size):
-        batch = intro_year_sims[i : i + batch_size]
+    for i in range(0, len(intro_year_sims), BATCH_SIZE):
+        batch = intro_year_sims[i : i + BATCH_SIZE]
         print(
-            f"  Processing batch {i//batch_size + 1}/{(len(intro_year_sims)-1)//batch_size + 1} ({len(batch)} simulations)..."
+            f"  Processing batch {i//BATCH_SIZE + 1}/{(len(intro_year_sims)-1)//BATCH_SIZE + 1} ({len(batch)} simulations)..."
         )
         ss.parallel(batch)
 
@@ -773,11 +795,10 @@ def run_prenatal_lbp_sensitivity(force=False):
     print(f"Running all simulations in parallel...")
 
     # Run in batches to reduce memory pressure and avoid buffer conflicts
-    batch_size = 10  # Process 10 simulations at a time
-    for i in range(0, len(prenatal_lbp_sims), batch_size):
-        batch = prenatal_lbp_sims[i : i + batch_size]
+    for i in range(0, len(prenatal_lbp_sims), BATCH_SIZE):
+        batch = prenatal_lbp_sims[i : i + BATCH_SIZE]
         print(
-            f"  Processing batch {i//batch_size + 1}/{(len(prenatal_lbp_sims)-1)//batch_size + 1} ({len(batch)} simulations)..."
+            f"  Processing batch {i//BATCH_SIZE + 1}/{(len(prenatal_lbp_sims)-1)//BATCH_SIZE + 1} ({len(batch)} simulations)..."
         )
         ss.parallel(batch)
 
@@ -797,6 +818,8 @@ def run_prenatal_lbp_sensitivity(force=False):
 
 def main():
     """Main entry point for command line execution."""
+    global BATCH_SIZE
+
     parser = argparse.ArgumentParser(
         description="Run LBP valuation population simulations and save results.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -810,6 +833,9 @@ Examples:
 
   # Force rerun even if results exist
   python run_lbp_valuation_population.py --run-all --force
+
+  # Override batch size for VM with many cores
+  python run_lbp_valuation_population.py --run-all --batch-size 60
         """,
     )
 
@@ -844,8 +870,19 @@ Examples:
     parser.add_argument(
         "--force", action="store_true", help="Force rerun even if results exist"
     )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=None,
+        help=f"Override batch size for parallel processing (default: auto-detect, currently {BATCH_SIZE})",
+    )
 
     args = parser.parse_args()
+
+    # Override BATCH_SIZE if specified
+    if args.batch_size is not None:
+        BATCH_SIZE = args.batch_size
+        print(f"Batch size overridden to: {BATCH_SIZE}")
 
     # If no specific analysis is selected, show help
     if not (
