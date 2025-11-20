@@ -99,7 +99,7 @@ PRENATAL_LBP_RESULTS_FILE = (
 
 
 def create_lbp_valuation_sims(
-    calib_pars, scenario_list, n_agents=200e3, bv_required=True, seed_list=None
+    calib_pars, scenario_list, n_agents=100e3, bv_required=True, seed_list=None
 ):
     """Create LBP valuation simulations with multiple random seeds.
 
@@ -617,7 +617,7 @@ def run_main_analysis(force=False):
     )
 
     sims = create_lbp_valuation_sims(
-        calib_pars, scenario_list, n_agents=200e3, seed_list=SEED_LIST
+        calib_pars, scenario_list, n_agents=100e3, seed_list=SEED_LIST
     )
 
     print(f"Created {len(sims)} total simulations")
@@ -675,7 +675,7 @@ def run_threshold_sensitivity(force=False):
     )
 
     threshold_sims = create_lbp_valuation_sims(
-        calib_pars, threshold_scenarios, n_agents=200e3, seed_list=SEED_LIST
+        calib_pars, threshold_scenarios, n_agents=100e3, seed_list=SEED_LIST
     )
 
     print(f"Created {len(threshold_sims)} total simulations")
@@ -733,7 +733,7 @@ def run_stability_sensitivity(force=False):
     )
 
     stability_sims = create_lbp_valuation_sims(
-        calib_pars, stability_scenarios, n_agents=200e3, seed_list=SEED_LIST
+        calib_pars, stability_scenarios, n_agents=100e3, seed_list=SEED_LIST
     )
 
     print(f"Created {len(stability_sims)} total simulations")
@@ -791,7 +791,7 @@ def run_intro_year_sensitivity(force=False):
     )
 
     intro_year_sims = create_lbp_valuation_sims(
-        calib_pars, intro_year_scenarios, n_agents=200e3, seed_list=SEED_LIST
+        calib_pars, intro_year_scenarios, n_agents=100e3, seed_list=SEED_LIST
     )
 
     print(f"Created {len(intro_year_sims)} total simulations")
@@ -851,7 +851,7 @@ def run_prenatal_lbp_sensitivity(force=False):
     prenatal_lbp_sims = create_lbp_valuation_sims(
         calib_pars,
         prenatal_lbp_scenarios,
-        n_agents=200e3,
+        n_agents=100e3,
         bv_required=False,
         seed_list=SEED_LIST,
     )
