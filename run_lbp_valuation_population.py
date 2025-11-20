@@ -23,6 +23,7 @@ Examples:
 
 import argparse
 import os
+import time
 import multiprocessing
 import sciris as sc
 import starsim as ss
@@ -623,14 +624,30 @@ def run_main_analysis(force=False):
     print(f"Running all simulations in parallel...")
 
     # Run in batches to reduce memory pressure and avoid buffer conflicts
+    total_batches = (len(sims) - 1) // BATCH_SIZE + 1
+    total_start_time = time.time()
+
     for i in range(0, len(sims), BATCH_SIZE):
         batch = sims[i : i + BATCH_SIZE]
+        batch_num = i // BATCH_SIZE + 1
         print(
-            f"  Processing batch {i//BATCH_SIZE + 1}/{(len(sims)-1)//BATCH_SIZE + 1} ({len(batch)} simulations)..."
+            f"  Processing batch {batch_num}/{total_batches} ({len(batch)} simulations)...",
+            end=" ",
+            flush=True,
         )
-        ss.parallel(batch)
 
-    print("Parallel execution complete. Extracting results...")
+        batch_start_time = time.time()
+        ss.parallel(batch)
+        batch_elapsed = time.time() - batch_start_time
+
+        print(
+            f"completed in {batch_elapsed:.1f}s ({batch_elapsed/len(batch):.1f}s per sim)"
+        )
+
+    total_elapsed = time.time() - total_start_time
+    print(
+        f"Parallel execution complete in {total_elapsed:.1f}s ({total_elapsed/60:.1f} minutes). Extracting results..."
+    )
 
     extracted_results = extract_full_results(sims)
 
@@ -665,14 +682,30 @@ def run_threshold_sensitivity(force=False):
     print(f"Running all simulations in parallel...")
 
     # Run in batches to reduce memory pressure and avoid buffer conflicts
+    total_batches = (len(threshold_sims) - 1) // BATCH_SIZE + 1
+    total_start_time = time.time()
+
     for i in range(0, len(threshold_sims), BATCH_SIZE):
         batch = threshold_sims[i : i + BATCH_SIZE]
+        batch_num = i // BATCH_SIZE + 1
         print(
-            f"  Processing batch {i//BATCH_SIZE + 1}/{(len(threshold_sims)-1)//BATCH_SIZE + 1} ({len(batch)} simulations)..."
+            f"  Processing batch {batch_num}/{total_batches} ({len(batch)} simulations)...",
+            end=" ",
+            flush=True,
         )
-        ss.parallel(batch)
 
-    print("Parallel execution complete. Extracting results...")
+        batch_start_time = time.time()
+        ss.parallel(batch)
+        batch_elapsed = time.time() - batch_start_time
+
+        print(
+            f"completed in {batch_elapsed:.1f}s ({batch_elapsed/len(batch):.1f}s per sim)"
+        )
+
+    total_elapsed = time.time() - total_start_time
+    print(
+        f"Parallel execution complete in {total_elapsed:.1f}s ({total_elapsed/60:.1f} minutes). Extracting results..."
+    )
 
     threshold_extracted_results = extract_sensitivity_results(threshold_sims)
 
@@ -707,14 +740,30 @@ def run_stability_sensitivity(force=False):
     print(f"Running all simulations in parallel...")
 
     # Run in batches to reduce memory pressure and avoid buffer conflicts
+    total_batches = (len(stability_sims) - 1) // BATCH_SIZE + 1
+    total_start_time = time.time()
+
     for i in range(0, len(stability_sims), BATCH_SIZE):
         batch = stability_sims[i : i + BATCH_SIZE]
+        batch_num = i // BATCH_SIZE + 1
         print(
-            f"  Processing batch {i//BATCH_SIZE + 1}/{(len(stability_sims)-1)//BATCH_SIZE + 1} ({len(batch)} simulations)..."
+            f"  Processing batch {batch_num}/{total_batches} ({len(batch)} simulations)...",
+            end=" ",
+            flush=True,
         )
-        ss.parallel(batch)
 
-    print("Parallel execution complete. Extracting results...")
+        batch_start_time = time.time()
+        ss.parallel(batch)
+        batch_elapsed = time.time() - batch_start_time
+
+        print(
+            f"completed in {batch_elapsed:.1f}s ({batch_elapsed/len(batch):.1f}s per sim)"
+        )
+
+    total_elapsed = time.time() - total_start_time
+    print(
+        f"Parallel execution complete in {total_elapsed:.1f}s ({total_elapsed/60:.1f} minutes). Extracting results..."
+    )
 
     stability_extracted_results = extract_sensitivity_results(stability_sims)
 
@@ -749,14 +798,30 @@ def run_intro_year_sensitivity(force=False):
     print(f"Running all simulations in parallel...")
 
     # Run in batches to reduce memory pressure and avoid buffer conflicts
+    total_batches = (len(intro_year_sims) - 1) // BATCH_SIZE + 1
+    total_start_time = time.time()
+
     for i in range(0, len(intro_year_sims), BATCH_SIZE):
         batch = intro_year_sims[i : i + BATCH_SIZE]
+        batch_num = i // BATCH_SIZE + 1
         print(
-            f"  Processing batch {i//BATCH_SIZE + 1}/{(len(intro_year_sims)-1)//BATCH_SIZE + 1} ({len(batch)} simulations)..."
+            f"  Processing batch {batch_num}/{total_batches} ({len(batch)} simulations)...",
+            end=" ",
+            flush=True,
         )
-        ss.parallel(batch)
 
-    print("Parallel execution complete. Extracting results...")
+        batch_start_time = time.time()
+        ss.parallel(batch)
+        batch_elapsed = time.time() - batch_start_time
+
+        print(
+            f"completed in {batch_elapsed:.1f}s ({batch_elapsed/len(batch):.1f}s per sim)"
+        )
+
+    total_elapsed = time.time() - total_start_time
+    print(
+        f"Parallel execution complete in {total_elapsed:.1f}s ({total_elapsed/60:.1f} minutes). Extracting results..."
+    )
 
     intro_year_extracted_results = extract_intro_year_results(intro_year_sims)
 
@@ -795,14 +860,30 @@ def run_prenatal_lbp_sensitivity(force=False):
     print(f"Running all simulations in parallel...")
 
     # Run in batches to reduce memory pressure and avoid buffer conflicts
+    total_batches = (len(prenatal_lbp_sims) - 1) // BATCH_SIZE + 1
+    total_start_time = time.time()
+
     for i in range(0, len(prenatal_lbp_sims), BATCH_SIZE):
         batch = prenatal_lbp_sims[i : i + BATCH_SIZE]
+        batch_num = i // BATCH_SIZE + 1
         print(
-            f"  Processing batch {i//BATCH_SIZE + 1}/{(len(prenatal_lbp_sims)-1)//BATCH_SIZE + 1} ({len(batch)} simulations)..."
+            f"  Processing batch {batch_num}/{total_batches} ({len(batch)} simulations)...",
+            end=" ",
+            flush=True,
         )
-        ss.parallel(batch)
 
-    print("Parallel execution complete. Extracting results...")
+        batch_start_time = time.time()
+        ss.parallel(batch)
+        batch_elapsed = time.time() - batch_start_time
+
+        print(
+            f"completed in {batch_elapsed:.1f}s ({batch_elapsed/len(batch):.1f}s per sim)"
+        )
+
+    total_elapsed = time.time() - total_start_time
+    print(
+        f"Parallel execution complete in {total_elapsed:.1f}s ({total_elapsed/60:.1f} minutes). Extracting results..."
+    )
 
     prenatal_lbp_extracted_results = extract_prenatal_lbp_results(prenatal_lbp_sims)
 
