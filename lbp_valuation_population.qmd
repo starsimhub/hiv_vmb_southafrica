@@ -54,7 +54,7 @@ The Live Biotherapeutic Product (LBP) is a vaginal microbiome intervention desig
 
 - Simulate diverse LBP scenarios with varying product characteristics
 - Calculate health outcomes: BV recurrence, CST I dominance, PTBs averted, and HIV infections averted
-- Assess sensitivity of results to key model assumptions (duration threshold, stability of LBP strains, delivery to pregnant women in absence of BV, and a delayed introduction year)
+- Assess sensitivity of results to key model assumptions (stability of LBP strains, delivery to pregnant women in absence of BV, and introduction timing)
 - Identify key drivers of intervention impact
 
 **Simulation Design:**
@@ -73,17 +73,16 @@ The Live Biotherapeutic Product (LBP) is a vaginal microbiome intervention desig
 
 **Sensitivity Analyses** - Impact of varying key assumptions:
 
-- **Duration Threshold Sensitivity**: 120 months vs 12 months (baseline)
-- **Stability Sensitivity**: 1.0 (no stability benefit) vs 0.1 (baseline)
-- **Introduction Year Sensitivity**: 2033 vs 2040 introduction year for the optimal LBP scenario (80% efficacy, 18m duration), quantifying the cost of a 7-year delay
+- **Stability Sensitivity**: 1.0 (no stability benefit) vs 0.1 (baseline) - Tests whether LBP-induced CST I is more stable than endemic CST I
+- **Introduction Year Sensitivity**: 2033 vs 2040 introduction year for the optimal LBP scenario (80% efficacy, 18m duration), quantifying the opportunity cost of a 7-year delay
 - **Prenatal LBP (No BV Required) Sensitivity**: Examines expanded access by providing LBP to pregnant women without BV (CST1/CST3) in addition to the standard post-MTZ pathway
-- **Total additional scenarios**: 29 sensitivity simulations (9 per duration threshold + 9 per stability) + 2 introduction year comparison scenarios + 9 prenatal LBP scenarios
+- **Total sensitivity scenarios**: 4 stability scenarios (50%/80% efficacy × 6m/18m duration) + 2 introduction year scenarios + 2 prenatal LBP scenarios (50%/80% efficacy × 12m duration)
 
 **Simulation Settings:**
 
 - **Period**: 1990-2050 (intervention starts in 2033)
-- **Population**: 200,000 agents representative of South Africa
-- **Uncertainty quantification**: 50 random seeds per scenario with results reported as median [5th-95th percentile] (90% UI)
+- **Population**: 100,000 agents representative of South Africa
+- **Uncertainty quantification**: 25 random seeds per scenario with results reported as median [5th-95th percentile] (90% UI)
 - **Target population**:
   - Standard pathway: Women with symptomatic BV (~20% coverage), pregnant women with BV at month 3 of pregnancy (72% coverage)
   - Prenatal LBP sensitivity: Additionally includes pregnant women without BV (CST1/CST3, 72% coverage)
@@ -110,7 +109,7 @@ sns.set_palette("husl")
 calib_pars = sc.loadobj("results/calib_pars_oct6.obj")
 
 # Uncertainty quantification parameters
-N_SEEDS = 50  # Number of random seeds for uncertainty quantification
+N_SEEDS = 25  # Number of random seeds for uncertainty quantification
 SEED_LIST = list(range(N_SEEDS))  # Seeds 0-49 for full analysis
 
 # Define the parameter space for LBP valuation scenarios
@@ -399,7 +398,19 @@ class SimResult:
             mtz_treatments=result_dict['mtz_treatments'],
             mtz_coverage=result_dict['mtz_coverage'],
             mtz_treatments_pregnant=result_dict['mtz_treatments_pregnant'],
-            lbp_treatments=result_dict['lbp_treatments']
+            lbp_treatments=result_dict['lbp_treatments'],
+            lbp_prenatal_no_bv_treatments=result_dict.get('lbp_prenatal_no_bv_treatments')
+        )
+
+class SensitivitySimResult:
+    """Simplified result class for sensitivity analyses with minimal data."""
+    def __init__(self, result_dict):
+        self.label = result_dict['label']
+        self.meta = sc.objdict(result_dict['metadata'])
+        self.t = sc.objdict(yearvec=result_dict['yearvec'])
+        self.results = sc.objdict(
+            new_hiv_infections=result_dict['new_hiv_infections'],
+            new_ptbs=result_dict['new_ptbs']
         )
 
 sims = [SimResult(r) for r in extracted_results]
@@ -701,7 +712,7 @@ plt.show()
 
 ```{python}
 #| label: fig-hiv-incidence-timeseries
-#| fig-cap: "Annual HIV incidence over time (2000-2050) for all scenarios"
+#| fig-cap: "Annual HIV incidence over time (2020-2050) for all scenarios"
 #| fig-width: 14
 #| fig-height: 7
 
@@ -778,11 +789,12 @@ intro_year = aggregated_sims[0].meta.intro_year
 ax.axvline(intro_year, color='gray', linestyle=':', linewidth=2, alpha=0.5,
            label=f'LBP Introduction ({intro_year})')
 
-ax.set_title('Annual HIV Incidence Over Time (2000-2050)', fontsize=14, fontweight='bold')
+ax.set_title('Annual HIV Incidence Over Time (2020-2050)', fontsize=14, fontweight='bold')
 ax.set_xlabel('Year', fontsize=12)
 ax.set_ylabel('Annual New HIV Infections', fontsize=12)
 ax.grid(True, alpha=0.3)
 ax.set_xlim(2020, 2050)
+sc.SIticks(ax)
 
 # Create custom legend with three sections
 from matplotlib.lines import Line2D
@@ -821,126 +833,270 @@ plt.savefig('results/lbp_hiv_incidence_timeseries.png', dpi=150, bbox_inches='ti
 plt.show()
 ```
 
-### PTB Incidence Over Time (Annual New PTBs)
+### Age-Stratified HIV Infections
 
 ```{python}
-#| label: fig-ptb-incidence-timeseries
-#| fig-cap: "Annual PTB incidence over time (2020-2050) for all scenarios"
-#| fig-width: 14
-#| fig-height: 7
+#| echo: false
 
-# Plot annual PTB incidence over time for all scenarios starting from 2020
-fig, ax = plt.subplots(1, 1, figsize=(14, 7))
+# Group extracted_results by scenario (excluding seed) for age-stratified analysis
+from collections import defaultdict
 
-# Define color mapping for efficacy levels
-efficacy_colors = {
-    0.5: '#d62728',   # Red for 50%
-    0.65: '#2ca02c',  # Green for 65%
-    0.8: '#1f77b4'    # Blue for 80%
-}
+grouped_results = defaultdict(list)
+for result in extracted_results:
+    key = (result['metadata']['efficacy'], result['metadata']['duration'])
+    grouped_results[key].append(result)
 
-# Define line style mapping for durations
-duration_styles = {
-    6: ':',    # Dotted for 6 months
-    12: '--',  # Dashed for 12 months
-    18: '-'    # Solid for 18 months
-}
-
-# Plot each scenario
-for i, sim in enumerate(aggregated_sims):
-    simres = sim.results
-    # Start from 2020
-    t_start = sc.findfirst(sim.t.yearvec, 2020)
-    tvec = sim.t.yearvec[t_start:-1]
-
-    # Get annual new PTBs (median and confidence intervals)
-    ptb_annual_median = simres.new_ptbs_median[t_start:-1]
-    ptb_annual_p5 = simres.new_ptbs_p5[t_start:-1]
-    ptb_annual_p95 = simres.new_ptbs_p95[t_start:-1]
-
-    # Use different styling for baseline vs LBP
-    if sim.meta.efficacy == 0:
-        color = 'black'
-        linestyle = '-'
-        linewidth = 3
-        alpha = 1.0
-        label = sim.label
-        zorder = 10  # Plot baseline on top
-    else:
-        color = efficacy_colors[sim.meta.efficacy]
-        linestyle = duration_styles[sim.meta.duration]
-        linewidth = 2
-        alpha = 0.7
-        label = sim.label
-        zorder = 5
-
-    # Plot median line
-    ax.plot(
-        tvec,
-        ptb_annual_median,
-        label=label,
-        color=color,
-        linewidth=linewidth,
-        linestyle=linestyle,
-        alpha=alpha,
-        zorder=zorder,
-    )
-
-    # Add confidence interval
-    ax.fill_between(
-        tvec,
-        ptb_annual_p5,
-        ptb_annual_p95,
-        color=color,
-        alpha=0.2,
-        linewidth=0,
-        zorder=zorder-1,
-    )
-
-# Add vertical line at intervention start year
-intro_year = aggregated_sims[0].meta.intro_year
-ax.axvline(intro_year, color='gray', linestyle=':', linewidth=2, alpha=0.5,
-           label=f'LBP Introduction ({intro_year})')
-
-ax.set_title('Annual PTB Incidence Over Time (2020-2050)', fontsize=14, fontweight='bold')
-ax.set_xlabel('Year', fontsize=12)
-ax.set_ylabel('Annual New PTBs', fontsize=12)
-ax.grid(True, alpha=0.3)
-ax.set_xlim(2020, 2050)
-
-# Create custom legend with three sections
-from matplotlib.lines import Line2D
-
-# Efficacy legend (colors)
-efficacy_handles = [
-    Line2D([0], [0], color='#d62728', linewidth=2, label='50% efficacy'),
-    Line2D([0], [0], color='#2ca02c', linewidth=2, label='65% efficacy'),
-    Line2D([0], [0], color='#1f77b4', linewidth=2, label='80% efficacy'),
+# Define age groups - overall and female-specific
+age_groups = [
+    ('0-15', 'new_hiv_infections_0_15'),
+    ('15-20', 'new_hiv_infections_15_20'),
+    ('20-25', 'new_hiv_infections_20_25'),
+    ('25-30', 'new_hiv_infections_25_30'),
+    ('30-35', 'new_hiv_infections_30_35'),
+    ('35-50', 'new_hiv_infections_35_50'),
+    ('50-65', 'new_hiv_infections_50_65'),
+    ('65+', 'new_hiv_infections_65_100')
 ]
 
-# Duration legend (line styles)
-duration_handles = [
-    Line2D([0], [0], color='black', linewidth=2, linestyle=':', label='6 month duration'),
-    Line2D([0], [0], color='black', linewidth=2, linestyle='--', label='12 month duration'),
-    Line2D([0], [0], color='black', linewidth=2, linestyle='-', label='18 month duration'),
+age_groups_female = [
+    ('0-15', 'new_hiv_infections_f_0_15'),
+    ('15-20', 'new_hiv_infections_f_15_20'),
+    ('20-25', 'new_hiv_infections_f_20_25'),
+    ('25-30', 'new_hiv_infections_f_25_30'),
+    ('30-35', 'new_hiv_infections_f_30_35'),
+    ('35-50', 'new_hiv_infections_f_35_50'),
+    ('50-65', 'new_hiv_infections_f_50_65'),
+    ('65+', 'new_hiv_infections_f_65_100')
 ]
 
-# Reference lines legend
-reference_handles = [
-    Line2D([0], [0], color='gray', linewidth=2, linestyle=':', label=f'LBP Introduction ({intro_year})'),
+age_groups_male = [
+    ('0-15', 'new_hiv_infections_m_0_15'),
+    ('15-20', 'new_hiv_infections_m_15_20'),
+    ('20-25', 'new_hiv_infections_m_20_25'),
+    ('25-30', 'new_hiv_infections_m_25_30'),
+    ('30-35', 'new_hiv_infections_m_30_35'),
+    ('35-50', 'new_hiv_infections_m_35_50'),
+    ('50-65', 'new_hiv_infections_m_50_65'),
+    ('65+', 'new_hiv_infections_m_65_100')
 ]
 
-# Create three separate legends
-leg1 = ax.legend(handles=duration_handles, loc='upper left', fontsize=9, title='Duration', title_fontsize=10)
-leg2 = ax.legend(handles=efficacy_handles, loc='upper right', fontsize=9, title='Efficacy', title_fontsize=10)
-leg3 = ax.legend(handles=reference_handles, loc='lower right', fontsize=9)
+# Get baseline simulation
+baseline_sim = [s for s in aggregated_sims if s.meta.efficacy == 0][0]
+start_year = baseline_sim.meta.intro_year
+year_idx = sc.findfirst(baseline_sim.t.yearvec, start_year)
 
-# Add the first two legends back to the plot
-ax.add_artist(leg1)
-ax.add_artist(leg2)
+# Calculate total infections by age group with uncertainty across seeds
+age_stratified_results_with_uncertainty = {}
 
+for (efficacy, duration), seed_results in grouped_results.items():
+    label = f"Eff={int(efficacy*100)}%, Mean Dur={duration}m" if efficacy > 0 else "No LBP"
+
+    age_data = {}
+    for age_label, age_field in age_groups:
+        # Calculate total infections for each seed
+        seed_totals = []
+        for result in seed_results:
+            intro_year = result['metadata']['intro_year']
+            year_idx = sc.findfirst(result['yearvec'], intro_year)
+            total = np.sum(result[age_field][year_idx:])
+            seed_totals.append(total)
+
+        # Compute percentiles
+        age_data[f'{age_label}_median'] = np.percentile(seed_totals, 50)
+        age_data[f'{age_label}_p5'] = np.percentile(seed_totals, 25)
+        age_data[f'{age_label}_p95'] = np.percentile(seed_totals, 75)
+
+    age_stratified_results_with_uncertainty[(efficacy, duration)] = {
+        'Label': label,
+        'Efficacy (%)': int(efficacy * 100),
+        'Mean Duration (months)': duration,
+        **age_data
+    }
+
+# Also create simple dataframe with median values for compatibility
+age_stratified_results = []
+for key, data in age_stratified_results_with_uncertainty.items():
+    result = {
+        'Label': data['Label'],
+        'Efficacy (%)': data['Efficacy (%)'],
+        'Mean Duration (months)': data['Mean Duration (months)']
+    }
+    for age_label, _ in age_groups:
+        result[age_label] = int(data[f'{age_label}_median'])
+    age_stratified_results.append(result)
+
+age_stratified_df = pd.DataFrame(age_stratified_results)
+```
+
+
+```{python}
+#| label: fig-age-stratified-timeseries-total
+#| fig-cap: "Time series of HIV infections by age group"
+#| fig-width: 18
+#| fig-height: 12
+
+# Create subplots for all age groups with shared y-axis
+fig, axes = plt.subplots(2, 4, figsize=(18, 12), sharey=True)
+axes = axes.flatten()
+
+years = baseline_sim.t.yearvec
+
+# Color map for efficacy levels
+color_map = {50: '#d62728', 65: '#2ca02c', 80: '#1f77b4'}
+# Line style map for duration levels
+linestyle_map = {6: '-', 12: '--', 18: ':'}
+
+# Plot each age group
+for idx, (age_label, age_field) in enumerate(age_groups):
+    ax = axes[idx]
+
+
+    # Plot each  scenario
+    for sim in aggregated_sims:
+
+        # Use different styling for baseline vs LBP
+        if sim.meta.efficacy == 0:
+            color = 'black'
+            linestyle = '-'
+            linewidth = 3
+            alpha = 1.0
+            label = sim.label
+        else:
+            color = efficacy_colors[sim.meta.efficacy]
+            linestyle = duration_styles[sim.meta.duration]
+            linewidth = 2
+            alpha = 0.7
+            label = sim.label
+            zorder = 5
+
+
+        # Get scenario time series (median and confidence intervals)
+        scenario_ts_median = getattr(sim.results, f'{age_field}_median')
+        scenario_ts_p5 = getattr(sim.results, f'{age_field}_p5')
+        scenario_ts_p95 = getattr(sim.results, f'{age_field}_p95')
+
+        # eff = int(sim.meta.efficacy * 100)
+        # dur = sim.meta.duration
+
+        # label = f"{eff}%, {int(dur)}m"
+
+        # Plot median line
+        ax.plot(years[:-1], scenario_ts_median[:-1],
+                linewidth=linewidth,
+                color=color,#_map[eff],
+                linestyle=linestyle,#_map[dur],
+                alpha=0.7,
+                label=label)
+
+        # Add confidence interval
+        ax.fill_between(years[:-1], scenario_ts_p5[:-1], scenario_ts_p95[:-1],
+                        color=color,#_map[eff],
+                        alpha=0.15,
+                        linewidth=0)
+
+
+    # Formatting
+    ax.set_title(f'Age {age_label}', fontsize=11, fontweight='bold')
+    ax.set_xlabel('Year', fontsize=9)
+    ax.set_ylabel('Infections', fontsize=9)
+    ax.grid(True, alpha=0.2)
+    ax.set_xlim(2020, 2050)
+    ax.set_ylim([0,80e3])
+
+    # Add legend to first subplot only
+    if idx == 0:
+        ax.legend(loc='upper left', fontsize=6, ncol=3)
+
+plt.suptitle('Age-Stratified HIV Infections: Time Series by LBP Scenario',
+             fontsize=14, fontweight='bold')
 plt.tight_layout()
-plt.savefig('results/lbp_ptb_incidence_timeseries.png', dpi=150, bbox_inches='tight')
+plt.savefig('results/lbp_age_stratified_total_timeseries.png', dpi=150, bbox_inches='tight')
+plt.show()
+```
+
+```{python}
+#| label: fig-age-stratified-hiv
+#| fig-cap: "HIV infections by age group across scenarios (2033-2050)"
+#| fig-width: 16
+#| fig-height: 8
+
+fig, axes = plt.subplots(2, 4, figsize=(16, 8), sharey=True)
+axes = axes.flatten()
+
+# Get baseline values for reference lines (using median)
+baseline_values = {}
+for age_label, age_field in age_groups:
+    baseline_values[age_label] = np.sum(getattr(baseline_sim.results, f'{age_field}_median')[year_idx:])
+
+# Plot each age group
+for idx, (age_label, age_field) in enumerate(age_groups):
+    ax = axes[idx]
+
+    # Get LBP scenarios only from the uncertainty dict
+    lbp_scenarios = [(key, data) for key, data in age_stratified_results_with_uncertainty.items()
+                     if data['Efficacy (%)'] > 0]
+
+    # Sort by efficacy and duration
+    lbp_scenarios = sorted(lbp_scenarios, key=lambda x: (x[1]['Efficacy (%)'], x[1]['Mean Duration (months)']))
+
+    # Create grouped bar chart with error bars
+    x_labels = []
+    x_pos = []
+    colors = []
+    values = []
+    errors_lower = []
+    errors_upper = []
+
+    color_map = {50: '#d62728', 65: '#2ca02c', 80: '#1f77b4'}
+
+    pos = 0
+    prev_eff = None
+    for key, data in lbp_scenarios:
+        eff = data['Efficacy (%)']
+
+        # Add gap between efficacy groups
+        if prev_eff is not None and eff != prev_eff:
+            pos += 0.5
+
+        median = data[f'{age_label}_median']
+        p25 = data[f'{age_label}_p5']
+        p75 = data[f'{age_label}_p95']
+
+        values.append(median)
+        errors_lower.append(median - p25)
+        errors_upper.append(p75 - median)
+        colors.append(color_map[eff])
+        x_labels.append(f"{int(data['Mean Duration (months)'])}m")
+        x_pos.append(pos)
+        pos += 1
+        prev_eff = eff
+
+    ax.bar(x_pos, values, color=colors, alpha=0.7, edgecolor='black',
+           yerr=[errors_lower, errors_upper], capsize=3, error_kw={'linewidth': 1, 'ecolor': 'black'})
+    ax.axhline(baseline_values[age_label], color='red', linestyle='--', linewidth=2,
+               alpha=0.7, label='Baseline')
+
+    ax.set_title(f'Age {age_label}', fontsize=11, fontweight='bold')
+    ax.set_ylabel('Total HIV Infections', fontsize=9)
+    ax.set_xticks(x_pos)
+    ax.set_xticklabels(x_labels, rotation=45, ha='right', fontsize=7)
+    ax.grid(axis='y', alpha=0.3)
+
+    if idx == 0:
+        ax.legend(loc='upper right', fontsize=7)
+
+# Add efficacy legend to bottom right corner
+from matplotlib.patches import Patch
+legend_elements = [
+    Patch(facecolor='#d62728', label='50% Efficacy', alpha=0.7),
+    Patch(facecolor='#2ca02c', label='65% Efficacy', alpha=0.7),
+    Patch(facecolor='#1f77b4', label='80% Efficacy', alpha=0.7)
+]
+
+plt.suptitle('Age-Stratified HIV Infections: LBP vs Baseline (2033-2050)',
+             fontsize=14, fontweight='bold', y=0.995)
+plt.tight_layout()
+plt.savefig('results/lbp_age_stratified_hiv.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -1035,6 +1191,7 @@ ax.set_xlabel('Year', fontsize=12)
 ax.set_ylabel('HIV Infections Averted per Year', fontsize=12)
 ax.grid(True, alpha=0.3)
 ax.set_xlim(2020, 2050)
+sc.SIticks(ax)
 
 # Create custom legend with two sections
 from matplotlib.lines import Line2D
@@ -1097,6 +1254,132 @@ plt.show()
   - Impact persists through 2050 for all scenarios due to cumulative population effects
   - Higher efficacy/duration combinations maintain stronger prevention rates over time
   - Prevention continues even after initial cohort ages out due to population-level effects
+
+### PTB Incidence Over Time (Annual New PTBs)
+
+```{python}
+#| label: fig-ptb-incidence-timeseries
+#| fig-cap: "Annual PTB incidence over time (2020-2050) for all scenarios"
+#| fig-width: 14
+#| fig-height: 7
+
+# Plot annual PTB incidence over time for all scenarios starting from 2020
+fig, ax = plt.subplots(1, 1, figsize=(14, 7))
+
+# Define color mapping for efficacy levels
+efficacy_colors = {
+    0.5: '#d62728',   # Red for 50%
+    0.65: '#2ca02c',  # Green for 65%
+    0.8: '#1f77b4'    # Blue for 80%
+}
+
+# Define line style mapping for durations
+duration_styles = {
+    6: ':',    # Dotted for 6 months
+    12: '--',  # Dashed for 12 months
+    18: '-'    # Solid for 18 months
+}
+
+# Plot each scenario
+for i, sim in enumerate(aggregated_sims):
+    simres = sim.results
+    # Start from 2020
+    t_start = sc.findfirst(sim.t.yearvec, 2020)
+    tvec = sim.t.yearvec[t_start:-1]
+
+    # Get annual new PTBs (median and confidence intervals)
+    ptb_annual_median = simres.new_ptbs_median[t_start:-1]
+    ptb_annual_p5 = simres.new_ptbs_p5[t_start:-1]
+    ptb_annual_p95 = simres.new_ptbs_p95[t_start:-1]
+
+    # Use different styling for baseline vs LBP
+    if sim.meta.efficacy == 0:
+        color = 'black'
+        linestyle = '-'
+        linewidth = 3
+        alpha = 1.0
+        label = sim.label
+        zorder = 10  # Plot baseline on top
+    else:
+        color = efficacy_colors[sim.meta.efficacy]
+        linestyle = duration_styles[sim.meta.duration]
+        linewidth = 2
+        alpha = 0.7
+        label = sim.label
+        zorder = 5
+
+    # Plot median line
+    ax.plot(
+        tvec,
+        ptb_annual_median,
+        label=label,
+        color=color,
+        linewidth=linewidth,
+        linestyle=linestyle,
+        alpha=alpha,
+        zorder=zorder,
+    )
+
+    # Add confidence interval
+    ax.fill_between(
+        tvec,
+        ptb_annual_p5,
+        ptb_annual_p95,
+        color=color,
+        alpha=0.2,
+        linewidth=0,
+        zorder=zorder-1,
+    )
+
+# Add vertical line at intervention start year
+intro_year = aggregated_sims[0].meta.intro_year
+ax.axvline(intro_year, color='gray', linestyle=':', linewidth=2, alpha=0.5,
+           label=f'LBP Introduction ({intro_year})')
+
+ax.set_title('Annual PTB Incidence Over Time (2020-2050)', fontsize=14, fontweight='bold')
+ax.set_xlabel('Year', fontsize=12)
+ax.set_ylabel('Annual New PTBs', fontsize=12)
+ax.grid(True, alpha=0.3)
+ax.set_xlim(2020, 2050)
+sc.SIticks(ax)
+
+# Create custom legend with three sections
+from matplotlib.lines import Line2D
+
+# Efficacy legend (colors)
+efficacy_handles = [
+    Line2D([0], [0], color='#d62728', linewidth=2, label='50% efficacy'),
+    Line2D([0], [0], color='#2ca02c', linewidth=2, label='65% efficacy'),
+    Line2D([0], [0], color='#1f77b4', linewidth=2, label='80% efficacy'),
+]
+
+# Duration legend (line styles)
+duration_handles = [
+    Line2D([0], [0], color='black', linewidth=2, linestyle=':', label='6 month duration'),
+    Line2D([0], [0], color='black', linewidth=2, linestyle='--', label='12 month duration'),
+    Line2D([0], [0], color='black', linewidth=2, linestyle='-', label='18 month duration'),
+]
+
+# Reference lines legend
+reference_handles = [
+    Line2D([0], [0], color='gray', linewidth=2, linestyle=':', label=f'LBP Introduction ({intro_year})'),
+]
+
+# Create three separate legends
+leg1 = ax.legend(handles=duration_handles, loc='upper left', fontsize=9, title='Duration', title_fontsize=10)
+leg2 = ax.legend(handles=efficacy_handles, loc='upper right', fontsize=9, title='Efficacy', title_fontsize=10)
+leg3 = ax.legend(handles=reference_handles, loc='lower right', fontsize=9)
+
+# Add the first two legends back to the plot
+ax.add_artist(leg1)
+ax.add_artist(leg2)
+
+plt.tight_layout()
+plt.savefig('results/lbp_ptb_incidence_timeseries.png', dpi=150, bbox_inches='tight')
+plt.show()
+```
+
+
 
 ### HIV and PTB Reduction
 
@@ -1162,7 +1445,7 @@ fig, axes = plt.subplots(1, 2, figsize=(16, 6))
 # HIV Reduction heatmap
 ax = axes[0]
 sns.heatmap(hiv_reduction_pivot, annot=hiv_annot, fmt='', cmap='RdYlGn', ax=ax,
-            vmin=0, vmax=30,
+            vmin=0, vmax=25,
             cbar_kws={'label': 'HIV Reduction (%)'},
             annot_kws={'fontsize': 9, 'fontweight': 'bold', 'color': 'black'})
 ax.set_title('HIV Reduction (%) [median (5th-95th)]', fontsize=14, fontweight='bold')
@@ -1172,7 +1455,7 @@ ax.set_ylabel('Mean Duration (months)', fontsize=12, fontweight='bold')
 # PTB Reduction heatmap
 ax = axes[1]
 sns.heatmap(ptb_reduction_pivot, annot=ptb_annot, fmt='', cmap='RdYlGn', ax=ax,
-            vmin=0, vmax=30,
+            vmin=0, vmax=25,
             cbar_kws={'label': 'PTB Reduction (%)'},
             annot_kws={'fontsize': 9, 'fontweight': 'bold', 'color': 'black'})
 ax.set_title('PTB Reduction (%) [median (5th-95th)]', fontsize=14, fontweight='bold')
@@ -1181,88 +1464,6 @@ ax.set_ylabel('Mean Duration (months)', fontsize=12, fontweight='bold')
 
 plt.tight_layout()
 plt.savefig('results/lbp_population_valuation_hiv_ptb_heatmap.png', dpi=150, bbox_inches='tight')
-plt.show()
-```
-
-```{python}
-#| label: fig-hiv-ptb-bubbleplot
-#| fig-cap: "HIV and PTB reduction across efficacy and duration combinations (bubble plot alternative)"
-#| fig-width: 16
-#| fig-height: 7
-
-# Alternative visualization: Bubble plot (inspired by klebsim calibration style)
-# Both size and alpha represent magnitude of reduction
-
-# Prepare data
-lbp_df_plot = outcomes_df[outcomes_df['Efficacy (%)'] > 0].copy()
-
-# Normalize reduction values to alpha (0.3-1.0 range)
-max_hiv_reduction = lbp_df_plot['HIV Reduction (%)'].max()
-max_ptb_reduction = lbp_df_plot['PTB Reduction (%)'].max()
-
-lbp_df_plot['HIV_alpha'] = 0.3 + (lbp_df_plot['HIV Reduction (%)'] / max_hiv_reduction * 0.7)
-lbp_df_plot['PTB_alpha'] = 0.3 + (lbp_df_plot['PTB Reduction (%)'] / max_ptb_reduction * 0.7)
-
-# Create figure with two side-by-side bubble plots
-fig, axes = plt.subplots(1, 2, figsize=(16, 7))
-
-# HIV Reduction bubble plot
-ax1 = axes[0]
-for _, row in lbp_df_plot.iterrows():
-    size = row['HIV Reduction (%)'] * 250  # Scale for visibility
-    alpha = row['HIV_alpha']
-    ax1.scatter(row['Efficacy (%)'], row['Mean Duration (months)'],
-               s=size, alpha=alpha, color='#2E7D32', edgecolors='black', linewidth=1.5)
-
-    # Add text annotation with value and uncertainty
-    p25, p75 = extract_range(row['HIV Reduction [5th-95th]'])
-    if p25 is not None:
-        text = f"{row['HIV Reduction (%)']:.1f}%\n({p25:.1f}-{p75:.1f})"
-    else:
-        text = f"{row['HIV Reduction (%)']:.1f}%"
-    ax1.text(row['Efficacy (%)'], row['Mean Duration (months)'],
-            text, ha='center', va='center', fontsize=8, fontweight='bold', color='white')
-
-ax1.set_xlabel('LBP Efficacy (%)', fontsize=12, fontweight='bold')
-ax1.set_ylabel('Mean Duration (months)', fontsize=12, fontweight='bold')
-ax1.set_title('HIV Reduction (%)\n[bubble size & opacity = magnitude]',
-             fontsize=13, fontweight='bold')
-ax1.set_xticks([50, 65, 80])
-ax1.set_yticks([6, 12, 18])
-ax1.grid(True, alpha=0.2, linestyle='--')
-ax1.set_xlim(45, 85)
-ax1.set_ylim(4, 20)
-
-# PTB Reduction bubble plot
-ax2 = axes[1]
-for _, row in lbp_df_plot.iterrows():
-    size = row['PTB Reduction (%)'] * 250  # Scale for visibility
-    alpha = row['PTB_alpha']
-    ax2.scatter(row['Efficacy (%)'], row['Mean Duration (months)'],
-               s=size, alpha=alpha, color='#1565C0', edgecolors='black', linewidth=1.5)
-
-    # Add text annotation with value and uncertainty
-    p25, p75 = extract_range(row['PTB Reduction [5th-95th]'])
-    if p25 is not None:
-        text = f"{row['PTB Reduction (%)']:.1f}%\n({p25:.1f}-{p75:.1f})"
-    else:
-        text = f"{row['PTB Reduction (%)']:.1f}%"
-    ax2.text(row['Efficacy (%)'], row['Mean Duration (months)'],
-            text, ha='center', va='center', fontsize=8, fontweight='bold', color='white')
-
-ax2.set_xlabel('LBP Efficacy (%)', fontsize=12, fontweight='bold')
-ax2.set_ylabel('Mean Duration (months)', fontsize=12, fontweight='bold')
-ax2.set_title('PTB Reduction (%)\n[bubble size & opacity = magnitude]',
-             fontsize=13, fontweight='bold')
-ax2.set_xticks([50, 65, 80])
-ax2.set_yticks([6, 12, 18])
-ax2.grid(True, alpha=0.2, linestyle='--')
-ax2.set_xlim(45, 85)
-ax2.set_ylim(4, 20)
-
-plt.suptitle('LBP Impact: Bubble Plot Visualization', fontsize=15, fontweight='bold', y=0.98)
-plt.tight_layout()
-plt.savefig('results/lbp_population_valuation_hiv_ptb_bubbleplot.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -1590,9 +1791,9 @@ ax.set_xticks(x_pos)
 ax.set_xticklabels(x_labels, rotation=0, ha='center', fontsize=9)
 ax.grid(axis='y', alpha=0.3)
 
-# Add value labels on bars (median value)
-for i, (x, v) in enumerate(zip(x_pos, values)):
-    ax.text(x, v, f'{v:,.0f}', ha='center', va='bottom', fontsize=8)
+# # Add value labels on bars (median value)
+# for i, (x, v) in enumerate(zip(x_pos, values)):
+#     ax.text(x, v, f'{v:,.0f}', ha='center', va='bottom', fontsize=8)
 
 # Add efficacy legend
 from matplotlib.patches import Patch
@@ -1616,637 +1817,13 @@ plt.show()
 - **NNT for PTB**: The number of treatments needed to avert one preterm birth, which is more directly influenced by efficacy than duration
 - **Lower NNT is better**: A lower number indicates greater efficiency - fewer treatments needed per case averted
 
-### Age-Stratified HIV Infections
-
-```{python}
-#| echo: false
-
-# Define age groups - overall and female-specific
-age_groups = [
-    ('0-15', 'new_hiv_infections_0_15'),
-    ('15-20', 'new_hiv_infections_15_20'),
-    ('20-25', 'new_hiv_infections_20_25'),
-    ('25-30', 'new_hiv_infections_25_30'),
-    ('30-35', 'new_hiv_infections_30_35'),
-    ('35-50', 'new_hiv_infections_35_50'),
-    ('50-65', 'new_hiv_infections_50_65'),
-    ('65+', 'new_hiv_infections_65_100')
-]
-
-age_groups_female = [
-    ('0-15', 'new_hiv_infections_f_0_15'),
-    ('15-20', 'new_hiv_infections_f_15_20'),
-    ('20-25', 'new_hiv_infections_f_20_25'),
-    ('25-30', 'new_hiv_infections_f_25_30'),
-    ('30-35', 'new_hiv_infections_f_30_35'),
-    ('35-50', 'new_hiv_infections_f_35_50'),
-    ('50-65', 'new_hiv_infections_f_50_65'),
-    ('65+', 'new_hiv_infections_f_65_100')
-]
-
-age_groups_male = [
-    ('0-15', 'new_hiv_infections_m_0_15'),
-    ('15-20', 'new_hiv_infections_m_15_20'),
-    ('20-25', 'new_hiv_infections_m_20_25'),
-    ('25-30', 'new_hiv_infections_m_25_30'),
-    ('30-35', 'new_hiv_infections_m_30_35'),
-    ('35-50', 'new_hiv_infections_m_35_50'),
-    ('50-65', 'new_hiv_infections_m_50_65'),
-    ('65+', 'new_hiv_infections_m_65_100')
-]
-
-# Get baseline simulation
-baseline_sim = [s for s in aggregated_sims if s.meta.efficacy == 0][0]
-start_year = baseline_sim.meta.intro_year
-year_idx = sc.findfirst(baseline_sim.t.yearvec, start_year)
-
-# Calculate total infections by age group with uncertainty across seeds
-age_stratified_results_with_uncertainty = {}
-
-for (efficacy, duration), seed_results in grouped_results.items():
-    label = f"Eff={int(efficacy*100)}%, Mean Dur={duration}m" if efficacy > 0 else "No LBP"
-
-    age_data = {}
-    for age_label, age_field in age_groups:
-        # Calculate total infections for each seed
-        seed_totals = []
-        for result in seed_results:
-            intro_year = result['metadata']['intro_year']
-            year_idx = sc.findfirst(result['yearvec'], intro_year)
-            total = np.sum(result[age_field][year_idx:])
-            seed_totals.append(total)
-
-        # Compute percentiles
-        age_data[f'{age_label}_median'] = np.percentile(seed_totals, 50)
-        age_data[f'{age_label}_p5'] = np.percentile(seed_totals, 25)
-        age_data[f'{age_label}_p95'] = np.percentile(seed_totals, 75)
-
-    age_stratified_results_with_uncertainty[(efficacy, duration)] = {
-        'Label': label,
-        'Efficacy (%)': int(efficacy * 100),
-        'Mean Duration (months)': duration,
-        **age_data
-    }
-
-# Also create simple dataframe with median values for compatibility
-age_stratified_results = []
-for key, data in age_stratified_results_with_uncertainty.items():
-    result = {
-        'Label': data['Label'],
-        'Efficacy (%)': data['Efficacy (%)'],
-        'Mean Duration (months)': data['Mean Duration (months)']
-    }
-    for age_label, _ in age_groups:
-        result[age_label] = int(data[f'{age_label}_median'])
-    age_stratified_results.append(result)
-
-age_stratified_df = pd.DataFrame(age_stratified_results)
-```
-
-
-```{python}
-#| label: fig-age-stratified-timeseries-total
-#| fig-cap: "Time series of HIV infections by age group"
-#| fig-width: 18
-#| fig-height: 12
-
-# Create subplots for all age groups with shared y-axis
-fig, axes = plt.subplots(2, 4, figsize=(18, 12), sharey=True)
-axes = axes.flatten()
-
-years = baseline_sim.t.yearvec
-
-# Color map for efficacy levels
-color_map = {50: '#d62728', 65: '#2ca02c', 80: '#1f77b4'}
-# Line style map for duration levels
-linestyle_map = {6: '-', 12: '--', 18: ':'}
-
-# Plot each age group
-for idx, (age_label, age_field) in enumerate(age_groups):
-    ax = axes[idx]
-
-
-    # Plot each  scenario
-    for sim in aggregated_sims:
-
-        # Use different styling for baseline vs LBP
-        if sim.meta.efficacy == 0:
-            color = 'black'
-            linestyle = '-'
-            linewidth = 3
-            alpha = 1.0
-            label = sim.label
-        else:
-            color = efficacy_colors[sim.meta.efficacy]
-            linestyle = duration_styles[sim.meta.duration]
-            linewidth = 2
-            alpha = 0.7
-            label = sim.label
-            zorder = 5
-
-
-        # Get scenario time series (median and confidence intervals)
-        scenario_ts_median = getattr(sim.results, f'{age_field}_median')
-        scenario_ts_p5 = getattr(sim.results, f'{age_field}_p5')
-        scenario_ts_p95 = getattr(sim.results, f'{age_field}_p95')
-
-        # eff = int(sim.meta.efficacy * 100)
-        # dur = sim.meta.duration
-
-        # label = f"{eff}%, {int(dur)}m"
-
-        # Plot median line
-        ax.plot(years[:-1], scenario_ts_median[:-1],
-                linewidth=linewidth,
-                color=color,#_map[eff],
-                linestyle=linestyle,#_map[dur],
-                alpha=0.7,
-                label=label)
-
-        # Add confidence interval
-        ax.fill_between(years[:-1], scenario_ts_p5[:-1], scenario_ts_p95[:-1],
-                        color=color,#_map[eff],
-                        alpha=0.15,
-                        linewidth=0)
-
-
-    # Formatting
-    ax.set_title(f'Age {age_label}', fontsize=11, fontweight='bold')
-    ax.set_xlabel('Year', fontsize=9)
-    ax.set_ylabel('Infections', fontsize=9)
-    ax.grid(True, alpha=0.2)
-    ax.set_xlim(2020, 2050)
-    ax.set_ylim([0,80e3])
-
-    # Add legend to first subplot only
-    if idx == 0:
-        ax.legend(loc='upper left', fontsize=6, ncol=3)
-
-plt.suptitle('Age-Stratified HIV Infections: Time Series by LBP Scenario',
-             fontsize=14, fontweight='bold')
-plt.tight_layout()
-plt.savefig('results/lbp_age_stratified_total_timeseries.png', dpi=150, bbox_inches='tight')
-plt.show()
-```
-
-```{python}
-#| label: fig-age-stratified-hiv
-#| fig-cap: "HIV infections by age group across scenarios (2033-2050)"
-#| fig-width: 16
-#| fig-height: 8
-
-fig, axes = plt.subplots(2, 4, figsize=(16, 8), sharey=True)
-axes = axes.flatten()
-
-# Get baseline values for reference lines (using median)
-baseline_values = {}
-for age_label, age_field in age_groups:
-    baseline_values[age_label] = np.sum(getattr(baseline_sim.results, f'{age_field}_median')[year_idx:])
-
-# Plot each age group
-for idx, (age_label, age_field) in enumerate(age_groups):
-    ax = axes[idx]
-
-    # Get LBP scenarios only from the uncertainty dict
-    lbp_scenarios = [(key, data) for key, data in age_stratified_results_with_uncertainty.items()
-                     if data['Efficacy (%)'] > 0]
-
-    # Sort by efficacy and duration
-    lbp_scenarios = sorted(lbp_scenarios, key=lambda x: (x[1]['Efficacy (%)'], x[1]['Mean Duration (months)']))
-
-    # Create grouped bar chart with error bars
-    x_labels = []
-    x_pos = []
-    colors = []
-    values = []
-    errors_lower = []
-    errors_upper = []
-
-    color_map = {50: '#d62728', 65: '#2ca02c', 80: '#1f77b4'}
-
-    pos = 0
-    prev_eff = None
-    for key, data in lbp_scenarios:
-        eff = data['Efficacy (%)']
-
-        # Add gap between efficacy groups
-        if prev_eff is not None and eff != prev_eff:
-            pos += 0.5
-
-        median = data[f'{age_label}_median']
-        p25 = data[f'{age_label}_p5']
-        p75 = data[f'{age_label}_p95']
-
-        values.append(median)
-        errors_lower.append(median - p25)
-        errors_upper.append(p75 - median)
-        colors.append(color_map[eff])
-        x_labels.append(f"{int(data['Mean Duration (months)'])}m")
-        x_pos.append(pos)
-        pos += 1
-        prev_eff = eff
-
-    ax.bar(x_pos, values, color=colors, alpha=0.7, edgecolor='black',
-           yerr=[errors_lower, errors_upper], capsize=3, error_kw={'linewidth': 1, 'ecolor': 'black'})
-    ax.axhline(baseline_values[age_label], color='red', linestyle='--', linewidth=2,
-               alpha=0.7, label='Baseline')
-
-    ax.set_title(f'Age {age_label}', fontsize=11, fontweight='bold')
-    ax.set_ylabel('Total HIV Infections', fontsize=9)
-    ax.set_xticks(x_pos)
-    ax.set_xticklabels(x_labels, rotation=45, ha='right', fontsize=7)
-    ax.grid(axis='y', alpha=0.3)
-
-    if idx == 0:
-        ax.legend(loc='upper right', fontsize=7)
-
-# Add efficacy legend to bottom right corner
-from matplotlib.patches import Patch
-legend_elements = [
-    Patch(facecolor='#d62728', label='50% Efficacy', alpha=0.7),
-    Patch(facecolor='#2ca02c', label='65% Efficacy', alpha=0.7),
-    Patch(facecolor='#1f77b4', label='80% Efficacy', alpha=0.7)
-]
-
-plt.suptitle('Age-Stratified HIV Infections: LBP vs Baseline (2033-2050)',
-             fontsize=14, fontweight='bold', y=0.995)
-plt.tight_layout()
-plt.savefig('results/lbp_age_stratified_hiv.png', dpi=150, bbox_inches='tight')
-plt.show()
-```
-
-```{python}
-#| label: fig-age-stratified-timeseries
-#| fig-cap: "Time series of HIV infections averted by age group (Baseline - LBP)"
-#| fig-width: 18
-#| fig-height: 12
-
-# Create subplots for all age groups with shared y-axis
-fig, axes = plt.subplots(2, 4, figsize=(18, 12), sharey=True)
-axes = axes.flatten()
-
-years = baseline_sim.t.yearvec
-
-# Get LBP scenarios only
-lbp_sims = [s for s in aggregated_sims if s.meta.efficacy > 0]
-
-# Color map for efficacy levels
-color_map = {50: '#d62728', 65: '#2ca02c', 80: '#1f77b4'}
-# Line style map for duration levels
-linestyle_map = {6: '-', 12: '--', 18: ':'}
-
-# Plot each age group
-for idx, (age_label, age_field) in enumerate(age_groups):
-    ax = axes[idx]
-
-    # Get baseline time series for this age group (median)
-    baseline_ts_median = getattr(baseline_sim.results, f'{age_field}_median')
-
-    # Plot each LBP scenario
-    for sim in lbp_sims:
-        # Get scenario time series (median and confidence intervals)
-        scenario_ts_median = getattr(sim.results, f'{age_field}_median')
-        scenario_ts_p5 = getattr(sim.results, f'{age_field}_p5')
-        scenario_ts_p95 = getattr(sim.results, f'{age_field}_p95')
-
-        # Calculate infections averted (median)
-        infections_averted_median = baseline_ts_median - scenario_ts_median
-        infections_averted_p5 = baseline_ts_median - scenario_ts_p95  # p75 infections -> p25 averted
-        infections_averted_p95 = baseline_ts_median - scenario_ts_p5  # p25 infections -> p75 averted
-
-        eff = int(sim.meta.efficacy * 100)
-        dur = sim.meta.duration
-
-        label = f"{eff}%, {int(dur)}m"
-
-        # Plot median line
-        ax.plot(years, infections_averted_median,
-                linewidth=1.5,
-                color=color_map[eff],
-                linestyle=linestyle_map[dur],
-                alpha=0.7,
-                label=label)
-
-        # Add confidence interval
-        ax.fill_between(years, infections_averted_p5, infections_averted_p95,
-                        color=color_map[eff],
-                        alpha=0.15,
-                        linewidth=0)
-
-    # Reference lines
-    ax.axhline(0, color='black', linestyle='-', linewidth=1, alpha=0.3)
-    ax.axvline(baseline_sim.meta.intro_year, color='gray', linestyle=':', linewidth=1, alpha=0.4)
-
-    # Formatting
-    ax.set_title(f'Age {age_label}', fontsize=11, fontweight='bold')
-    ax.set_xlabel('Year', fontsize=9)
-    ax.set_ylabel('Infections Averted', fontsize=9)
-    ax.grid(True, alpha=0.2)
-    ax.set_xlim(baseline_sim.meta.intro_year, 2050)
-
-    # Add legend to first subplot only
-    if idx == 0:
-        ax.legend(loc='upper left', fontsize=6, ncol=3)
-
-plt.suptitle('Age-Stratified HIV Infections Averted: Time Series by LBP Scenario',
-             fontsize=14, fontweight='bold')
-plt.tight_layout()
-plt.savefig('results/lbp_age_stratified_timeseries.png', dpi=150, bbox_inches='tight')
-plt.show()
-```
-
-```{python}
-#| label: fig-age-stratified-timeseries-female
-#| fig-cap: "Time series of HIV infections averted by age group - FEMALES ONLY (Baseline - LBP)"
-#| fig-width: 18
-#| fig-height: 12
-
-# Create subplots for all age groups with shared y-axis - FEMALE ONLY
-fig, axes = plt.subplots(2, 4, figsize=(18, 12), sharey=True)
-axes = axes.flatten()
-
-years = baseline_sim.t.yearvec
-
-# Get LBP scenarios only
-lbp_sims = [s for s in aggregated_sims if s.meta.efficacy > 0]
-
-# Color map for efficacy levels
-color_map = {50: '#d62728', 65: '#2ca02c', 80: '#1f77b4'}
-# Line style map for duration levels
-linestyle_map = {6: '-', 12: '--', 18: ':'}
-
-# Plot each age group - FEMALE ONLY
-for idx, (age_label, age_field) in enumerate(age_groups_female):
-    ax = axes[idx]
-
-    # Get baseline time series for this age group (females, median)
-    baseline_ts_median = getattr(baseline_sim.results, f'{age_field}_median')
-
-    # Plot each LBP scenario
-    for sim in lbp_sims:
-        # Get scenario time series (median and confidence intervals)
-        scenario_ts_median = getattr(sim.results, f'{age_field}_median')
-        scenario_ts_p5 = getattr(sim.results, f'{age_field}_p5')
-        scenario_ts_p95 = getattr(sim.results, f'{age_field}_p95')
-
-        # Calculate infections averted
-        infections_averted_median = baseline_ts_median - scenario_ts_median
-        infections_averted_p5 = baseline_ts_median - scenario_ts_p95
-        infections_averted_p95 = baseline_ts_median - scenario_ts_p5
-
-        eff = int(sim.meta.efficacy * 100)
-        dur = sim.meta.duration
-
-        label = f"{eff}%, {int(dur)}m"
-
-        # Plot median line
-        ax.plot(years, infections_averted_median,
-                linewidth=1.5,
-                color=color_map[eff],
-                linestyle=linestyle_map[dur],
-                alpha=0.7,
-                label=label)
-
-        # Add confidence interval
-        ax.fill_between(years, infections_averted_p5, infections_averted_p95,
-                        color=color_map[eff],
-                        alpha=0.15,
-                        linewidth=0)
-
-    # Reference lines
-    ax.axhline(0, color='black', linestyle='-', linewidth=1, alpha=0.3)
-    ax.axvline(baseline_sim.meta.intro_year, color='gray', linestyle=':', linewidth=1, alpha=0.4)
-
-    # Formatting
-    ax.set_title(f'Age {age_label} (Females)', fontsize=11, fontweight='bold')
-    ax.set_xlabel('Year', fontsize=9)
-    ax.set_ylabel('Infections Averted', fontsize=9)
-    ax.grid(True, alpha=0.2)
-    ax.set_xlim(baseline_sim.meta.intro_year, 2050)
-
-    # Add legend to first subplot only
-    if idx == 0:
-        ax.legend(loc='upper left', fontsize=6, ncol=3)
-
-plt.suptitle('Age-Stratified HIV Infections Averted (Females Only): Time Series by LBP Scenario',
-             fontsize=14, fontweight='bold')
-plt.tight_layout()
-plt.savefig('results/lbp_age_stratified_timeseries_female.png', dpi=150, bbox_inches='tight')
-plt.show()
-```
 
 ---
 
 # Sensitivity Analyses
 
-The following sections examine how variations in key LBP parameters affect health outcomes relative to the baseline assumptions (duration threshold = 12 months, stability = 0.1).
+The following sections examine how variations in key LBP parameters affect health outcomes relative to the baseline assumptions (stability = 0.1, introduction year = 2033, prenatal LBP requires BV).
 
-## Duration Threshold Sensitivity
-
-This analysis examines how changing the duration threshold (the minimum duration required for permanent CST I establishment) affects health outcomes. We compare a higher threshold of 120 months relative to the baseline of 12 months across all efficacy/duration combinations.
-
-```{python}
-#| echo: false
-
-# Load pre-computed threshold sensitivity results
-THRESHOLD_RESULTS_FILE = "results/lbp_threshold_sensitivity_results_uncertainty.obj"
-threshold_extracted_results = sc.loadobj(THRESHOLD_RESULTS_FILE)
-
-# Create minimal SimResult-like objects for sensitivity analysis
-class SensitivitySimResult:
-    def __init__(self, result_dict):
-        self.label = result_dict['label']
-        self.meta = sc.objdict(result_dict['metadata'])
-        self.t = sc.objdict(yearvec=result_dict['yearvec'])
-        self.results = sc.objdict(
-            new_hiv_infections=result_dict['new_hiv_infections'],
-            new_ptbs=result_dict['new_ptbs']
-        )
-
-threshold_sims = [SensitivitySimResult(r) for r in threshold_extracted_results]
-```
-
-```{python}
-#| echo: false
-
-# Calculate outcomes for threshold sensitivity scenarios
-threshold_results = []
-for sim in threshold_sims:
-    start_year = sim.meta.intro_year
-    year_idx = sc.findfirst(sim.t.yearvec, start_year)
-
-    total_hiv = np.sum(sim.results.new_hiv_infections[year_idx:])
-    total_ptb = np.sum(sim.results.new_ptbs[year_idx:])
-
-    threshold_results.append({
-        'Efficacy (%)': int(sim.meta.efficacy * 100),
-        'Mean Duration (months)': sim.meta.duration,
-        'Total HIV Infections': int(total_hiv),
-        'Total PTBs': int(total_ptb),
-    })
-
-threshold_outcomes_df = pd.DataFrame(threshold_results)
-
-# Get baseline HIV/PTB counts from main results
-baseline_hiv = outcomes_df[outcomes_df['Efficacy (%)'] == 0]['Total HIV Infections (median)'].iloc[0]
-baseline_ptb = outcomes_df[outcomes_df['Efficacy (%)'] == 0]['Total PTBs (median)'].iloc[0]
-
-# Calculate reductions for each threshold scenario
-threshold_outcomes_df['HIV Reduction (%)'] = threshold_outcomes_df.apply(
-    lambda row: round((baseline_hiv - row['Total HIV Infections']) / baseline_hiv * 100, 2),
-    axis=1
-)
-threshold_outcomes_df['PTB Reduction (%)'] = threshold_outcomes_df.apply(
-    lambda row: round((baseline_ptb - row['Total PTBs']) / baseline_ptb * 100, 2),
-    axis=1
-)
-
-# Get baseline outcomes (threshold=12 from main analysis) - reuse existing results
-baseline_outcomes = outcomes_df[outcomes_df['Efficacy (%)'] > 0].copy()
-
-# Helper function to extract range bounds (reuse from earlier)
-# Calculate impact loss relative to baseline (12 months)
-threshold_comparison = []
-for eff in scenario_params.efficacy_levels:
-    for dur in scenario_params.duration_levels:
-        # Get baseline result (12 month threshold)
-        baseline_row = baseline_outcomes[
-            (baseline_outcomes['Efficacy (%)'] == int(eff*100)) &
-            (baseline_outcomes['Mean Duration (months)'] == dur)
-        ].iloc[0]
-
-        # Get sensitivity result (120 month threshold)
-        threshold_row = threshold_outcomes_df[
-            (threshold_outcomes_df['Efficacy (%)'] == int(eff*100)) &
-            (threshold_outcomes_df['Mean Duration (months)'] == dur)
-        ].iloc[0]
-
-        # Calculate % impact lost relative to baseline (median)
-        hiv_loss_median = baseline_row['HIV Reduction (%)'] - threshold_row['HIV Reduction (%)']
-        ptb_loss_median = baseline_row['PTB Reduction (%)'] - threshold_row['PTB Reduction (%)']
-
-        # Calculate uncertainty bounds for impact loss using baseline uncertainty
-        baseline_hiv_p5, baseline_hiv_p95 = extract_range(baseline_row['HIV Reduction [5th-95th]'])
-        baseline_ptb_p5, baseline_ptb_p95 = extract_range(baseline_row['PTB Reduction [5th-95th]'])
-
-        if baseline_hiv_p5 is not None:
-            hiv_loss_p5 = baseline_hiv_p5 - threshold_row['HIV Reduction (%)']
-            hiv_loss_p95 = baseline_hiv_p95 - threshold_row['HIV Reduction (%)']
-            hiv_loss_range = f"[{hiv_loss_p5:.1f}-{hiv_loss_p95:.1f}]"
-        else:
-            hiv_loss_range = None
-
-        if baseline_ptb_p5 is not None:
-            ptb_loss_p5 = baseline_ptb_p5 - threshold_row['PTB Reduction (%)']
-            ptb_loss_p95 = baseline_ptb_p95 - threshold_row['PTB Reduction (%)']
-            ptb_loss_range = f"[{ptb_loss_p5:.1f}-{ptb_loss_p95:.1f}]"
-        else:
-            ptb_loss_range = None
-
-        threshold_comparison.append({
-            'Efficacy (%)': int(eff*100),
-            'Mean Duration (months)': dur,
-            'Baseline HIV Reduction (%)': baseline_row['HIV Reduction (%)'],
-            'Sensitivity HIV Reduction (%)': threshold_row['HIV Reduction (%)'],
-            'HIV Impact Loss (pp)': hiv_loss_median,
-            'HIV Impact Loss [5th-95th]': hiv_loss_range,
-            'Baseline PTB Reduction (%)': baseline_row['PTB Reduction (%)'],
-            'Sensitivity PTB Reduction (%)': threshold_row['PTB Reduction (%)'],
-            'PTB Impact Loss (pp)': ptb_loss_median,
-            'PTB Impact Loss [5th-95th]': ptb_loss_range,
-        })
-
-threshold_comparison_df = pd.DataFrame(threshold_comparison)
-```
-
-```{python}
-#| label: fig-threshold-sensitivity
-#| fig-cap: "Impact loss when increasing duration threshold from 12 to 120 months"
-#| fig-width: 16
-#| fig-height: 6
-#| eval: false
-
-fig, axes = plt.subplots(1, 2, figsize=(16, 6))
-
-# Create pivot tables for median values
-hiv_pivot = threshold_comparison_df.pivot(
-    index='Efficacy (%)',
-    columns='Mean Duration (months)',
-    values='HIV Impact Loss (pp)'
-)
-
-ptb_pivot = threshold_comparison_df.pivot(
-    index='Efficacy (%)',
-    columns='Mean Duration (months)',
-    values='PTB Impact Loss (pp)'
-)
-
-# Create custom annotations with uncertainty
-hiv_annot = []
-for eff_idx, efficacy in enumerate(hiv_pivot.index):
-    row_annot = []
-    for dur_idx, duration in enumerate(hiv_pivot.columns):
-        row = threshold_comparison_df[
-            (threshold_comparison_df['Efficacy (%)'] == efficacy) &
-            (threshold_comparison_df['Mean Duration (months)'] == duration)
-        ].iloc[0]
-        median_val = row['HIV Impact Loss (pp)']
-        p25, p75 = extract_range(row['HIV Impact Loss [5th-95th]'])
-        if p25 is not None:
-            annot_text = f"{median_val:.1f}\n({p25:.1f}-{p75:.1f})"
-        else:
-            annot_text = f"{median_val:.1f}"
-        row_annot.append(annot_text)
-    hiv_annot.append(row_annot)
-
-ptb_annot = []
-for eff_idx, efficacy in enumerate(ptb_pivot.index):
-    row_annot = []
-    for dur_idx, duration in enumerate(ptb_pivot.columns):
-        row = threshold_comparison_df[
-            (threshold_comparison_df['Efficacy (%)'] == efficacy) &
-            (threshold_comparison_df['Mean Duration (months)'] == duration)
-        ].iloc[0]
-        median_val = row['PTB Impact Loss (pp)']
-        p25, p75 = extract_range(row['PTB Impact Loss [5th-95th]'])
-        if p25 is not None:
-            annot_text = f"{median_val:.1f}\n({p25:.1f}-{p75:.1f})"
-        else:
-            annot_text = f"{median_val:.1f}"
-        row_annot.append(annot_text)
-    ptb_annot.append(row_annot)
-
-# HIV Impact Loss heatmap
-ax = axes[0]
-sns.heatmap(hiv_pivot, annot=hiv_annot, fmt='', cmap='RdYlGn_r', ax=ax,
-            vmin=0, vmax=20,
-            cbar_kws={'label': 'Impact Loss (pp)'},
-            annot_kws={'fontweight': 'bold', 'fontsize': 9})
-ax.set_title('HIV Impact Loss [median (5th-95th)]\n(120-month vs 12-month threshold)', fontsize=13, fontweight='bold')
-ax.set_xlabel('Mean Duration (months)', fontsize=11, fontweight='bold')
-ax.set_ylabel('LBP Efficacy (%)', fontsize=11, fontweight='bold')
-
-# PTB Impact Loss heatmap
-ax = axes[1]
-sns.heatmap(ptb_pivot, annot=ptb_annot, fmt='', cmap='RdYlGn_r', ax=ax,
-            vmin=0, vmax=20,
-            cbar_kws={'label': 'Impact Loss (pp)'},
-            annot_kws={'fontweight': 'bold', 'fontsize': 9})
-ax.set_title('PTB Impact Loss [median (5th-95th)]\n(120-month vs 12-month threshold)', fontsize=13, fontweight='bold')
-ax.set_xlabel('Mean Duration (months)', fontsize=11, fontweight='bold')
-ax.set_ylabel('LBP Efficacy (%)', fontsize=11, fontweight='bold')
-
-plt.tight_layout()
-plt.savefig('results/lbp_threshold_sensitivity.png', dpi=150, bbox_inches='tight')
-plt.show()
-```
-
-**Key Findings:**
-
-- Increasing the duration threshold from 12 to 120 months reduces impact across all efficacy/duration combinations, as fewer individuals achieve the longer duration needed for permanent CST I establishment
-- **HIV impact loss increases with longer mean durations**: Longer mean durations in the baseline create more individuals who exceed the 12-month threshold but not the 120-month threshold, resulting in greater impact loss when the threshold is increased
-- **PTB impact is relatively insensitive to threshold changes**, likely because the primary PTB benefit comes from preventing symptomatic BV during pregnancy rather than permanent CST I establishment
-- The threshold parameter has the greatest impact on scenarios combining high efficacy with long mean duration, where baseline assumptions allow more permanent transitions
 
 ## Stability Parameter Sensitivity
 
@@ -2262,176 +1839,225 @@ stability_extracted_results = sc.loadobj(STABILITY_RESULTS_FILE)
 stability_sims = [SensitivitySimResult(r) for r in stability_extracted_results]
 ```
 
+### Impact Comparison: Baseline (stability=0.1) vs Sensitivity (stability=1.0)
+
+Compare health outcomes between baseline stability (0.1) and no stability benefit (1.0).
+
 ```{python}
 #| echo: false
 
-# Calculate outcomes for stability sensitivity scenarios
-stability_results = []
-for sim in stability_sims:
-    start_year = sim.meta.intro_year
-    year_idx = sc.findfirst(sim.t.yearvec, start_year)
+# Calculate differences between baseline results and stability sensitivity results with uncertainty
+from collections import defaultdict
 
-    total_hiv = np.sum(sim.results.new_hiv_infections[year_idx:])
-    total_ptb = np.sum(sim.results.new_ptbs[year_idx:])
+# Get the baseline "No LBP" results from main analysis
+baseline_no_lbp_results = [r for r in sims if r.label == "No LBP"]
 
-    stability_results.append({
-        'Efficacy (%)': int(sim.meta.efficacy * 100),
-        'Mean Duration (months)': sim.meta.duration,
-        'Total HIV Infections': int(total_hiv),
-        'Total PTBs': int(total_ptb),
-    })
+# Group stability sensitivity results by efficacy/duration
+stability_grouped = defaultdict(list)
+for result in stability_sims:
+    key = (result.meta.efficacy, result.meta.duration)
+    stability_grouped[key].append(result)
 
-stability_outcomes_df = pd.DataFrame(stability_results)
+# Group baseline stability (0.1) results from main analysis (sims)
+baseline_stability_grouped = defaultdict(list)
+for result in sims:
+    if result.label != "No LBP":
+        key = (result.meta.efficacy, result.meta.duration)
+        baseline_stability_grouped[key].append(result)
 
-# Calculate reductions for each stability scenario (using baseline from main results)
-stability_outcomes_df['HIV Reduction (%)'] = stability_outcomes_df.apply(
-    lambda row: round((baseline_hiv - row['Total HIV Infections']) / baseline_hiv * 100, 2),
-    axis=1
-)
-stability_outcomes_df['PTB Reduction (%)'] = stability_outcomes_df.apply(
-    lambda row: round((baseline_ptb - row['Total PTBs']) / baseline_ptb * 100, 2),
-    axis=1
-)
+comparison_data = []
 
-# Calculate impact loss relative to baseline (stability=0.1 from main results)
-stability_comparison = []
-for eff in scenario_params.efficacy_levels:
-    for dur in scenario_params.duration_levels:
-        # Get baseline result (stability=0.1)
-        baseline_row = baseline_outcomes[
-            (baseline_outcomes['Efficacy (%)'] == int(eff*100)) &
-            (baseline_outcomes['Mean Duration (months)'] == dur)
-        ].iloc[0]
+# Only iterate over combinations that exist in stability sensitivity
+stability_efficacy_levels = [0.5, 0.8]  # From create_stability_scenarios()
+stability_duration_levels = [6, 18]    # From create_stability_scenarios()
 
-        # Get sensitivity result (stability=1.0)
-        stability_row = stability_outcomes_df[
-            (stability_outcomes_df['Efficacy (%)'] == int(eff*100)) &
-            (stability_outcomes_df['Mean Duration (months)'] == dur)
-        ].iloc[0]
+for efficacy in stability_efficacy_levels:
+    for duration in stability_duration_levels:
+        key = (efficacy, duration)
 
-        # Calculate % impact lost relative to baseline (median)
-        hiv_loss_median = baseline_row['HIV Reduction (%)'] - stability_row['HIV Reduction (%)']
-        ptb_loss_median = baseline_row['PTB Reduction (%)'] - stability_row['PTB Reduction (%)']
+        # Get matching results
+        stability_seed_results = stability_grouped.get(key, [])
+        baseline_seed_results = baseline_stability_grouped.get(key, [])
 
-        # Calculate uncertainty bounds for impact loss using baseline uncertainty
-        baseline_hiv_p5, baseline_hiv_p95 = extract_range(baseline_row['HIV Reduction [5th-95th]'])
-        baseline_ptb_p5, baseline_ptb_p95 = extract_range(baseline_row['PTB Reduction [5th-95th]'])
+        if not stability_seed_results or not baseline_seed_results or not baseline_no_lbp_results:
+            continue
 
-        if baseline_hiv_p5 is not None:
-            hiv_loss_p5 = baseline_hiv_p5 - stability_row['HIV Reduction (%)']
-            hiv_loss_p95 = baseline_hiv_p95 - stability_row['HIV Reduction (%)']
-            hiv_loss_range = f"[{hiv_loss_p5:.1f}-{hiv_loss_p95:.1f}]"
-        else:
-            hiv_loss_range = None
+        # Calculate outcomes for each seed
+        baseline_stability_hiv_averted_seeds = []
+        sensitivity_stability_hiv_averted_seeds = []
+        impact_loss_hiv_seeds = []
+        baseline_stability_ptb_averted_seeds = []
+        sensitivity_stability_ptb_averted_seeds = []
+        impact_loss_ptb_seeds = []
 
-        if baseline_ptb_p5 is not None:
-            ptb_loss_p5 = baseline_ptb_p5 - stability_row['PTB Reduction (%)']
-            ptb_loss_p95 = baseline_ptb_p95 - stability_row['PTB Reduction (%)']
-            ptb_loss_range = f"[{ptb_loss_p5:.1f}-{ptb_loss_p95:.1f}]"
-        else:
-            ptb_loss_range = None
+        # Match seeds between baseline, baseline stability, and sensitivity stability
+        for i in range(min(len(baseline_no_lbp_results), len(baseline_seed_results), len(stability_seed_results))):
+            baseline_result = baseline_no_lbp_results[i]
+            baseline_stability_result = baseline_seed_results[i]
+            sensitivity_stability_result = stability_seed_results[i]
 
-        stability_comparison.append({
-            'Efficacy (%)': int(eff*100),
-            'Mean Duration (months)': dur,
-            'Baseline HIV Reduction (%)': baseline_row['HIV Reduction (%)'],
-            'Sensitivity HIV Reduction (%)': stability_row['HIV Reduction (%)'],
-            'HIV Impact Loss (pp)': hiv_loss_median,
-            'HIV Impact Loss [5th-95th]': hiv_loss_range,
-            'Baseline PTB Reduction (%)': baseline_row['PTB Reduction (%)'],
-            'Sensitivity PTB Reduction (%)': stability_row['PTB Reduction (%)'],
-            'PTB Impact Loss (pp)': ptb_loss_median,
-            'PTB Impact Loss [5th-95th]': ptb_loss_range,
+            year_idx = baseline_stability_result.year_idx_intervention
+
+            # Calculate cumulative outcomes for this seed
+            no_lbp_hiv = np.sum(baseline_result.results.new_hiv_infections[year_idx:])
+            baseline_stability_hiv = np.sum(baseline_stability_result.results.new_hiv_infections[year_idx:])
+            sensitivity_stability_hiv = np.sum(sensitivity_stability_result.results.new_hiv_infections[year_idx:])
+
+            no_lbp_ptb = np.sum(baseline_result.results.new_ptbs[year_idx:])
+            baseline_stability_ptb = np.sum(baseline_stability_result.results.new_ptbs[year_idx:])
+            sensitivity_stability_ptb = np.sum(sensitivity_stability_result.results.new_ptbs[year_idx:])
+
+            # Calculate averted for this seed
+            baseline_stability_hiv_averted_seeds.append(no_lbp_hiv - baseline_stability_hiv)
+            sensitivity_stability_hiv_averted_seeds.append(no_lbp_hiv - sensitivity_stability_hiv)
+            impact_loss_hiv_seeds.append((no_lbp_hiv - baseline_stability_hiv) - (no_lbp_hiv - sensitivity_stability_hiv))
+
+            baseline_stability_ptb_averted_seeds.append(no_lbp_ptb - baseline_stability_ptb)
+            sensitivity_stability_ptb_averted_seeds.append(no_lbp_ptb - sensitivity_stability_ptb)
+            impact_loss_ptb_seeds.append((no_lbp_ptb - baseline_stability_ptb) - (no_lbp_ptb - sensitivity_stability_ptb))
+
+        # Calculate percentiles
+        comparison_data.append({
+            'Efficacy': f"{int(efficacy*100)}%",
+            'Duration': f"{duration}m",
+            'Baseline (0.1) HIV Averted (median)': int(np.percentile(baseline_stability_hiv_averted_seeds, 50)),
+            'Baseline (0.1) HIV Averted [5th-95th]': f"[{int(np.percentile(baseline_stability_hiv_averted_seeds, 5))}-{int(np.percentile(baseline_stability_hiv_averted_seeds, 95))}]",
+            'Sensitivity (1.0) HIV Averted (median)': int(np.percentile(sensitivity_stability_hiv_averted_seeds, 50)),
+            'Sensitivity (1.0) HIV Averted [5th-95th]': f"[{int(np.percentile(sensitivity_stability_hiv_averted_seeds, 5))}-{int(np.percentile(sensitivity_stability_hiv_averted_seeds, 95))}]",
+            'Impact Loss HIV (median)': int(np.percentile(impact_loss_hiv_seeds, 50)),
+            'Impact Loss HIV [5th-95th]': f"[{int(np.percentile(impact_loss_hiv_seeds, 5))}-{int(np.percentile(impact_loss_hiv_seeds, 95))}]",
+            'Baseline (0.1) PTB Averted (median)': int(np.percentile(baseline_stability_ptb_averted_seeds, 50)),
+            'Baseline (0.1) PTB Averted [5th-95th]': f"[{int(np.percentile(baseline_stability_ptb_averted_seeds, 5))}-{int(np.percentile(baseline_stability_ptb_averted_seeds, 95))}]",
+            'Sensitivity (1.0) PTB Averted (median)': int(np.percentile(sensitivity_stability_ptb_averted_seeds, 50)),
+            'Sensitivity (1.0) PTB Averted [5th-95th]': f"[{int(np.percentile(sensitivity_stability_ptb_averted_seeds, 5))}-{int(np.percentile(sensitivity_stability_ptb_averted_seeds, 95))}]",
+            'Impact Loss PTB (median)': int(np.percentile(impact_loss_ptb_seeds, 50)),
+            'Impact Loss PTB [5th-95th]': f"[{int(np.percentile(impact_loss_ptb_seeds, 5))}-{int(np.percentile(impact_loss_ptb_seeds, 95))}]",
+            # Store median values for plotting
+            '_baseline_hiv_median': np.percentile(baseline_stability_hiv_averted_seeds, 50),
+            '_baseline_hiv_p5': np.percentile(baseline_stability_hiv_averted_seeds, 5),
+            '_baseline_hiv_p95': np.percentile(baseline_stability_hiv_averted_seeds, 95),
+            '_sensitivity_hiv_median': np.percentile(sensitivity_stability_hiv_averted_seeds, 50),
+            '_sensitivity_hiv_p5': np.percentile(sensitivity_stability_hiv_averted_seeds, 5),
+            '_sensitivity_hiv_p95': np.percentile(sensitivity_stability_hiv_averted_seeds, 95),
+            '_impact_loss_hiv_median': np.percentile(impact_loss_hiv_seeds, 50),
+            '_baseline_ptb_median': np.percentile(baseline_stability_ptb_averted_seeds, 50),
+            '_baseline_ptb_p5': np.percentile(baseline_stability_ptb_averted_seeds, 5),
+            '_baseline_ptb_p95': np.percentile(baseline_stability_ptb_averted_seeds, 95),
+            '_sensitivity_ptb_median': np.percentile(sensitivity_stability_ptb_averted_seeds, 50),
+            '_sensitivity_ptb_p5': np.percentile(sensitivity_stability_ptb_averted_seeds, 5),
+            '_sensitivity_ptb_p95': np.percentile(sensitivity_stability_ptb_averted_seeds, 95),
+            '_impact_loss_ptb_median': np.percentile(impact_loss_ptb_seeds, 50),
         })
 
-stability_comparison_df = pd.DataFrame(stability_comparison)
+stability_comparison_df = pd.DataFrame(comparison_data)
+
+# Create display version without internal columns and with comma formatting
+display_cols = [c for c in stability_comparison_df.columns if not c.startswith('_')]
+stability_display_df = stability_comparison_df[display_cols].copy()
+
+# Format median columns with commas
+for col in stability_display_df.columns:
+    if 'median' in col.lower():
+        stability_display_df[col] = stability_display_df[col].apply(lambda x: f"{int(x):,}" if pd.notna(x) else x)
+
+print("\n" + "="*100)
+print("STABILITY SENSITIVITY: Impact Loss When Removing Stability Benefit")
+print("="*100)
+print("\nComparison of cumulative outcomes (2033-2050):")
+display(stability_display_df)
+print("\n" + "="*100)
 ```
 
 ```{python}
 #| label: fig-stability-sensitivity
-#| fig-cap: "Impact loss when removing stability benefit (1.0 vs 0.1)"
-#| fig-width: 16
+#| fig-cap: "Impact loss when removing stability benefit (stability 1.0 vs 0.1)"
+#| fig-width: 14
 #| fig-height: 6
 
-fig, axes = plt.subplots(1, 2, figsize=(16, 6))
+# Create combined figure with 2 subplots
+fig, axes = plt.subplots(1, 2, figsize=(14, 6))
 
-# Create pivot tables for median values
-hiv_pivot = stability_comparison_df.pivot(
-    index='Efficacy (%)',
-    columns='Mean Duration (months)',
-    values='HIV Impact Loss (pp)'
-)
+# Create x-axis positions for grouped bars
+x = np.arange(len(stability_comparison_df))
+width = 0.35
 
-ptb_pivot = stability_comparison_df.pivot(
-    index='Efficacy (%)',
-    columns='Mean Duration (months)',
-    values='PTB Impact Loss (pp)'
-)
+# Set x-axis labels (used for both subplots)
+labels = [f"{row['Efficacy']}, {row['Duration']}" for _, row in stability_comparison_df.iterrows()]
 
-# Create custom annotations with uncertainty
-hiv_annot = []
-for eff_idx, efficacy in enumerate(hiv_pivot.index):
-    row_annot = []
-    for dur_idx, duration in enumerate(hiv_pivot.columns):
-        row = stability_comparison_df[
-            (stability_comparison_df['Efficacy (%)'] == efficacy) &
-            (stability_comparison_df['Mean Duration (months)'] == duration)
-        ].iloc[0]
-        median_val = row['HIV Impact Loss (pp)']
-        p25, p75 = extract_range(row['HIV Impact Loss [5th-95th]'])
-        if p25 is not None:
-            annot_text = f"{median_val:.1f}\n({p25:.1f}-{p75:.1f})"
-        else:
-            annot_text = f"{median_val:.1f}"
-        row_annot.append(annot_text)
-    hiv_annot.append(row_annot)
+# Calculate error bar sizes (distance from median to p5/p95)
+baseline_hiv_err_lower = stability_comparison_df['_baseline_hiv_median'] - stability_comparison_df['_baseline_hiv_p5']
+baseline_hiv_err_upper = stability_comparison_df['_baseline_hiv_p95'] - stability_comparison_df['_baseline_hiv_median']
+sensitivity_hiv_err_lower = stability_comparison_df['_sensitivity_hiv_median'] - stability_comparison_df['_sensitivity_hiv_p5']
+sensitivity_hiv_err_upper = stability_comparison_df['_sensitivity_hiv_p95'] - stability_comparison_df['_sensitivity_hiv_median']
 
-ptb_annot = []
-for eff_idx, efficacy in enumerate(ptb_pivot.index):
-    row_annot = []
-    for dur_idx, duration in enumerate(ptb_pivot.columns):
-        row = stability_comparison_df[
-            (stability_comparison_df['Efficacy (%)'] == efficacy) &
-            (stability_comparison_df['Mean Duration (months)'] == duration)
-        ].iloc[0]
-        median_val = row['PTB Impact Loss (pp)']
-        p25, p75 = extract_range(row['PTB Impact Loss [5th-95th]'])
-        if p25 is not None:
-            annot_text = f"{median_val:.1f}\n({p25:.1f}-{p75:.1f})"
-        else:
-            annot_text = f"{median_val:.1f}"
-        row_annot.append(annot_text)
-    ptb_annot.append(row_annot)
+baseline_ptb_err_lower = stability_comparison_df['_baseline_ptb_median'] - stability_comparison_df['_baseline_ptb_p5']
+baseline_ptb_err_upper = stability_comparison_df['_baseline_ptb_p95'] - stability_comparison_df['_baseline_ptb_median']
+sensitivity_ptb_err_lower = stability_comparison_df['_sensitivity_ptb_median'] - stability_comparison_df['_sensitivity_ptb_p5']
+sensitivity_ptb_err_upper = stability_comparison_df['_sensitivity_ptb_p95'] - stability_comparison_df['_sensitivity_ptb_median']
 
-# HIV Impact Loss heatmap
-ax = axes[0]
-sns.heatmap(hiv_pivot, annot=hiv_annot, fmt='', cmap='RdYlGn_r', ax=ax,
-            vmin=0, vmax=20,
-            cbar_kws={'label': 'Impact Loss (pp)'},
-            annot_kws={'fontweight': 'bold', 'fontsize': 9})
-ax.set_title('HIV Impact Loss [median (5th-95th)]\n(stability 1.0 vs 0.1)', fontsize=13, fontweight='bold')
-ax.set_xlabel('Mean Duration (months)', fontsize=11, fontweight='bold')
-ax.set_ylabel('LBP Efficacy (%)', fontsize=11, fontweight='bold')
+# Subplot 1: HIV Infections Averted
+ax1 = axes[0]
+bars1 = ax1.bar(x - width/2, stability_comparison_df['_baseline_hiv_median'], width,
+                label='Baseline (stability=0.1)', color='#1f77b4', alpha=0.8,
+                yerr=[baseline_hiv_err_lower, baseline_hiv_err_upper],
+                error_kw={'elinewidth': 1.5, 'capsize': 3, 'capthick': 1.5, 'alpha': 0.7})
+bars2 = ax1.bar(x + width/2, stability_comparison_df['_sensitivity_hiv_median'], width,
+                label='Sensitivity (stability=1.0)', color='#ff7f0e', alpha=0.8,
+                yerr=[sensitivity_hiv_err_lower, sensitivity_hiv_err_upper],
+                error_kw={'elinewidth': 1.5, 'capsize': 3, 'capthick': 1.5, 'alpha': 0.7})
 
-# PTB Impact Loss heatmap
-ax = axes[1]
-sns.heatmap(ptb_pivot, annot=ptb_annot, fmt='', cmap='RdYlGn_r', ax=ax,
-            vmin=0, vmax=20,
-            cbar_kws={'label': 'Impact Loss (pp)'},
-            annot_kws={'fontweight': 'bold', 'fontsize': 9})
-ax.set_title('PTB Impact Loss [median (5th-95th)]\n(stability 1.0 vs 0.1)', fontsize=13, fontweight='bold')
-ax.set_xlabel('Mean Duration (months)', fontsize=11, fontweight='bold')
-ax.set_ylabel('LBP Efficacy (%)', fontsize=11, fontweight='bold')
+ax1.set_ylabel('HIV Infections Averted', fontsize=11, fontweight='bold')
+ax1.set_title('HIV Infections Averted (2033-2050)', fontsize=12, fontweight='bold')
+ax1.set_xticks(x)
+ax1.set_xticklabels(labels, rotation=45, ha='right')
+ax1.legend(loc='upper left', fontsize=9)
+ax1.grid(axis='y', alpha=0.3)
+sc.SIticks(ax1)
+
+# # Add value labels on bars
+# for bars in [bars1, bars2]:
+#     for bar in bars:
+#         height = bar.get_height()
+#         ax1.text(bar.get_x() + bar.get_width()/2., height,
+#                 f'{int(height):,}',
+#                 ha='center', va='bottom', fontsize=8, fontweight='bold')
+
+# Subplot 2: PTBs Averted
+ax2 = axes[1]
+bars3 = ax2.bar(x - width/2, stability_comparison_df['_baseline_ptb_median'], width,
+                label='Baseline (stability=0.1)', color='#1f77b4', alpha=0.8,
+                yerr=[baseline_ptb_err_lower, baseline_ptb_err_upper],
+                error_kw={'elinewidth': 1.5, 'capsize': 3, 'capthick': 1.5, 'alpha': 0.7})
+bars4 = ax2.bar(x + width/2, stability_comparison_df['_sensitivity_ptb_median'], width,
+                label='Sensitivity (stability=1.0)', color='#ff7f0e', alpha=0.8,
+                yerr=[sensitivity_ptb_err_lower, sensitivity_ptb_err_upper],
+                error_kw={'elinewidth': 1.5, 'capsize': 3, 'capthick': 1.5, 'alpha': 0.7})
+
+ax2.set_ylabel('Preterm Births Averted', fontsize=11, fontweight='bold')
+ax2.set_title('Preterm Births Averted (2033-2050)', fontsize=12, fontweight='bold')
+ax2.set_xticks(x)
+ax2.set_xticklabels(labels, rotation=45, ha='right')
+ax2.legend(loc='upper left', fontsize=9)
+ax2.grid(axis='y', alpha=0.3)
+sc.SIticks(ax2)
+
+# # Add value labels on bars
+# for bars in [bars3, bars4]:
+#     for bar in bars:
+#         height = bar.get_height()
+#         ax2.text(bar.get_x() + bar.get_width()/2., height,
+#                 f'{int(height):,}',
+#                 ha='center', va='bottom', fontsize=8, fontweight='bold')
 
 plt.tight_layout()
-plt.savefig('results/lbp_stability_sensitivity.png', dpi=150, bbox_inches='tight')
+plt.savefig('results/lbp_stability_sensitivity_comparison.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
 **Key Findings:**
 
 - Removing the stability benefit (stability = 1.0, same as endemic CST I) substantially reduces impact across all scenarios, as LBP-induced CST I becomes equally vulnerable to reversion as endemic CST I
-- **PTB impact is MORE sensitive to stability than HIV impact**: This contrasts with threshold sensitivity where PTB was much less affected, suggesting that stability of CST I state matters more for pregnancy outcomes than the initial duration requirement
+- **PTB impact is MORE sensitive to stability than HIV impact**: The relative reduction in PTB outcomes is greater than HIV outcomes when stability benefit is removed, suggesting that maintaining stable CST I is particularly important for pregnancy outcomes
 - **Impact loss increases with longer mean durations**: Longer durations amplify the importance of stability in maintaining CST I over time, as individuals remain in the LBP-induced state longer and face greater cumulative risk of reversion without the stability benefit
 - The stability parameter has substantial effects across all scenarios, with greater impact loss at high efficacy/long duration combinations, highlighting the critical importance of achieving stable CST I establishment for maximizing long-term health benefits
 
@@ -2617,6 +2243,11 @@ for (efficacy, duration), prenatal_seed_results in prenatal_grouped.items():
     prenatal_ptb_averted_seeds = []
     additional_ptb_seeds = []
 
+    # Treatment counts for NNT calculation
+    standard_treatments_seeds = []
+    prenatal_treatments_seeds = []
+    additional_treatments_seeds = []
+
     # Match seeds between baseline, standard, and prenatal
     for i in range(len(baseline_no_lbp_results)):
         if i < len(standard_seed_results) and i < len(prenatal_seed_results):
@@ -2643,6 +2274,43 @@ for (efficacy, duration), prenatal_seed_results in prenatal_grouped.items():
             standard_ptb_averted_seeds.append(no_lbp_ptb - standard_lbp_ptb)
             prenatal_ptb_averted_seeds.append(no_lbp_ptb - prenatal_lbp_ptb)
             additional_ptb_seeds.append((no_lbp_ptb - prenatal_lbp_ptb) - (no_lbp_ptb - standard_lbp_ptb))
+
+            # Calculate treatment counts for this seed
+            # Standard LBP treatments (only from lbp intervention)
+            if standard_result.results.lbp_treatments is not None:
+                standard_lbp_tx = np.sum(standard_result.results.lbp_treatments[year_idx:])
+            else:
+                standard_lbp_tx = 0
+
+            # Prenatal LBP treatments (from both lbp and lbp_prenatal_no_bv interventions)
+            if prenatal_result.results.lbp_treatments is not None:
+                prenatal_lbp_tx = np.sum(prenatal_result.results.lbp_treatments[year_idx:])
+            else:
+                prenatal_lbp_tx = 0
+
+            if prenatal_result.results.lbp_prenatal_no_bv_treatments is not None:
+                prenatal_lbp_no_bv_tx = np.sum(prenatal_result.results.lbp_prenatal_no_bv_treatments[year_idx:])
+            else:
+                prenatal_lbp_no_bv_tx = 0
+
+            total_prenatal_tx = prenatal_lbp_tx + prenatal_lbp_no_bv_tx
+
+            # Additional treatments from prenatal LBP (no BV required)
+            additional_tx = prenatal_lbp_no_bv_tx
+
+            standard_treatments_seeds.append(standard_lbp_tx)
+            prenatal_treatments_seeds.append(total_prenatal_tx)
+            additional_treatments_seeds.append(additional_tx)
+
+    # Calculate NNT for each seed
+    standard_nnt_hiv_seeds = [tx / hiv if hiv > 0 else np.inf for tx, hiv in zip(standard_treatments_seeds, standard_hiv_averted_seeds)]
+    standard_nnt_ptb_seeds = [tx / ptb if ptb > 0 else np.inf for tx, ptb in zip(standard_treatments_seeds, standard_ptb_averted_seeds)]
+    prenatal_nnt_hiv_seeds = [tx / hiv if hiv > 0 else np.inf for tx, hiv in zip(prenatal_treatments_seeds, prenatal_hiv_averted_seeds)]
+    prenatal_nnt_ptb_seeds = [tx / ptb if ptb > 0 else np.inf for tx, ptb in zip(prenatal_treatments_seeds, prenatal_ptb_averted_seeds)]
+
+    # NNT for additional impact (additional treatments / additional outcomes averted)
+    additional_nnt_hiv_seeds = [tx / hiv if hiv > 0 else np.inf for tx, hiv in zip(additional_treatments_seeds, additional_hiv_seeds)]
+    additional_nnt_ptb_seeds = [tx / ptb if ptb > 0 else np.inf for tx, ptb in zip(additional_treatments_seeds, additional_ptb_seeds)]
 
     # Calculate percentiles
     comparison_data.append({
@@ -2675,6 +2343,25 @@ for (efficacy, duration), prenatal_seed_results in prenatal_grouped.items():
         '_prenatal_ptb_p5': np.percentile(prenatal_ptb_averted_seeds, 5),
         '_prenatal_ptb_p95': np.percentile(prenatal_ptb_averted_seeds, 95),
         '_additional_ptb_median': np.percentile(additional_ptb_seeds, 50),
+        # NNT values for plotting
+        '_standard_nnt_hiv_median': np.percentile(standard_nnt_hiv_seeds, 50),
+        '_standard_nnt_hiv_p5': np.percentile(standard_nnt_hiv_seeds, 5),
+        '_standard_nnt_hiv_p95': np.percentile(standard_nnt_hiv_seeds, 95),
+        '_prenatal_nnt_hiv_median': np.percentile(prenatal_nnt_hiv_seeds, 50),
+        '_prenatal_nnt_hiv_p5': np.percentile(prenatal_nnt_hiv_seeds, 5),
+        '_prenatal_nnt_hiv_p95': np.percentile(prenatal_nnt_hiv_seeds, 95),
+        '_additional_nnt_hiv_median': np.percentile(additional_nnt_hiv_seeds, 50),
+        '_additional_nnt_hiv_p5': np.percentile(additional_nnt_hiv_seeds, 5),
+        '_additional_nnt_hiv_p95': np.percentile(additional_nnt_hiv_seeds, 95),
+        '_standard_nnt_ptb_median': np.percentile(standard_nnt_ptb_seeds, 50),
+        '_standard_nnt_ptb_p5': np.percentile(standard_nnt_ptb_seeds, 5),
+        '_standard_nnt_ptb_p95': np.percentile(standard_nnt_ptb_seeds, 95),
+        '_prenatal_nnt_ptb_median': np.percentile(prenatal_nnt_ptb_seeds, 50),
+        '_prenatal_nnt_ptb_p5': np.percentile(prenatal_nnt_ptb_seeds, 5),
+        '_prenatal_nnt_ptb_p95': np.percentile(prenatal_nnt_ptb_seeds, 95),
+        '_additional_nnt_ptb_median': np.percentile(additional_nnt_ptb_seeds, 50),
+        '_additional_nnt_ptb_p5': np.percentile(additional_nnt_ptb_seeds, 5),
+        '_additional_nnt_ptb_p95': np.percentile(additional_nnt_ptb_seeds, 95),
     })
 
 comparison_df = pd.DataFrame(comparison_data)
@@ -2742,14 +2429,15 @@ ax1.set_xticklabels(labels, rotation=45, ha='right')
 ax1.legend(loc='upper left', fontsize=9)
 ax1.grid(True, alpha=0.3, axis='y')
 ax1.set_axisbelow(True)
+sc.SIticks(ax1)
 
-# Add value labels on bars
-for bars in [bars1, bars2]:
-    for bar in bars:
-        height = bar.get_height()
-        ax1.text(bar.get_x() + bar.get_width()/2., height,
-                 f'{int(height):,}',
-                 ha='center', va='bottom', fontsize=7)
+# # Add value labels on bars
+# for bars in [bars1, bars2]:
+#     for bar in bars:
+#         height = bar.get_height()
+#         ax1.text(bar.get_x() + bar.get_width()/2., height,
+#                  f'{int(height):,}',
+#                  ha='center', va='bottom', fontsize=7)
 
 # Subplot 2: PTBs Averted
 ax2 = axes[1]
@@ -2770,20 +2458,127 @@ ax2.set_xticklabels(labels, rotation=45, ha='right')
 ax2.legend(loc='upper left', fontsize=9)
 ax2.grid(True, alpha=0.3, axis='y')
 ax2.set_axisbelow(True)
+sc.SIticks(ax2)
 
-# Add value labels on bars
-for bars in [bars3, bars4]:
-    for bar in bars:
-        height = bar.get_height()
-        ax2.text(bar.get_x() + bar.get_width()/2., height,
-                 f'{int(height):,}',
-                 ha='center', va='bottom', fontsize=7)
+# # Add value labels on bars
+# for bars in [bars3, bars4]:
+#     for bar in bars:
+#         height = bar.get_height()
+#         ax2.text(bar.get_x() + bar.get_width()/2., height,
+#                  f'{int(height):,}',
+#                  ha='center', va='bottom', fontsize=7)
 
 plt.suptitle('Additional Impact of Prenatal LBP without BV Requirement',
              fontsize=13, fontweight='bold', y=1.02)
 plt.tight_layout()
 plt.savefig('results/lbp_prenatal_no_bv_comparison.png', dpi=150, bbox_inches='tight')
 plt.show()
+```
+
+### Number Needed to Treat (NNT) Analysis
+
+The Number Needed to Treat (NNT) represents how many LBP treatments are required to avert one additional HIV infection or preterm birth. Lower NNT values indicate more efficient interventions.
+
+```{python}
+#| label: fig-prenatal-lbp-nnt
+#| fig-cap: "Number Needed to Treat comparison for Standard vs Prenatal LBP"
+#| fig-width: 14
+#| fig-height: 6
+
+# Create combined figure with 2 subplots for NNT
+fig, axes = plt.subplots(1, 2, figsize=(14, 6))
+
+# Create x-axis positions for grouped bars
+x = np.arange(len(comparison_df))
+width = 0.35
+
+# Set x-axis labels
+labels = [f"{row['Efficacy']}, {row['Duration']}" for _, row in comparison_df.iterrows()]
+
+# Calculate error bar sizes for NNT
+standard_nnt_hiv_err_lower = comparison_df['_standard_nnt_hiv_median'] - comparison_df['_standard_nnt_hiv_p5']
+standard_nnt_hiv_err_upper = comparison_df['_standard_nnt_hiv_p95'] - comparison_df['_standard_nnt_hiv_median']
+prenatal_nnt_hiv_err_lower = comparison_df['_prenatal_nnt_hiv_median'] - comparison_df['_prenatal_nnt_hiv_p5']
+prenatal_nnt_hiv_err_upper = comparison_df['_prenatal_nnt_hiv_p95'] - comparison_df['_prenatal_nnt_hiv_median']
+
+standard_nnt_ptb_err_lower = comparison_df['_standard_nnt_ptb_median'] - comparison_df['_standard_nnt_ptb_p5']
+standard_nnt_ptb_err_upper = comparison_df['_standard_nnt_ptb_p95'] - comparison_df['_standard_nnt_ptb_median']
+prenatal_nnt_ptb_err_lower = comparison_df['_prenatal_nnt_ptb_median'] - comparison_df['_prenatal_nnt_ptb_p5']
+prenatal_nnt_ptb_err_upper = comparison_df['_prenatal_nnt_ptb_p95'] - comparison_df['_prenatal_nnt_ptb_median']
+
+# Subplot 1: NNT for HIV
+ax1 = axes[0]
+bars1 = ax1.bar(x - width/2, comparison_df['_standard_nnt_hiv_median'], width,
+                label='Standard LBP', color='#1f77b4', alpha=0.8,
+                yerr=[standard_nnt_hiv_err_lower, standard_nnt_hiv_err_upper],
+                error_kw={'elinewidth': 1.5, 'capsize': 3, 'capthick': 1.5, 'alpha': 0.7})
+bars2 = ax1.bar(x + width/2, comparison_df['_prenatal_nnt_hiv_median'], width,
+                label='Prenatal LBP (no BV required)', color='#ff7f0e', alpha=0.8,
+                yerr=[prenatal_nnt_hiv_err_lower, prenatal_nnt_hiv_err_upper],
+                error_kw={'elinewidth': 1.5, 'capsize': 3, 'capthick': 1.5, 'alpha': 0.7})
+
+ax1.set_xlabel('LBP Scenario', fontsize=11, fontweight='bold')
+ax1.set_ylabel('NNT (Treatments per HIV Infection Averted)', fontsize=11, fontweight='bold')
+ax1.set_title('NNT to Avert 1 HIV Infection\n[bars: median, error bars: 5th-95th percentile (90% UI)]', fontsize=12, fontweight='bold')
+ax1.set_xticks(x)
+ax1.set_xticklabels(labels, rotation=45, ha='right')
+ax1.legend(loc='upper left', fontsize=9)
+ax1.grid(True, alpha=0.3, axis='y')
+ax1.set_axisbelow(True)
+sc.SIticks(ax1)
+
+# # Add value labels on bars
+# for bars in [bars1, bars2]:
+#     for bar in bars:
+#         height = bar.get_height()
+#         ax1.text(bar.get_x() + bar.get_width()/2., height,
+#                  f'{int(height):,}',
+#                  ha='center', va='bottom', fontsize=7)
+
+# Subplot 2: NNT for PTB
+ax2 = axes[1]
+bars3 = ax2.bar(x - width/2, comparison_df['_standard_nnt_ptb_median'], width,
+                label='Standard LBP', color='#1f77b4', alpha=0.8,
+                yerr=[standard_nnt_ptb_err_lower, standard_nnt_ptb_err_upper],
+                error_kw={'elinewidth': 1.5, 'capsize': 3, 'capthick': 1.5, 'alpha': 0.7})
+bars4 = ax2.bar(x + width/2, comparison_df['_prenatal_nnt_ptb_median'], width,
+                label='Prenatal LBP (no BV required)', color='#ff7f0e', alpha=0.8,
+                yerr=[prenatal_nnt_ptb_err_lower, prenatal_nnt_ptb_err_upper],
+                error_kw={'elinewidth': 1.5, 'capsize': 3, 'capthick': 1.5, 'alpha': 0.7})
+
+ax2.set_xlabel('LBP Scenario', fontsize=11, fontweight='bold')
+ax2.set_ylabel('NNT (Treatments per PTB Averted)', fontsize=11, fontweight='bold')
+ax2.set_title('NNT to Avert 1 Preterm Birth\n[bars: median, error bars: 5th-95th percentile (90% UI)]', fontsize=12, fontweight='bold')
+ax2.set_xticks(x)
+ax2.set_xticklabels(labels, rotation=45, ha='right')
+ax2.legend(loc='upper left', fontsize=9)
+ax2.grid(True, alpha=0.3, axis='y')
+ax2.set_axisbelow(True)
+sc.SIticks(ax2)
+
+# # Add value labels on bars
+# for bars in [bars3, bars4]:
+#     for bar in bars:
+#         height = bar.get_height()
+#         ax2.text(bar.get_x() + bar.get_width()/2., height,
+#                  f'{int(height):,}',
+#                  ha='center', va='bottom', fontsize=7)
+
+plt.suptitle('Number Needed to Treat: Standard vs Prenatal LBP (Lower is Better)',
+             fontsize=13, fontweight='bold', y=1.02)
+plt.tight_layout()
+plt.savefig('results/lbp_prenatal_no_bv_nnt.png', dpi=150, bbox_inches='tight')
+plt.show()
+```
+
+**Key NNT Findings:**
+
+- **Prenatal LBP improves efficiency**: By expanding access to pregnant women without BV, the NNT decreases (meaning fewer treatments needed per outcome averted)
+- **Higher efficacy = lower NNT**: The 80% efficacy scenarios require fewer treatments per outcome averted compared to 50% efficacy
+- **PTB prevention is more efficient than HIV prevention**: Substantially fewer LBP treatments are needed to avert one PTB compared to one HIV infection
+
+```{python}
+#| echo: false
 
 # Create summary table with additional impact
 summary_data = []
@@ -2807,6 +2602,274 @@ print("\nAdditional health outcomes averted compared to Standard LBP (2033-2050)
 display(summary_table)
 print("\n" + "="*100)
 ```
+
+---
+
+# Sensitivity Analysis Summary
+
+## Tornado Diagram: Combined Sensitivity Analysis
+
+This tornado diagram summarizes the impact of all sensitivity analyses. Each bar shows the change in health outcomes when varying a single parameter while keeping all others at their baseline values. The comparison is made between the sensitivity scenario and its matched baseline (same efficacy/duration).
+
+```{python}
+#| echo: false
+
+# Collect sensitivity data - each compared to its own matched baseline
+tornado_data = []
+
+# 1. Stability Sensitivity (1.0 vs 0.1 baseline)
+stability_efficacy_levels = [0.5, 0.8]
+stability_duration_levels = [6, 18]
+
+for eff in stability_efficacy_levels:
+    for dur in stability_duration_levels:
+        baseline_matching = [r for r in sims if r.label != "No LBP" and
+                            r.meta.efficacy == eff and
+                            r.meta.duration == dur]
+        stability_matching = [s for s in stability_sims if
+                             s.meta.efficacy == eff and
+                             s.meta.duration == dur]
+
+        if len(baseline_matching) > 0 and len(stability_matching) > 0:
+            no_lbp = [r for r in sims if r.label == "No LBP"]
+            baseline_hiv_seeds = []
+            stability_hiv_seeds = []
+            baseline_ptb_seeds = []
+            stability_ptb_seeds = []
+
+            for i in range(min(len(baseline_matching), len(stability_matching), len(no_lbp))):
+                year_idx = baseline_matching[i].year_idx_intervention
+                year_idx_stab = stability_matching[i].t.yearvec.tolist().index(2033)
+
+                no_lbp_hiv = np.sum(no_lbp[i].results.new_hiv_infections[year_idx:])
+                baseline_hiv = np.sum(baseline_matching[i].results.new_hiv_infections[year_idx:])
+                stab_hiv = np.sum(stability_matching[i].results.new_hiv_infections[year_idx_stab:])
+
+                no_lbp_ptb = np.sum(no_lbp[i].results.new_ptbs[year_idx:])
+                baseline_ptb = np.sum(baseline_matching[i].results.new_ptbs[year_idx:])
+                stab_ptb = np.sum(stability_matching[i].results.new_ptbs[year_idx_stab:])
+
+                baseline_hiv_seeds.append(no_lbp_hiv - baseline_hiv)
+                stability_hiv_seeds.append(no_lbp_hiv - stab_hiv)
+                baseline_ptb_seeds.append(no_lbp_ptb - baseline_ptb)
+                stability_ptb_seeds.append(no_lbp_ptb - stab_ptb)
+
+            baseline_hiv_averted = np.percentile(baseline_hiv_seeds, 50)
+            stability_hiv_averted = np.percentile(stability_hiv_seeds, 50)
+            baseline_ptb_averted = np.percentile(baseline_ptb_seeds, 50)
+            stability_ptb_averted = np.percentile(stability_ptb_seeds, 50)
+
+            tornado_data.append({
+                'Parameter': 'Stability',
+                'Scenario': f'{int(eff*100)}% eff, {dur}m dur',
+                'Baseline_Value': '0.1',
+                'Sensitivity_Value': '1.0',
+                'HIV_Baseline': baseline_hiv_averted,
+                'HIV_Sensitivity': stability_hiv_averted,
+                'HIV_Impact': stability_hiv_averted - baseline_hiv_averted,
+                'PTB_Baseline': baseline_ptb_averted,
+                'PTB_Sensitivity': stability_ptb_averted,
+                'PTB_Impact': stability_ptb_averted - baseline_ptb_averted,
+            })
+
+# 2. Introduction Year Sensitivity (2033 vs 2040) - only for optimal scenario
+if len(intro_year_sims) > 0:
+    intro_2033 = [s for s in intro_year_sims if s.meta.intro_year == 2033]
+    intro_2040 = [s for s in intro_year_sims if s.meta.intro_year == 2040]
+
+    if len(intro_2033) > 0 and len(intro_2040) > 0:
+        no_lbp = [r for r in sims if r.label == "No LBP"]
+        intro_2033_hiv_seeds = []
+        intro_2040_hiv_seeds = []
+        intro_2033_ptb_seeds = []
+        intro_2040_ptb_seeds = []
+
+        for i in range(min(len(intro_2033), len(intro_2040), len(no_lbp))):
+            year_idx = intro_2033[i].t.yearvec.tolist().index(2033)
+
+            no_lbp_hiv = np.sum(no_lbp[i].results.new_hiv_infections[year_idx:])
+            intro_2033_hiv = np.sum(intro_2033[i].results.new_hiv_infections[year_idx:])
+            intro_2040_hiv = np.sum(intro_2040[i].results.new_hiv_infections[year_idx:])
+
+            no_lbp_ptb = np.sum(no_lbp[i].results.new_ptbs[year_idx:])
+            intro_2033_ptb = np.sum(intro_2033[i].results.new_ptbs[year_idx:])
+            intro_2040_ptb = np.sum(intro_2040[i].results.new_ptbs[year_idx:])
+
+            intro_2033_hiv_seeds.append(no_lbp_hiv - intro_2033_hiv)
+            intro_2040_hiv_seeds.append(no_lbp_hiv - intro_2040_hiv)
+            intro_2033_ptb_seeds.append(no_lbp_ptb - intro_2033_ptb)
+            intro_2040_ptb_seeds.append(no_lbp_ptb - intro_2040_ptb)
+
+        intro_2033_hiv_averted = np.percentile(intro_2033_hiv_seeds, 50)
+        intro_2040_hiv_averted = np.percentile(intro_2040_hiv_seeds, 50)
+        intro_2033_ptb_averted = np.percentile(intro_2033_ptb_seeds, 50)
+        intro_2040_ptb_averted = np.percentile(intro_2040_ptb_seeds, 50)
+
+        tornado_data.append({
+            'Parameter': 'Introduction Year',
+            'Scenario': '80% eff, 18m dur',
+            'Baseline_Value': '2033',
+            'Sensitivity_Value': '2040',
+            'HIV_Baseline': intro_2033_hiv_averted,
+            'HIV_Sensitivity': intro_2040_hiv_averted,
+            'HIV_Impact': intro_2040_hiv_averted - intro_2033_hiv_averted,
+            'PTB_Baseline': intro_2033_ptb_averted,
+            'PTB_Sensitivity': intro_2040_ptb_averted,
+            'PTB_Impact': intro_2040_ptb_averted - intro_2033_ptb_averted,
+        })
+
+# 3. Prenatal LBP (No BV Required) - for tested scenarios
+prenatal_scenarios = [(0.5, 12), (0.8, 12)]
+
+for eff, dur in prenatal_scenarios:
+    standard_matching = [r for r in sims if r.label != "No LBP" and
+                        r.meta.efficacy == eff and
+                        r.meta.duration == dur]
+    prenatal_matching = [r for r in prenatal_lbp_results if r.label != "No LBP" and
+                        r.meta.efficacy == eff and
+                        r.meta.duration == dur]
+
+    if len(standard_matching) > 0 and len(prenatal_matching) > 0:
+        no_lbp = [r for r in sims if r.label == "No LBP"]
+        standard_hiv_seeds = []
+        prenatal_hiv_seeds = []
+        standard_ptb_seeds = []
+        prenatal_ptb_seeds = []
+
+        for i in range(min(len(standard_matching), len(prenatal_matching), len(no_lbp))):
+            year_idx = standard_matching[i].year_idx_intervention
+
+            no_lbp_hiv = np.sum(no_lbp[i].results.new_hiv_infections[year_idx:])
+            standard_hiv = np.sum(standard_matching[i].results.new_hiv_infections[year_idx:])
+            prenatal_hiv = np.sum(prenatal_matching[i].results.new_hiv_infections[year_idx:])
+
+            no_lbp_ptb = np.sum(no_lbp[i].results.new_ptbs[year_idx:])
+            standard_ptb = np.sum(standard_matching[i].results.new_ptbs[year_idx:])
+            prenatal_ptb = np.sum(prenatal_matching[i].results.new_ptbs[year_idx:])
+
+            standard_hiv_seeds.append(no_lbp_hiv - standard_hiv)
+            prenatal_hiv_seeds.append(no_lbp_hiv - prenatal_hiv)
+            standard_ptb_seeds.append(no_lbp_ptb - standard_ptb)
+            prenatal_ptb_seeds.append(no_lbp_ptb - prenatal_ptb)
+
+        standard_hiv_averted = np.percentile(standard_hiv_seeds, 50)
+        prenatal_hiv_averted = np.percentile(prenatal_hiv_seeds, 50)
+        standard_ptb_averted = np.percentile(standard_ptb_seeds, 50)
+        prenatal_ptb_averted = np.percentile(prenatal_ptb_seeds, 50)
+
+        tornado_data.append({
+            'Parameter': 'Prenatal LBP Access',
+            'Scenario': f'{int(eff*100)}% eff, {dur}m dur',
+            'Baseline_Value': 'BV required',
+            'Sensitivity_Value': 'No BV required',
+            'HIV_Baseline': standard_hiv_averted,
+            'HIV_Sensitivity': prenatal_hiv_averted,
+            'HIV_Impact': prenatal_hiv_averted - standard_hiv_averted,
+            'PTB_Baseline': standard_ptb_averted,
+            'PTB_Sensitivity': prenatal_ptb_averted,
+            'PTB_Impact': prenatal_ptb_averted - standard_ptb_averted,
+        })
+
+tornado_df = pd.DataFrame(tornado_data)
+
+# Create display version
+display_df = tornado_df[['Parameter', 'Scenario', 'Baseline_Value', 'Sensitivity_Value',
+                         'HIV_Impact', 'PTB_Impact']].copy()
+display_df['HIV_Impact'] = display_df['HIV_Impact'].apply(lambda x: f"{int(x):,}")
+display_df['PTB_Impact'] = display_df['PTB_Impact'].apply(lambda x: f"{int(x):,}")
+
+print("\nSensitivity Analysis Summary (Change from Baseline):")
+display(display_df)
+```
+
+```{python}
+#| label: fig-tornado-diagram
+#| fig-cap: "Tornado diagram showing impact of sensitivity parameters on health outcomes"
+#| fig-width: 20
+#| fig-height: 12
+
+# Sort by absolute HIV impact for visualization
+tornado_df['HIV_Impact_Abs'] = tornado_df['HIV_Impact'].abs()
+tornado_df_sorted = tornado_df.sort_values('HIV_Impact_Abs', ascending=True).reset_index(drop=True)
+
+# Create tornado diagram with 2 rows
+fig, axes = plt.subplots(2, 1, figsize=(20, 12))
+
+# HIV Tornado
+ax1 = axes[0]
+y_pos = np.arange(len(tornado_df_sorted))
+
+# Create horizontal bars
+colors = ['#d62728' if x < 0 else '#2ca02c' for x in tornado_df_sorted['HIV_Impact']]
+bars = ax1.barh(y_pos, tornado_df_sorted['HIV_Impact'], color=colors, alpha=0.7, edgecolor='black', linewidth=0.5)
+
+# Add labels
+labels = [f"{row['Parameter']}: {row['Scenario']}\n({row['Baseline_Value']} → {row['Sensitivity_Value']})"
+          for _, row in tornado_df_sorted.iterrows()]
+ax1.set_yticks(y_pos)
+ax1.set_yticklabels(labels, fontsize=10)
+ax1.set_xlabel('Change in HIV Infections Averted (from baseline)', fontsize=12, fontweight='bold')
+ax1.set_title('Impact on HIV Infections Averted (2033-2050)',
+              fontsize=13, fontweight='bold')
+ax1.axvline(0, color='black', linewidth=2, linestyle='-')
+ax1.grid(axis='x', alpha=0.3)
+
+# Add value labels
+for bar, val in zip(bars, tornado_df_sorted['HIV_Impact']):
+    label = f'{int(val):,}'
+    x_pos = val + (50 if val > 0 else -50)
+    ha = 'left' if val > 0 else 'right'
+    ax1.text(x_pos, bar.get_y() + bar.get_height()/2, label,
+             ha=ha, va='center', fontsize=9, fontweight='bold')
+
+# PTB Tornado - sort by same order as HIV for consistency
+ax2 = axes[1]
+
+# Create horizontal bars
+colors = ['#d62728' if x < 0 else '#2ca02c' for x in tornado_df_sorted['PTB_Impact']]
+bars = ax2.barh(y_pos, tornado_df_sorted['PTB_Impact'], color=colors, alpha=0.7, edgecolor='black', linewidth=0.5)
+
+# Add labels
+ax2.set_yticks(y_pos)
+ax2.set_yticklabels(labels, fontsize=10)
+ax2.set_xlabel('Change in PTBs Averted (from baseline)', fontsize=12, fontweight='bold')
+ax2.set_title('Impact on Preterm Births Averted (2033-2050)',
+              fontsize=13, fontweight='bold')
+ax2.axvline(0, color='black', linewidth=2, linestyle='-')
+ax2.grid(axis='x', alpha=0.3)
+
+# Add value labels
+for bar, val in zip(bars, tornado_df_sorted['PTB_Impact']):
+    label = f'{int(val):,}'
+    x_pos = val + (10 if val > 0 else -10)
+    ha = 'left' if val > 0 else 'right'
+    ax2.text(x_pos, bar.get_y() + bar.get_height()/2, label,
+             ha=ha, va='center', fontsize=9, fontweight='bold')
+
+# Add legend
+from matplotlib.patches import Patch
+legend_elements = [
+    Patch(facecolor='#2ca02c', alpha=0.7, label='Increases impact (more outcomes averted)'),
+    Patch(facecolor='#d62728', alpha=0.7, label='Decreases impact (fewer outcomes averted)')
+]
+fig.legend(handles=legend_elements, loc='upper center',
+          bbox_to_anchor=(0.5, 0.98), ncol=2, fontsize=12)
+
+plt.suptitle('Sensitivity Analysis Tornado Diagram: Parameter Impact on Health Outcomes',
+             fontsize=15, fontweight='bold', y=0.995)
+plt.tight_layout(rect=[0, 0, 1, 0.97])
+plt.savefig('results/lbp_sensitivity_tornado.png', dpi=150, bbox_inches='tight')
+plt.show()
+```
+
+**Key Insights from Tornado Diagram:**
+
+- Each bar represents a specific sensitivity analysis scenario compared to its matched baseline (same efficacy/duration, only the tested parameter changes)
+- **Green bars** (positive values) indicate that changing the parameter increases health impact
+- **Red bars** (negative values) indicate that changing the parameter decreases health impact
+- **Parameter effects vary by scenario**: The same parameter change (e.g., stability 0.1→1.0) has different absolute impacts depending on the efficacy/duration combination
+- **Most impactful changes**: Prenatal LBP access expansion (green bars) shows the largest increases in health impact, while removing stability benefit (red bars) shows the largest decreases in impact
+- **Delayed introduction**: Starting LBP in 2040 instead of 2033 substantially reduces health impact due to the shorter window of intervention
 
 ---
 
