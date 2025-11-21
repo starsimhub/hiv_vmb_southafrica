@@ -10,30 +10,30 @@ format:
     code-summary: "Show code"
     theme: cosmo
     embed-resources: true
-  # pdf:
-  #   toc: true
-  #   toc-depth: 3
-  #   number-sections: true
-  #   colorlinks: true
-  #   geometry:
-  #     - margin=1in
-  #   keep-tex: false
-  #   code-fold: false
-  #   echo: false
-  #   fig-pos: "H"
-  #   include-in-header:
-  #     text: |
-  #       \usepackage{ragged2e}
-  #       \usepackage{float}
-  #       \floatplacement{figure}{H}
-  #       \setlength{\emergencystretch}{3em}
-  #       \setlength{\parindent}{0pt}
-  #       \usepackage{enumitem}
-  #       \setlist{nosep, leftmargin=1.5em, itemsep=3pt}
-  #       \sloppy
-  #       \usepackage{microtype}
-  #       \hyphenpenalty=1000
-  #       \tolerance=2000
+  pdf:
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    colorlinks: true
+    geometry:
+      - margin=1in
+    keep-tex: false
+    code-fold: false
+    echo: false
+    fig-pos: "H"
+    include-in-header:
+      text: |
+        \usepackage{ragged2e}
+        \usepackage{float}
+        \floatplacement{figure}{H}
+        \setlength{\emergencystretch}{3em}
+        \setlength{\parindent}{0pt}
+        \usepackage{enumitem}
+        \setlist{nosep, leftmargin=1.5em, itemsep=3pt}
+        \sloppy
+        \usepackage{microtype}
+        \hyphenpenalty=1000
+        \tolerance=2000
 jupyter: hiv_vmb_venv
 ---
 
@@ -82,7 +82,7 @@ The Live Biotherapeutic Product (LBP) is a vaginal microbiome intervention desig
 
 - **Period**: 1990-2050 (intervention starts in 2033)
 - **Population**: 100,000 agents representative of South Africa
-- **Uncertainty quantification**: 25 random seeds per scenario with results reported as median [5th-95th percentile] (90% UI)
+- **Uncertainty quantification**: 50 random seeds per scenario with results reported as median [5th-95th percentile] (90% UI)
 - **Target population**:
   - Standard pathway: Women with symptomatic BV (~20% coverage), pregnant women with BV at month 3 of pregnancy (72% coverage)
   - Prenatal LBP sensitivity: Additionally includes pregnant women without BV (CST1/CST3, 72% coverage)
@@ -109,7 +109,7 @@ sns.set_palette("husl")
 calib_pars = sc.loadobj("results/calib_pars_oct6.obj")
 
 # Uncertainty quantification parameters
-N_SEEDS = 25  # Number of random seeds for uncertainty quantification
+N_SEEDS = 50  # Number of random seeds for uncertainty quantification
 SEED_LIST = list(range(N_SEEDS))  # Seeds 0-49 for full analysis
 
 # Define the parameter space for LBP valuation scenarios
@@ -268,10 +268,8 @@ def calculate_health_outcomes_with_uncertainty(sims):
             'Label': label,
             'Efficacy (%)': int(efficacy * 100),
             'Mean Duration (months)': duration,
-            'Total HIV Infections (median)': int(hiv_median),
-            'Total HIV Infections [5th-95th]': f"[{int(hiv_p5)}-{int(hiv_p95)}]",
-            'Total PTBs (median)': int(ptb_median),
-            'Total PTBs [5th-95th]': f"[{int(ptb_p5)}-{int(ptb_p95)}]",
+            'Total HIV Infections': f"{int(hiv_median):,} ({int(hiv_p5):,} - {int(hiv_p95):,})",
+            'Total PTBs': f"{int(ptb_median):,} ({int(ptb_p5):,} - {int(ptb_p95):,})",
             'Total Deliveries': int(delivery_median),
             # Store raw values for reduction calculations
             '_hiv_median': hiv_median,
@@ -313,7 +311,7 @@ def calculate_health_outcomes_with_uncertainty(sims):
             outcomes_df.loc[idx, 'PTB Reduction (%)'] = 0.0
             outcomes_df.loc[idx, 'PTB Reduction [5th-95th]'] = "[0.0-0.0]"
 
-    # Drop internal columns
+    # Drop internal columns (but keep the plotting columns)
     outcomes_df = outcomes_df.drop(columns=[c for c in outcomes_df.columns if c.startswith('_')])
 
     return outcomes_df
@@ -544,6 +542,111 @@ plt.tight_layout()
 plt.savefig('results/lbp_population_valuation_cst_trajectories.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
+
+### HIV and PTB Reduction
+
+```{python}
+#| label: fig-hiv-ptb-heatmap
+#| fig-cap: "HIV and PTB reduction across efficacy and duration combinations"
+#| fig-width: 16
+#| fig-height: 6
+
+# Prepare data for heatmap - only LBP scenarios (exclude baseline where Efficacy = 0)
+lbp_df = outcomes_df[outcomes_df['Efficacy (%)'] > 0].copy()
+
+# Create pivot tables for median values
+hiv_reduction_pivot = lbp_df.pivot(
+    index='Mean Duration (months)',
+    columns='Efficacy (%)',
+    values='HIV Reduction (%)'
+)
+
+ptb_reduction_pivot = lbp_df.pivot(
+    index='Mean Duration (months)',
+    columns='Efficacy (%)',
+    values='PTB Reduction (%)'
+)
+
+# Extract uncertainty ranges for annotations
+# Create annotation matrices with median (p25-p75) format
+hiv_annot = []
+for dur_idx, duration in enumerate(hiv_reduction_pivot.index):
+    row_annot = []
+    for eff_idx, efficacy in enumerate(hiv_reduction_pivot.columns):
+        # Get the row from lbp_df
+        row = lbp_df[(lbp_df['Mean Duration (months)'] == duration) &
+                     (lbp_df['Efficacy (%)'] == efficacy)].iloc[0]
+        median_val = row['HIV Reduction (%)']
+        p25, p75 = extract_range(row['HIV Reduction [5th-95th]'])
+        if p25 is not None:
+            annot_text = f"{median_val:.1f}\n({p25:.1f}-{p75:.1f})"
+        else:
+            annot_text = f"{median_val:.1f}"
+        row_annot.append(annot_text)
+    hiv_annot.append(row_annot)
+
+ptb_annot = []
+for dur_idx, duration in enumerate(ptb_reduction_pivot.index):
+    row_annot = []
+    for eff_idx, efficacy in enumerate(ptb_reduction_pivot.columns):
+        # Get the row from lbp_df
+        row = lbp_df[(lbp_df['Mean Duration (months)'] == duration) &
+                     (lbp_df['Efficacy (%)'] == efficacy)].iloc[0]
+        median_val = row['PTB Reduction (%)']
+        p25, p75 = extract_range(row['PTB Reduction [5th-95th]'])
+        if p25 is not None:
+            annot_text = f"{median_val:.1f}\n({p25:.1f}-{p75:.1f})"
+        else:
+            annot_text = f"{median_val:.1f}"
+        row_annot.append(annot_text)
+    ptb_annot.append(row_annot)
+
+# Create figure with two side-by-side heatmaps
+fig, axes = plt.subplots(1, 2, figsize=(16, 6))
+
+# HIV Reduction heatmap
+ax = axes[0]
+sns.heatmap(hiv_reduction_pivot, annot=hiv_annot, fmt='', cmap='RdYlGn', ax=ax,
+            vmin=0, vmax=25,
+            cbar_kws={'label': 'HIV Reduction (%)'},
+            annot_kws={'fontsize': 9, 'fontweight': 'bold', 'color': 'black'})
+ax.set_title('HIV Reduction (%) [median (5th-95th)]', fontsize=14, fontweight='bold')
+ax.set_xlabel('LBP Efficacy (%)', fontsize=12, fontweight='bold')
+ax.set_ylabel('Mean Duration (months)', fontsize=12, fontweight='bold')
+
+# PTB Reduction heatmap
+ax = axes[1]
+sns.heatmap(ptb_reduction_pivot, annot=ptb_annot, fmt='', cmap='RdYlGn', ax=ax,
+            vmin=0, vmax=25,
+            cbar_kws={'label': 'PTB Reduction (%)'},
+            annot_kws={'fontsize': 9, 'fontweight': 'bold', 'color': 'black'})
+ax.set_title('PTB Reduction (%) [median (5th-95th)]', fontsize=14, fontweight='bold')
+ax.set_xlabel('LBP Efficacy (%)', fontsize=12, fontweight='bold')
+ax.set_ylabel('Mean Duration (months)', fontsize=12, fontweight='bold')
+
+plt.tight_layout()
+plt.savefig('results/lbp_population_valuation_hiv_ptb_heatmap.png', dpi=150, bbox_inches='tight')
+plt.show()
+```
+
+**Key Findings:**
+
+- **HIV Impact**: LBP achieves HIV reductions ranging from 2.17% to 11.64%, with both efficacy and duration driving impact:
+  - At 50% efficacy: HIV reduction increases from 2.17% (6m) to 9.29% (18m) - a 4.3-fold increase
+  - At 80% efficacy: HIV reduction increases from 2.26% (6m) to 11.64% (18m) - a 5.2-fold increase
+  - Duration is the dominant driver: Moving from 6m to 18m increases HIV impact by 7-9 percentage points across all efficacy levels
+  - **Efficacy has minimal impact at short durations**: At 6m duration, increasing efficacy from 50% to 80% only adds 0.09pp of HIV reduction
+
+- **PTB Impact**: PTB reductions are substantial (14.71% to 19.93%) and primarily driven by efficacy:
+  - At 50% efficacy: PTB reduction ranges from 14.71% (18m) to 15.25% (6m) - relatively stable
+  - At 80% efficacy: PTB reduction ranges from 19.40% (18m) to 19.93% (6m) - also relatively stable
+  - Duration has minimal impact on PTB outcomes (<1pp variation within efficacy levels)
+  - **Efficacy is the key driver**: Increasing efficacy from 50% to 80% adds ~4.5-5pp of PTB reduction regardless of duration
+
+- **Critical Trade-offs**:
+  - **For HIV prevention**: Duration matters far more than efficacy. Even at 50% efficacy, 18m duration achieves 9.29% HIV reduction vs only 2.26% at 80% efficacy with 6m duration
+  - **For PTB prevention**: Efficacy is paramount. An 80% efficacy product achieves ~19-20% PTB reduction regardless of duration (6m-18m), while 50% efficacy products achieve ~15%
+  - **Optimal profile depends on objective**: For maximum HIV + PTB impact, high efficacy AND long duration are needed (80%, 18m: 11.64% HIV + 19.40% PTB reduction)
 
 ### HIV Infections and PTB Trajectories Over Time
 
@@ -1379,113 +1482,6 @@ plt.savefig('results/lbp_ptb_incidence_timeseries.png', dpi=150, bbox_inches='ti
 plt.show()
 ```
 
-
-
-### HIV and PTB Reduction
-
-```{python}
-#| label: fig-hiv-ptb-heatmap
-#| fig-cap: "HIV and PTB reduction across efficacy and duration combinations"
-#| fig-width: 16
-#| fig-height: 6
-
-# Prepare data for heatmap - only LBP scenarios (exclude baseline where Efficacy = 0)
-lbp_df = outcomes_df[outcomes_df['Efficacy (%)'] > 0].copy()
-
-# Create pivot tables for median values
-hiv_reduction_pivot = lbp_df.pivot(
-    index='Mean Duration (months)',
-    columns='Efficacy (%)',
-    values='HIV Reduction (%)'
-)
-
-ptb_reduction_pivot = lbp_df.pivot(
-    index='Mean Duration (months)',
-    columns='Efficacy (%)',
-    values='PTB Reduction (%)'
-)
-
-# Extract uncertainty ranges for annotations
-# Create annotation matrices with median (p25-p75) format
-hiv_annot = []
-for dur_idx, duration in enumerate(hiv_reduction_pivot.index):
-    row_annot = []
-    for eff_idx, efficacy in enumerate(hiv_reduction_pivot.columns):
-        # Get the row from lbp_df
-        row = lbp_df[(lbp_df['Mean Duration (months)'] == duration) &
-                     (lbp_df['Efficacy (%)'] == efficacy)].iloc[0]
-        median_val = row['HIV Reduction (%)']
-        p25, p75 = extract_range(row['HIV Reduction [5th-95th]'])
-        if p25 is not None:
-            annot_text = f"{median_val:.1f}\n({p25:.1f}-{p75:.1f})"
-        else:
-            annot_text = f"{median_val:.1f}"
-        row_annot.append(annot_text)
-    hiv_annot.append(row_annot)
-
-ptb_annot = []
-for dur_idx, duration in enumerate(ptb_reduction_pivot.index):
-    row_annot = []
-    for eff_idx, efficacy in enumerate(ptb_reduction_pivot.columns):
-        # Get the row from lbp_df
-        row = lbp_df[(lbp_df['Mean Duration (months)'] == duration) &
-                     (lbp_df['Efficacy (%)'] == efficacy)].iloc[0]
-        median_val = row['PTB Reduction (%)']
-        p25, p75 = extract_range(row['PTB Reduction [5th-95th]'])
-        if p25 is not None:
-            annot_text = f"{median_val:.1f}\n({p25:.1f}-{p75:.1f})"
-        else:
-            annot_text = f"{median_val:.1f}"
-        row_annot.append(annot_text)
-    ptb_annot.append(row_annot)
-
-# Create figure with two side-by-side heatmaps
-fig, axes = plt.subplots(1, 2, figsize=(16, 6))
-
-# HIV Reduction heatmap
-ax = axes[0]
-sns.heatmap(hiv_reduction_pivot, annot=hiv_annot, fmt='', cmap='RdYlGn', ax=ax,
-            vmin=0, vmax=25,
-            cbar_kws={'label': 'HIV Reduction (%)'},
-            annot_kws={'fontsize': 9, 'fontweight': 'bold', 'color': 'black'})
-ax.set_title('HIV Reduction (%) [median (5th-95th)]', fontsize=14, fontweight='bold')
-ax.set_xlabel('LBP Efficacy (%)', fontsize=12, fontweight='bold')
-ax.set_ylabel('Mean Duration (months)', fontsize=12, fontweight='bold')
-
-# PTB Reduction heatmap
-ax = axes[1]
-sns.heatmap(ptb_reduction_pivot, annot=ptb_annot, fmt='', cmap='RdYlGn', ax=ax,
-            vmin=0, vmax=25,
-            cbar_kws={'label': 'PTB Reduction (%)'},
-            annot_kws={'fontsize': 9, 'fontweight': 'bold', 'color': 'black'})
-ax.set_title('PTB Reduction (%) [median (5th-95th)]', fontsize=14, fontweight='bold')
-ax.set_xlabel('LBP Efficacy (%)', fontsize=12, fontweight='bold')
-ax.set_ylabel('Mean Duration (months)', fontsize=12, fontweight='bold')
-
-plt.tight_layout()
-plt.savefig('results/lbp_population_valuation_hiv_ptb_heatmap.png', dpi=150, bbox_inches='tight')
-plt.show()
-```
-
-**Key Findings:**
-
-- **HIV Impact**: LBP achieves HIV reductions ranging from 2.17% to 11.64%, with both efficacy and duration driving impact:
-  - At 50% efficacy: HIV reduction increases from 2.17% (6m) to 9.29% (18m) - a 4.3-fold increase
-  - At 80% efficacy: HIV reduction increases from 2.26% (6m) to 11.64% (18m) - a 5.2-fold increase
-  - Duration is the dominant driver: Moving from 6m to 18m increases HIV impact by 7-9 percentage points across all efficacy levels
-  - **Efficacy has minimal impact at short durations**: At 6m duration, increasing efficacy from 50% to 80% only adds 0.09pp of HIV reduction
-
-- **PTB Impact**: PTB reductions are substantial (14.71% to 19.93%) and primarily driven by efficacy:
-  - At 50% efficacy: PTB reduction ranges from 14.71% (18m) to 15.25% (6m) - relatively stable
-  - At 80% efficacy: PTB reduction ranges from 19.40% (18m) to 19.93% (6m) - also relatively stable
-  - Duration has minimal impact on PTB outcomes (<1pp variation within efficacy levels)
-  - **Efficacy is the key driver**: Increasing efficacy from 50% to 80% adds ~4.5-5pp of PTB reduction regardless of duration
-
-- **Critical Trade-offs**:
-  - **For HIV prevention**: Duration matters far more than efficacy. Even at 50% efficacy, 18m duration achieves 9.29% HIV reduction vs only 2.26% at 80% efficacy with 6m duration
-  - **For PTB prevention**: Efficacy is paramount. An 80% efficacy product achieves ~19-20% PTB reduction regardless of duration (6m-18m), while 50% efficacy products achieve ~15%
-  - **Optimal profile depends on objective**: For maximum HIV + PTB impact, high efficacy AND long duration are needed (80%, 18m: 11.64% HIV + 19.40% PTB reduction)
-
 <!-- ### Mtz Treatment Coverage Over Time
 
 ```{python}
@@ -1684,10 +1680,8 @@ for key, values in nnt_by_scenario.items():
         'Label': label,
         'Efficacy (%)': int(efficacy * 100),
         'Duration (months)': int(duration),
-        'NNT for HIV (median)': round(values['nnt_hiv_median'], 1),
-        'NNT for HIV [5th-95th]': f"[{round(values['nnt_hiv_p5'], 1)}-{round(values['nnt_hiv_p95'], 1)}]",
-        'NNT for PTB (median)': round(values['nnt_ptb_median'], 1),
-        'NNT for PTB [5th-95th]': f"[{round(values['nnt_ptb_p5'], 1)}-{round(values['nnt_ptb_p95'], 1)}]",
+        'NNT for HIV': f"{round(values['nnt_hiv_median'], 1):,} ({round(values['nnt_hiv_p5'], 1):,} - {round(values['nnt_hiv_p95'], 1):,})",
+        'NNT for PTB': f"{round(values['nnt_ptb_median'], 1):,} ({round(values['nnt_ptb_p5'], 1):,} - {round(values['nnt_ptb_p95'], 1):,})",
         # Store raw values for plotting
         '_nnt_hiv_median': values['nnt_hiv_median'],
         '_nnt_hiv_p5': values['nnt_hiv_p5'],
@@ -1699,13 +1693,8 @@ for key, values in nnt_by_scenario.items():
 
 nnt_df = pd.DataFrame(nnt_results).sort_values(['Efficacy (%)', 'Duration (months)'])
 
-# Create display dataframe with comma formatting
-nnt_display_df = nnt_df[['Label', 'NNT for HIV (median)', 'NNT for HIV [5th-95th]',
-                          'NNT for PTB (median)', 'NNT for PTB [5th-95th]']].copy()
-
-# Format median columns with commas
-nnt_display_df['NNT for HIV (median)'] = nnt_display_df['NNT for HIV (median)'].apply(lambda x: f"{int(x):,}")
-nnt_display_df['NNT for PTB (median)'] = nnt_display_df['NNT for PTB (median)'].apply(lambda x: f"{int(x):,}")
+# Create display dataframe
+nnt_display_df = nnt_df[['Label', 'NNT for HIV', 'NNT for PTB']].copy()
 
 print("\nNumber Needed to Treat: Total treatments (Mtz + LBP) required to avert one outcome")
 print("="*100)
@@ -1920,18 +1909,12 @@ for efficacy in stability_efficacy_levels:
         comparison_data.append({
             'Efficacy': f"{int(efficacy*100)}%",
             'Duration': f"{duration}m",
-            'Baseline (0.1) HIV Averted (median)': int(np.percentile(baseline_stability_hiv_averted_seeds, 50)),
-            'Baseline (0.1) HIV Averted [5th-95th]': f"[{int(np.percentile(baseline_stability_hiv_averted_seeds, 5))}-{int(np.percentile(baseline_stability_hiv_averted_seeds, 95))}]",
-            'Sensitivity (1.0) HIV Averted (median)': int(np.percentile(sensitivity_stability_hiv_averted_seeds, 50)),
-            'Sensitivity (1.0) HIV Averted [5th-95th]': f"[{int(np.percentile(sensitivity_stability_hiv_averted_seeds, 5))}-{int(np.percentile(sensitivity_stability_hiv_averted_seeds, 95))}]",
-            'Impact Loss HIV (median)': int(np.percentile(impact_loss_hiv_seeds, 50)),
-            'Impact Loss HIV [5th-95th]': f"[{int(np.percentile(impact_loss_hiv_seeds, 5))}-{int(np.percentile(impact_loss_hiv_seeds, 95))}]",
-            'Baseline (0.1) PTB Averted (median)': int(np.percentile(baseline_stability_ptb_averted_seeds, 50)),
-            'Baseline (0.1) PTB Averted [5th-95th]': f"[{int(np.percentile(baseline_stability_ptb_averted_seeds, 5))}-{int(np.percentile(baseline_stability_ptb_averted_seeds, 95))}]",
-            'Sensitivity (1.0) PTB Averted (median)': int(np.percentile(sensitivity_stability_ptb_averted_seeds, 50)),
-            'Sensitivity (1.0) PTB Averted [5th-95th]': f"[{int(np.percentile(sensitivity_stability_ptb_averted_seeds, 5))}-{int(np.percentile(sensitivity_stability_ptb_averted_seeds, 95))}]",
-            'Impact Loss PTB (median)': int(np.percentile(impact_loss_ptb_seeds, 50)),
-            'Impact Loss PTB [5th-95th]': f"[{int(np.percentile(impact_loss_ptb_seeds, 5))}-{int(np.percentile(impact_loss_ptb_seeds, 95))}]",
+            'Baseline (0.1) HIV Averted': f"{int(np.percentile(baseline_stability_hiv_averted_seeds, 50)):,} ({int(np.percentile(baseline_stability_hiv_averted_seeds, 5)):,} - {int(np.percentile(baseline_stability_hiv_averted_seeds, 95)):,})",
+            'Sensitivity (1.0) HIV Averted': f"{int(np.percentile(sensitivity_stability_hiv_averted_seeds, 50)):,} ({int(np.percentile(sensitivity_stability_hiv_averted_seeds, 5)):,} - {int(np.percentile(sensitivity_stability_hiv_averted_seeds, 95)):,})",
+            'Impact Loss HIV': f"{int(np.percentile(impact_loss_hiv_seeds, 50)):,} ({int(np.percentile(impact_loss_hiv_seeds, 5)):,} - {int(np.percentile(impact_loss_hiv_seeds, 95)):,})",
+            'Baseline (0.1) PTB Averted': f"{int(np.percentile(baseline_stability_ptb_averted_seeds, 50)):,} ({int(np.percentile(baseline_stability_ptb_averted_seeds, 5)):,} - {int(np.percentile(baseline_stability_ptb_averted_seeds, 95)):,})",
+            'Sensitivity (1.0) PTB Averted': f"{int(np.percentile(sensitivity_stability_ptb_averted_seeds, 50)):,} ({int(np.percentile(sensitivity_stability_ptb_averted_seeds, 5)):,} - {int(np.percentile(sensitivity_stability_ptb_averted_seeds, 95)):,})",
+            'Impact Loss PTB': f"{int(np.percentile(impact_loss_ptb_seeds, 50)):,} ({int(np.percentile(impact_loss_ptb_seeds, 5)):,} - {int(np.percentile(impact_loss_ptb_seeds, 95)):,})",
             # Store median values for plotting
             '_baseline_hiv_median': np.percentile(baseline_stability_hiv_averted_seeds, 50),
             '_baseline_hiv_p5': np.percentile(baseline_stability_hiv_averted_seeds, 5),
@@ -1951,14 +1934,8 @@ for efficacy in stability_efficacy_levels:
 
 stability_comparison_df = pd.DataFrame(comparison_data)
 
-# Create display version without internal columns and with comma formatting
-display_cols = [c for c in stability_comparison_df.columns if not c.startswith('_')]
-stability_display_df = stability_comparison_df[display_cols].copy()
-
-# Format median columns with commas
-for col in stability_display_df.columns:
-    if 'median' in col.lower():
-        stability_display_df[col] = stability_display_df[col].apply(lambda x: f"{int(x):,}" if pd.notna(x) else x)
+# Create display version showing only impact loss columns (baseline and sensitivity shown in figures)
+stability_display_df = stability_comparison_df[['Efficacy', 'Duration', 'Impact Loss HIV', 'Impact Loss PTB']].copy()
 
 print("\n" + "="*100)
 print("STABILITY SENSITIVITY: Impact Loss When Removing Stability Benefit")
@@ -2136,10 +2113,8 @@ for intro_year in sorted(grouped_by_year.keys()):
 
     intro_year_comparison.append({
         'Introduction Year': int(intro_year),
-        'HIV Infections Averted (median)': int(hiv_averted_median),
-        'HIV Infections Averted [5th-95th]': f"[{int(hiv_averted_p5)}-{int(hiv_averted_p95)}]",
-        'PTB Averted (median)': int(ptb_averted_median),
-        'PTB Averted [5th-95th]': f"[{int(ptb_averted_p5)}-{int(ptb_averted_p95)}]",
+        'HIV Infections Averted': f"{int(hiv_averted_median):,} ({int(hiv_averted_p5):,} - {int(hiv_averted_p95):,})",
+        'PTB Averted': f"{int(ptb_averted_median):,} ({int(ptb_averted_p5):,} - {int(ptb_averted_p95):,})",
         'HIV Reduction (%)': round(hiv_averted_median / baseline_hiv * 100, 2),
         'PTB Reduction (%)': round(ptb_averted_median / baseline_ptb * 100, 2),
         '_hiv_averted_median': hiv_averted_median,
@@ -2152,12 +2127,8 @@ intro_year_comp_df = pd.DataFrame(intro_year_comparison)
 delay_hiv_loss = intro_year_comp_df.loc[0, '_hiv_averted_median'] - intro_year_comp_df.loc[1, '_hiv_averted_median']
 delay_ptb_loss = intro_year_comp_df.loc[0, '_ptb_averted_median'] - intro_year_comp_df.loc[1, '_ptb_averted_median']
 
-# Create display version with comma formatting
+# Create display version
 intro_year_display_df = intro_year_comp_df.drop(columns=[c for c in intro_year_comp_df.columns if c.startswith('_')]).copy()
-
-# Format median columns with commas
-intro_year_display_df['HIV Infections Averted (median)'] = intro_year_display_df['HIV Infections Averted (median)'].apply(lambda x: f"{int(x):,}")
-intro_year_display_df['PTB Averted (median)'] = intro_year_display_df['PTB Averted (median)'].apply(lambda x: f"{int(x):,}")
 
 print("\nIntroduction Year Sensitivity: Optimal LBP Scenario (80% efficacy, 18m duration)")
 print("="*100)
@@ -2316,18 +2287,12 @@ for (efficacy, duration), prenatal_seed_results in prenatal_grouped.items():
     comparison_data.append({
         'Efficacy': f"{int(efficacy*100)}%",
         'Duration': f"{duration}m",
-        'Standard LBP HIV Averted (median)': int(np.percentile(standard_hiv_averted_seeds, 50)),
-        'Standard LBP HIV Averted [5th-95th]': f"[{int(np.percentile(standard_hiv_averted_seeds, 5))}-{int(np.percentile(standard_hiv_averted_seeds, 95))}]",
-        'Prenatal LBP HIV Averted (median)': int(np.percentile(prenatal_hiv_averted_seeds, 50)),
-        'Prenatal LBP HIV Averted [5th-95th]': f"[{int(np.percentile(prenatal_hiv_averted_seeds, 5))}-{int(np.percentile(prenatal_hiv_averted_seeds, 95))}]",
-        'Additional HIV Impact (median)': int(np.percentile(additional_hiv_seeds, 50)),
-        'Additional HIV Impact [5th-95th]': f"[{int(np.percentile(additional_hiv_seeds, 5))}-{int(np.percentile(additional_hiv_seeds, 95))}]",
-        'Standard LBP PTB Averted (median)': int(np.percentile(standard_ptb_averted_seeds, 50)),
-        'Standard LBP PTB Averted [5th-95th]': f"[{int(np.percentile(standard_ptb_averted_seeds, 5))}-{int(np.percentile(standard_ptb_averted_seeds, 95))}]",
-        'Prenatal LBP PTB Averted (median)': int(np.percentile(prenatal_ptb_averted_seeds, 50)),
-        'Prenatal LBP PTB Averted [5th-95th]': f"[{int(np.percentile(prenatal_ptb_averted_seeds, 5))}-{int(np.percentile(prenatal_ptb_averted_seeds, 95))}]",
-        'Additional PTB Impact (median)': int(np.percentile(additional_ptb_seeds, 50)),
-        'Additional PTB Impact [5th-95th]': f"[{int(np.percentile(additional_ptb_seeds, 5))}-{int(np.percentile(additional_ptb_seeds, 95))}]",
+        'Standard LBP HIV Averted': f"{int(np.percentile(standard_hiv_averted_seeds, 50)):,} ({int(np.percentile(standard_hiv_averted_seeds, 5)):,} - {int(np.percentile(standard_hiv_averted_seeds, 95)):,})",
+        'Prenatal LBP HIV Averted': f"{int(np.percentile(prenatal_hiv_averted_seeds, 50)):,} ({int(np.percentile(prenatal_hiv_averted_seeds, 5)):,} - {int(np.percentile(prenatal_hiv_averted_seeds, 95)):,})",
+        'Additional HIV Impact': f"{int(np.percentile(additional_hiv_seeds, 50)):,} ({int(np.percentile(additional_hiv_seeds, 5)):,} - {int(np.percentile(additional_hiv_seeds, 95)):,})",
+        'Standard LBP PTB Averted': f"{int(np.percentile(standard_ptb_averted_seeds, 50)):,} ({int(np.percentile(standard_ptb_averted_seeds, 5)):,} - {int(np.percentile(standard_ptb_averted_seeds, 95)):,})",
+        'Prenatal LBP PTB Averted': f"{int(np.percentile(prenatal_ptb_averted_seeds, 50)):,} ({int(np.percentile(prenatal_ptb_averted_seeds, 5)):,} - {int(np.percentile(prenatal_ptb_averted_seeds, 95)):,})",
+        'Additional PTB Impact': f"{int(np.percentile(additional_ptb_seeds, 50)):,} ({int(np.percentile(additional_ptb_seeds, 5)):,} - {int(np.percentile(additional_ptb_seeds, 95)):,})",
         # Store median values for plotting
         '_standard_hiv_median': np.percentile(standard_hiv_averted_seeds, 50),
         '_standard_hiv_p5': np.percentile(standard_hiv_averted_seeds, 5),
@@ -2366,14 +2331,8 @@ for (efficacy, duration), prenatal_seed_results in prenatal_grouped.items():
 
 comparison_df = pd.DataFrame(comparison_data)
 
-# Create display version without internal columns and with comma formatting
-display_cols = [c for c in comparison_df.columns if not c.startswith('_')]
-comparison_display_df = comparison_df[display_cols].copy()
-
-# Format median columns with commas
-for col in comparison_display_df.columns:
-    if 'median' in col.lower():
-        comparison_display_df[col] = comparison_display_df[col].apply(lambda x: f"{int(x):,}" if pd.notna(x) else x)
+# Create display version showing only additional impact columns (standard and prenatal shown in figures)
+comparison_display_df = comparison_df[['Efficacy', 'Duration', 'Additional HIV Impact', 'Additional PTB Impact']].copy()
 
 print("\n" + "="*100)
 print("PRENATAL LBP SENSITIVITY: Additional Impact Beyond Standard LBP")
@@ -2771,15 +2730,6 @@ for eff, dur in prenatal_scenarios:
         })
 
 tornado_df = pd.DataFrame(tornado_data)
-
-# Create display version
-display_df = tornado_df[['Parameter', 'Scenario', 'Baseline_Value', 'Sensitivity_Value',
-                         'HIV_Impact', 'PTB_Impact']].copy()
-display_df['HIV_Impact'] = display_df['HIV_Impact'].apply(lambda x: f"{int(x):,}")
-display_df['PTB_Impact'] = display_df['PTB_Impact'].apply(lambda x: f"{int(x):,}")
-
-print("\nSensitivity Analysis Summary (Change from Baseline):")
-display(display_df)
 ```
 
 ```{python}
