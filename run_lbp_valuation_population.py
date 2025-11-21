@@ -991,7 +991,7 @@ Examples:
     if args.run_all or args.run_main:
         run_main_analysis(force=args.force)
 
-    if args.run_all or args.run_threshold:
+    if args.run_threshold:
         run_threshold_sensitivity(force=args.force)
 
     if args.run_all or args.run_stability:
