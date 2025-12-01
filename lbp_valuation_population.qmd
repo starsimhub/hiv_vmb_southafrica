@@ -631,22 +631,21 @@ plt.show()
 
 **Key Findings:**
 
-- **HIV Impact**: LBP achieves HIV reductions ranging from 2.17% to 11.64%, with both efficacy and duration driving impact:
-  - At 50% efficacy: HIV reduction increases from 2.17% (6m) to 9.29% (18m) - a 4.3-fold increase
-  - At 80% efficacy: HIV reduction increases from 2.26% (6m) to 11.64% (18m) - a 5.2-fold increase
-  - Duration is the dominant driver: Moving from 6m to 18m increases HIV impact by 7-9 percentage points across all efficacy levels
-  - **Efficacy has minimal impact at short durations**: At 6m duration, increasing efficacy from 50% to 80% only adds 0.09pp of HIV reduction
+- **HIV Impact**: LBP achieves HIV reductions ranging from 2.1% to 12.62%, with both efficacy and duration driving impact:
+  - At 50% efficacy: HIV reduction increases from 2.1% (6m) to 9.59% (18m) - a 4.6-fold increase
+  - At 80% efficacy: HIV reduction increases from 2.77% (6m) to 12.62% (18m) - a 4.6-fold increase
+  - Duration is the dominant driver: Moving from 6m to 18m increases HIV impact by 7-10 percentage points across all efficacy levels
+  - **Efficacy has minimal impact at short durations**: At 6m duration, increasing efficacy from 50% to 80% only adds 0.67pp of HIV reduction
 
-- **PTB Impact**: PTB reductions are substantial (14.71% to 19.93%) and primarily driven by efficacy:
-  - At 50% efficacy: PTB reduction ranges from 14.71% (18m) to 15.25% (6m) - relatively stable
-  - At 80% efficacy: PTB reduction ranges from 19.40% (18m) to 19.93% (6m) - also relatively stable
-  - Duration has minimal impact on PTB outcomes (<1pp variation within efficacy levels)
+- **PTB Impact**: PTB reductions are substantial (14.75% to 19.56%) and driven by efficacy:
+  - At all durations, PTB reduction ranges from ~15% (50% efficacy) to ~19.5% (80%)
   - **Efficacy is the key driver**: Increasing efficacy from 50% to 80% adds ~4.5-5pp of PTB reduction regardless of duration
+  - **Duration has minimal effect on PTB**: PTB reductions remain stable across all durations within each efficacy level
 
 - **Critical Trade-offs**:
-  - **For HIV prevention**: Duration matters far more than efficacy. Even at 50% efficacy, 18m duration achieves 9.29% HIV reduction vs only 2.26% at 80% efficacy with 6m duration
-  - **For PTB prevention**: Efficacy is paramount. An 80% efficacy product achieves ~19-20% PTB reduction regardless of duration (6m-18m), while 50% efficacy products achieve ~15%
-  - **Optimal profile depends on objective**: For maximum HIV + PTB impact, high efficacy AND long duration are needed (80%, 18m: 11.64% HIV + 19.40% PTB reduction)
+  - **For HIV prevention**: Duration matters far more than efficacy. Even at 50% efficacy, 18m duration achieves 9.59% HIV reduction vs only 2.77% at 80% efficacy with 6m duration
+  - **For PTB prevention**: Efficacy is paramount. An 80% efficacy product achieves ~19.2-19.6% PTB reduction regardless of duration (6m-18m), while 50% efficacy products achieve ~15%
+  - **Optimal profile depends on objective**: For maximum HIV + PTB impact, high efficacy AND long duration are needed (80%, 18m: 12.62% HIV + 19.21% PTB reduction)
 
 ### HIV Infections and PTB Trajectories Over Time
 
@@ -1335,23 +1334,23 @@ plt.show()
 
 **HIV Infections Averted Time Series Interpretation:**
 
-- **Positive values = infections prevented per year** by LBP intervention relative to baseline (No LBP)
-- **Non-cumulative annual metric:** Shows instantaneous infection prevention rate each year
 - **Post-intervention dynamics (2033+):**
   - Immediate impact: Infections averted rise quickly after LBP introduction in 2033
   - Peak prevention: Maximum infections averted typically reached within 2-5 years post-introduction
   - Long-term patterns: Sustained prevention maintained through 2050 for higher efficacy/duration scenarios
-- **Efficacy gradient:** Higher efficacy (80%) consistently averts more infections than lower efficacy (50%)
-  - 80% efficacy scenarios show substantially higher prevention rates
-  - 50% efficacy scenarios show measurable but more modest prevention
+- **Duration is the primary driver:** Duration has a much larger impact on HIV prevention than efficacy
+  - 18-month mean duration: Highest and most sustained prevention through 2050 (9.6-12.6% reduction)
+  - 6-month mean duration: Lower peak prevention regardless of efficacy (2.1-2.8% reduction)
+  - 12-month mean duration: Intermediate sustained prevention (5.6-8.0% reduction)
+  - Moving from 6m to 18m duration increases HIV impact by 7-10 percentage points
+- **Efficacy gradient (secondary effect):** Higher efficacy provides modest additional benefit
+  - 80% efficacy scenarios show modestly higher prevention than 50% efficacy
+  - At short durations (6m), efficacy has minimal impact (only 0.67pp difference between 50% and 80%)
+  - At long durations (18m), efficacy contributes more meaningfully (3pp difference between 50% and 80%)
   - 65% efficacy provides intermediate benefit
-- **Duration effect on persistence:**
-  - 18-month mean duration: Highest and most sustained prevention through 2050
-  - 6-month mean duration: Lower peak prevention and potential earlier decline
-  - 12-month mean duration: Intermediate sustained prevention
 - **Synergistic interaction:** Best outcomes require both high efficacy AND long duration
-  - 80% efficacy + 18m duration: Maximum infections averted per year (peak and sustained)
-  - 50% efficacy + 6m duration: Minimal infections averted per year
+  - 80% efficacy + 18m duration: Maximum infections averted (12.62% reduction)
+  - 50% efficacy + 6m duration: Minimal infections averted (2.1% reduction)
   - Middle scenarios show graduated effects based on parameter combinations
 - **Long-term sustainability:**
   - Impact persists through 2050 for all scenarios due to cumulative population effects
@@ -1482,55 +1481,6 @@ plt.savefig('results/lbp_ptb_incidence_timeseries.png', dpi=150, bbox_inches='ti
 plt.show()
 ```
 
-<!-- ### Mtz Treatment Coverage Over Time
-
-```{python}
-#| label: fig-mtz-coverage
-#| fig-cap: "Mtz treatment coverage over time for all scenarios"
-#| fig-width: 12
-#| fig-height: 6
-
-# Plot mtz treatment coverage over time
-fig, ax = plt.subplots(1, 1, figsize=(12, 6))
-
-# Define color mapping for efficacy levels
-efficacy_colors = {
-    0: 'black',       # Baseline
-    0.5: '#d62728',   # Red for 50%
-    0.65: '#2ca02c',  # Green for 65%
-    0.8: '#1f77b4'    # Blue for 80%
-}
-
-# Define line style mapping for durations
-duration_styles = {
-    0: '--',   # Baseline
-    6: ':',    # Dotted for 6 months
-    12: '--',  # Dashed for 12 months
-    18: '-'    # Solid for 18 months
-}
-
-# Full time series
-for sim in sims:
-    t_start = sc.findfirst(sim.t.yearvec, 2025)
-    tvec = sim.t.yearvec[t_start:]
-    color = efficacy_colors[sim.meta.efficacy]
-    linestyle = duration_styles[sim.meta.duration]
-    linewidth = 3 if sim.meta.efficacy == 0 else 2
-    ax.plot(tvec, sim.results.mtz_coverage[t_start:] * 100,
-            label=sim.label, color=color, linestyle=linestyle, linewidth=linewidth, alpha=0.8)
-
-ax.axvline(2035, color='red', linestyle=':', alpha=0.5, linewidth=2, label='LBP starts')
-ax.set_title('Mtz Treatment Coverage (2025-2050)', fontsize=14, fontweight='bold')
-ax.set_xlabel('Year', fontsize=12)
-ax.set_ylabel('Coverage (%)', fontsize=12)
-ax.legend(fontsize=8, ncol=2)
-ax.grid(alpha=0.3)
-
-plt.tight_layout()
-plt.savefig('results/lbp_population_valuation_mtz_coverage.png', dpi=150, bbox_inches='tight')
-plt.show()
-```
--->
 
 ### Treatment Counts
 
@@ -1749,9 +1699,9 @@ ax.set_xticks(x_pos)
 ax.set_xticklabels(x_labels, rotation=0, ha='center', fontsize=9)
 ax.grid(axis='y', alpha=0.3)
 
-# Add value labels on bars (median value)
-for i, (x, v) in enumerate(zip(x_pos, values)):
-    ax.text(x, v, f'{v:,.0f}', ha='center', va='bottom', fontsize=8)
+# # Add value labels on bars (median value)
+# for i, (x, v) in enumerate(zip(x_pos, values)):
+#     ax.text(x, v, f'{v:,.0f}', ha='center', va='bottom', fontsize=8)
 
 # NNT for PTB
 ax = axes[1]
@@ -1802,9 +1752,9 @@ plt.show()
 
 **Key Insights:**
 
-- **NNT for HIV**: The number of treatments (Mtz + LBP) needed to avert one HIV infection ranges across scenarios, with longer durations generally requiring fewer treatments per HIV infection averted
-- **NNT for PTB**: The number of treatments needed to avert one preterm birth, which is more directly influenced by efficacy than duration
-- **Lower NNT is better**: A lower number indicates greater efficiency - fewer treatments needed per case averted
+- **NNT for HIV**: Duration is the primary driver of NNT efficiency. Increasing median duration from 6 to 12 months substantially reduces the number of treatments required to avert an HIV infection, with diminishing marginal returns as duration increases further to 18 months. This mirrors the HIV reduction patterns where duration has the dominant effect.
+- **NNT for PTB**: In contrast, the number needed to treat to avert a preterm birth is more sensitive to efficacy than duration. PTB outcomes remain relatively stable across durations within each efficacy level, so higher efficacy translates directly to more efficient PTB prevention per treatment given.
+- **Different drivers for different outcomes**: The contrasting NNT patterns for HIV vs PTB reflect the fundamental biological differences in how duration and efficacy affect these outcomes - HIV prevention benefits from sustained CST I maintenance over time, while PTB prevention is primarily driven by the strength of initial BV clearance.
 
 
 ---
