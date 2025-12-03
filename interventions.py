@@ -238,8 +238,8 @@ class treat_BV(ss.Intervention):
         self.just_treated = ss.uids()
         bv = self.sim.diseases.bv
         upper_age = self.t.dt.years  # TODO this looks wrong!
-        self.set_responders(upper_age=upper_age)  # Set responders for new agents
-        # self.set_responders()
+        # self.set_responders(upper_age=upper_age)  # Set responders for new agents
+        self.set_responders()
         if self.pars.stop_year >= self.ti >= self.pars.start_year:
             # Identify eligible agents for treatment
             eligible_inds = self.check_eligibility()
