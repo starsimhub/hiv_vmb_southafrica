@@ -59,7 +59,7 @@ print(f"Detected {CPU_COUNT} CPUs, using batch size: {BATCH_SIZE}")
 calib_pars = sc.loadobj("results/calib_pars_oct6.obj")
 
 # Uncertainty quantification parameters
-N_SEEDS = 50  # Number of random seeds for uncertainty quantification
+N_SEEDS = 25  # Number of random seeds for uncertainty quantification
 SEED_LIST = list(range(N_SEEDS))  # Seeds 0-49
 
 # Define the parameter space for LBP valuation scenarios
@@ -78,7 +78,9 @@ RESULTS_FILE = "results/lbp_valuation_results_uncertainty.obj"
 # ============================================================================
 
 
-def create_lbp_valuation_sims(calib_pars, scenario_list, n_agents=50e3, target_group='bv_women', seed_list=None):
+def create_lbp_valuation_sims(
+    calib_pars, scenario_list, n_agents=50e3, target_group="bv_women", seed_list=None
+):
     """Create LBP valuation simulations with multiple random seeds for RCT-style analysis.
 
     Args:
@@ -91,12 +93,14 @@ def create_lbp_valuation_sims(calib_pars, scenario_list, n_agents=50e3, target_g
     if seed_list is None:
         seed_list = SEED_LIST
 
-    if target_group == 'bv_women':
+    if target_group == "bv_women":
         age_range = (18, 40)
         inclusion_criteria = lambda sim: ss.uids(
             np.intersect1d(
                 sim.diseases.bv.cst4.uids,
-                ((sim.people.age >= age_range[0]) & (sim.people.age < age_range[1])).uids,
+                (
+                    (sim.people.age >= age_range[0]) & (sim.people.age < age_range[1])
+                ).uids,
             )
         )
     else:
@@ -122,10 +126,9 @@ def create_lbp_valuation_sims(calib_pars, scenario_list, n_agents=50e3, target_g
 
         # Add cohort tracker analyzer
         from analyzers import cohort_tracker
+
         cohort_tracker_analyzer = cohort_tracker(
-            start_year=2024,
-            start_beginning=False,
-            who_to_track=inclusion_criteria
+            start_year=2024, start_beginning=False, who_to_track=inclusion_criteria
         )
         sim_args["analyzers"] += [cohort_tracker_analyzer]
 
@@ -135,7 +138,9 @@ def create_lbp_valuation_sims(calib_pars, scenario_list, n_agents=50e3, target_g
             eligibility=inclusion_criteria,
             pars=sc.mergedicts(
                 calib_pars_seed["mtz_pars"],
-                sc.objdict(start_year=2025, stop_year=2025, p_seek_care=ss.bernoulli(p=1)),
+                sc.objdict(
+                    start_year=2025, stop_year=2025, p_seek_care=ss.bernoulli(p=1)
+                ),
             ),
             **time_units,
         )
@@ -150,11 +155,11 @@ def create_lbp_valuation_sims(calib_pars, scenario_list, n_agents=50e3, target_g
 
     # Create LBP scenarios (one per scenario per seed)
     for scenario in scenario_list:
-        efficacy = scenario['efficacy']
-        duration = scenario['duration']
-        duration_std = scenario['duration_std']
-        duration_threshold = scenario['duration_threshold']
-        stability = scenario['stability']
+        efficacy = scenario["efficacy"]
+        duration = scenario["duration"]
+        duration_std = scenario["duration_std"]
+        duration_threshold = scenario["duration_threshold"]
+        stability = scenario["stability"]
 
         for seed in seed_list:
             # Update calib_pars with the specified seed
@@ -171,10 +176,9 @@ def create_lbp_valuation_sims(calib_pars, scenario_list, n_agents=50e3, target_g
 
             # Add cohort tracker analyzer
             from analyzers import cohort_tracker
+
             cohort_tracker_analyzer = cohort_tracker(
-                start_year=2024,
-                start_beginning=False,
-                who_to_track=inclusion_criteria
+                start_year=2024, start_beginning=False, who_to_track=inclusion_criteria
             )
             sim_args["analyzers"] += [cohort_tracker_analyzer]
 
@@ -184,7 +188,9 @@ def create_lbp_valuation_sims(calib_pars, scenario_list, n_agents=50e3, target_g
                 eligibility=inclusion_criteria,
                 pars=sc.mergedicts(
                     calib_pars_seed["mtz_pars"],
-                    sc.objdict(start_year=2025, stop_year=2025, p_seek_care=ss.bernoulli(p=1)),
+                    sc.objdict(
+                        start_year=2025, stop_year=2025, p_seek_care=ss.bernoulli(p=1)
+                    ),
                 ),
                 **time_units,
             )
@@ -216,10 +222,7 @@ def create_lbp_valuation_sims(calib_pars, scenario_list, n_agents=50e3, target_g
             sim.pars.rand_seed = seed
             sim.label = f"Eff={int(efficacy*100)}%, Mean Dur={duration}m"
             sim.meta = sc.objdict(
-                efficacy=efficacy,
-                duration=duration,
-                stability=stability,
-                seed=seed
+                efficacy=efficacy, duration=duration, stability=stability, seed=seed
             )
             sims.append(sim)
 
@@ -237,42 +240,42 @@ def extract_full_results(sims):
     for sim in sims:
         year_idx = sc.findfirst(sim.t.yearvec, 2025)
         result_dict = {
-            'label': sim.label,
-            'seed': sim.meta.seed,
-            'meta': {
-                'efficacy': sim.meta.efficacy,
-                'duration': sim.meta.duration,
-                'stability': sim.meta.stability,
-                'seed': sim.meta.seed,
+            "label": sim.label,
+            "seed": sim.meta.seed,
+            "meta": {
+                "efficacy": sim.meta.efficacy,
+                "duration": sim.meta.duration,
+                "stability": sim.meta.stability,
+                "seed": sim.meta.seed,
             },
-            'year_idx_intervention': year_idx,
-            'yearvec': sim.t.yearvec,
-            'timevec': sim.results.timevec,
-            'cohort_tracker': {
-                'cst1_prevalence': sim.results.cohort_tracker['cst1_prevalence'],
-                'cst3_prevalence': sim.results.cohort_tracker['cst3_prevalence'],
-                'cst4_prevalence': sim.results.cohort_tracker['cst4_prevalence'],
-                'ptbs': sim.results.cohort_tracker['ptbs'],
-                'deliveries': sim.results.cohort_tracker['deliveries'],
-                'new_hiv_infections': sim.results.cohort_tracker['new_hiv_infections'],
-                'n_treated': sim.results.cohort_tracker['n_treated']
+            "year_idx_intervention": year_idx,
+            "yearvec": sim.t.yearvec,
+            "timevec": sim.results.timevec,
+            "cohort_tracker": {
+                "cst1_prevalence": sim.results.cohort_tracker["cst1_prevalence"],
+                "cst3_prevalence": sim.results.cohort_tracker["cst3_prevalence"],
+                "cst4_prevalence": sim.results.cohort_tracker["cst4_prevalence"],
+                "ptbs": sim.results.cohort_tracker["ptbs"],
+                "deliveries": sim.results.cohort_tracker["deliveries"],
+                "new_hiv_infections": sim.results.cohort_tracker["new_hiv_infections"],
+                "n_treated": sim.results.cohort_tracker["n_treated"],
             },
-            'new_hiv_infections_population': sim.results.hiv.new_infections,
-            'new_hiv_infections_0_15': sim.results.hiv.new_infections_0_15,
-            'new_hiv_infections_15_20': sim.results.hiv.new_infections_15_20,
-            'new_hiv_infections_20_25': sim.results.hiv.new_infections_20_25,
-            'new_hiv_infections_25_30': sim.results.hiv.new_infections_25_30,
-            'new_hiv_infections_30_35': sim.results.hiv.new_infections_30_35,
-            'new_hiv_infections_35_50': sim.results.hiv.new_infections_35_50,
-            'new_hiv_infections_50_65': sim.results.hiv.new_infections_50_65,
-            'new_hiv_infections_65_100': sim.results.hiv.new_infections_65_100,
-            'lbp_intervention': None
+            "new_hiv_infections_population": sim.results.hiv.new_infections,
+            "new_hiv_infections_0_15": sim.results.hiv.new_infections_0_15,
+            "new_hiv_infections_15_20": sim.results.hiv.new_infections_15_20,
+            "new_hiv_infections_20_25": sim.results.hiv.new_infections_20_25,
+            "new_hiv_infections_25_30": sim.results.hiv.new_infections_25_30,
+            "new_hiv_infections_30_35": sim.results.hiv.new_infections_30_35,
+            "new_hiv_infections_35_50": sim.results.hiv.new_infections_35_50,
+            "new_hiv_infections_50_65": sim.results.hiv.new_infections_50_65,
+            "new_hiv_infections_65_100": sim.results.hiv.new_infections_65_100,
+            "lbp_intervention": None,
         }
-        if 'lbp' in sim.interventions:
-            lbp = sim.interventions['lbp']
-            result_dict['lbp_intervention'] = {
-                'lbp_duration': lbp.lbp_duration[:],
-                'achieved_permanent_cst1': lbp.achieved_permanent_cst1[:]
+        if "lbp" in sim.interventions:
+            lbp = sim.interventions["lbp"]
+            result_dict["lbp_intervention"] = {
+                "lbp_duration": lbp.lbp_duration[:],
+                "achieved_permanent_cst1": lbp.achieved_permanent_cst1[:],
             }
         extracted_results.append(result_dict)
 
@@ -289,13 +292,15 @@ def create_main_scenarios():
     scenario_list = []
     for eff in scenario_params.efficacy_levels:
         for dur in scenario_params.duration_levels:
-            scenario_list.append({
-                'efficacy': eff,
-                'duration': dur,
-                'duration_std': scenario_params.duration_std,
-                'duration_threshold': scenario_params.duration_threshold,
-                'stability': scenario_params.stability,
-            })
+            scenario_list.append(
+                {
+                    "efficacy": eff,
+                    "duration": dur,
+                    "duration_std": scenario_params.duration_std,
+                    "duration_threshold": scenario_params.duration_threshold,
+                    "stability": scenario_params.stability,
+                }
+            )
     return scenario_list
 
 
@@ -321,7 +326,11 @@ def run_main_analysis(force=False):
     )
 
     sims = create_lbp_valuation_sims(
-        calib_pars, scenario_list, n_agents=50e3, target_group='bv_women', seed_list=SEED_LIST
+        calib_pars,
+        scenario_list,
+        n_agents=50e3,
+        target_group="bv_women",
+        seed_list=SEED_LIST,
     )
 
     print(f"Created {len(sims)} total simulations")
