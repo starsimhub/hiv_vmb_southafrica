@@ -12,7 +12,7 @@ The script automatically detects CPU count and sets batch size:
 Usage:
     python run_lbp_valuation_population.py [--run-all] [--run-main] [--run-threshold]
                                             [--run-stability] [--run-intro-year] [--run-prenatal-lbp]
-                                            [--batch-size N] [--force]
+                                            [--run-responder-mode] [--batch-size N] [--force]
 
 Examples:
     python run_lbp_valuation_population.py --run-all
@@ -83,6 +83,7 @@ scenario_params.intro_year = 2033
 sensitivity_params = sc.objdict()
 sensitivity_params.duration_threshold_sensitivity = 120  # months (vs baseline 12)
 sensitivity_params.stability_sensitivity = 1.0  # (vs baseline 0.1)
+sensitivity_params.responder_mode_sensitivity = "dynamic"  # (vs baseline "static")
 
 # Results file paths
 RESULTS_FILE = "results/lbp_population_valuation_results_uncertainty.obj"
@@ -92,6 +93,7 @@ INTRO_YEAR_RESULTS_FILE = "results/lbp_intro_year_sensitivity_results_uncertaint
 PRENATAL_LBP_RESULTS_FILE = (
     "results/lbp_prenatal_no_bv_sensitivity_results_uncertainty.obj"
 )
+RESPONDER_MODE_RESULTS_FILE = "results/lbp_responder_mode_sensitivity_results_uncertainty.obj"
 
 # ============================================================================
 # SIMULATION CREATION FUNCTIONS
@@ -99,7 +101,7 @@ PRENATAL_LBP_RESULTS_FILE = (
 
 
 def create_lbp_valuation_sims(
-    calib_pars, scenario_list, n_agents=100e3, bv_required=True, seed_list=None
+    calib_pars, scenario_list, n_agents=100e3, bv_required=True, responder_mode="static", seed_list=None
 ):
     """Create LBP valuation simulations with multiple random seeds.
 
@@ -109,6 +111,7 @@ def create_lbp_valuation_sims(
         n_agents: Number of agents to simulate
         bv_required: If True (default), LBP is only given after MTZ treatment for BV.
                      If False, LBP is also given to pregnant women with CST1/CST3 (no BV).
+        responder_mode: 'static' (default) or 'dynamic' - controls how responder status is updated
         seed_list: List of random seeds to run (default: SEED_LIST global variable)
     """
     if seed_list is None:
@@ -161,7 +164,9 @@ def create_lbp_valuation_sims(
             pars=sc.mergedicts(
                 calib_pars_seed["mtz_pars"],
                 sc.objdict(
-                    start_year=intro_year, p_seek_care=ss.bernoulli(p=0.72)
+                    start_year=intro_year,
+                    p_seek_care=ss.bernoulli(p=0.72),
+                    responder_mode=responder_mode
                 ),  # Using ANC syphilis screened and treated as a proxy (from LS)
             ),
             **time_units,
@@ -209,7 +214,9 @@ def create_lbp_valuation_sims(
                 pars=sc.mergedicts(
                     calib_pars_seed["mtz_pars"],
                     sc.objdict(
-                        start_year=intro_year, p_seek_care=ss.bernoulli(p=0.72)
+                        start_year=intro_year,
+                        p_seek_care=ss.bernoulli(p=0.72),
+                        responder_mode=responder_mode
                     ),  # Using ANC syphilis screened and treated as a proxy (from LS)
                 ),
                 **time_units,
@@ -595,6 +602,24 @@ def create_prenatal_lbp_scenarios():
     return prenatal_lbp_scenarios
 
 
+def create_responder_mode_scenarios():
+    """Create responder mode sensitivity scenarios (dynamic vs static)."""
+    responder_mode_scenarios = []
+    for eff in [0.5, 0.8]:  # Subset of efficacy values
+        for dur in [6, 18]:  # Subset of durations
+            responder_mode_scenarios.append(
+                {
+                    "efficacy": eff,
+                    "duration": dur,
+                    "duration_std": scenario_params.duration_std,
+                    "duration_threshold": scenario_params.duration_threshold,
+                    "stability": scenario_params.stability,
+                    "intro_year": scenario_params.intro_year,
+                }
+            )
+    return responder_mode_scenarios
+
+
 # ============================================================================
 # MAIN EXECUTION FUNCTIONS
 # ============================================================================
@@ -892,6 +917,70 @@ def run_prenatal_lbp_sensitivity(force=False):
     print("=" * 80 + "\n")
 
 
+def run_responder_mode_sensitivity(force=False):
+    """Run responder mode sensitivity analysis (dynamic only - baseline is static)."""
+    if not force and os.path.exists(RESPONDER_MODE_RESULTS_FILE):
+        print(
+            f"Responder mode sensitivity results already exist at {RESPONDER_MODE_RESULTS_FILE}"
+        )
+        print("Use --force to rerun.")
+        return
+
+    print("\n" + "=" * 80)
+    print("RUNNING RESPONDER MODE SENSITIVITY ANALYSIS")
+    print("=" * 80)
+
+    responder_mode_scenarios = create_responder_mode_scenarios()
+    print(
+        f"\nCreating {len(responder_mode_scenarios)} scenarios × {N_SEEDS} seeds = {len(responder_mode_scenarios)*N_SEEDS} simulations"
+    )
+    print("NOTE: This only runs dynamic mode; baseline (static mode) results are in main analysis")
+
+    responder_mode_sims = create_lbp_valuation_sims(
+        calib_pars,
+        responder_mode_scenarios,
+        n_agents=100e3,
+        bv_required=True,
+        responder_mode="dynamic",  # Run only dynamic mode
+        seed_list=SEED_LIST,
+    )
+
+    print(f"Created {len(responder_mode_sims)} total simulations")
+    print(f"Running all simulations in parallel...")
+
+    # Run in batches to reduce memory pressure and avoid buffer conflicts
+    total_batches = (len(responder_mode_sims) - 1) // BATCH_SIZE + 1
+    total_start_time = time.time()
+
+    for i in range(0, len(responder_mode_sims), BATCH_SIZE):
+        batch = responder_mode_sims[i : i + BATCH_SIZE]
+        batch_num = i // BATCH_SIZE + 1
+        print(
+            f"  Processing batch {batch_num}/{total_batches} ({len(batch)} simulations)...",
+            end=" ",
+            flush=True,
+        )
+
+        batch_start_time = time.time()
+        ss.parallel(batch)
+        batch_elapsed = time.time() - batch_start_time
+
+        print(
+            f"completed in {batch_elapsed:.1f}s ({batch_elapsed/len(batch):.1f}s per sim)"
+        )
+
+    total_elapsed = time.time() - total_start_time
+    print(
+        f"Parallel execution complete in {total_elapsed:.1f}s ({total_elapsed/60:.1f} minutes). Extracting results..."
+    )
+
+    responder_mode_extracted_results = extract_sensitivity_results(responder_mode_sims)
+
+    sc.saveobj(RESPONDER_MODE_RESULTS_FILE, responder_mode_extracted_results)
+    print(f"Results saved to {RESPONDER_MODE_RESULTS_FILE}")
+    print("=" * 80 + "\n")
+
+
 # ============================================================================
 # COMMAND LINE INTERFACE
 # ============================================================================
@@ -949,6 +1038,11 @@ Examples:
         help="Run prenatal LBP sensitivity analysis",
     )
     parser.add_argument(
+        "--run-responder-mode",
+        action="store_true",
+        help="Run responder mode sensitivity analysis",
+    )
+    parser.add_argument(
         "--force", action="store_true", help="Force rerun even if results exist"
     )
     parser.add_argument(
@@ -973,6 +1067,7 @@ Examples:
         or args.run_stability
         or args.run_intro_year
         or args.run_prenatal_lbp
+        or args.run_responder_mode
     ):
         parser.print_help()
         return
@@ -1002,6 +1097,9 @@ Examples:
 
     if args.run_all or args.run_prenatal_lbp:
         run_prenatal_lbp_sensitivity(force=args.force)
+
+    if args.run_all or args.run_responder_mode:
+        run_responder_mode_sensitivity(force=args.force)
 
     print("\n" + "=" * 80)
     print("ALL REQUESTED ANALYSES COMPLETE")
