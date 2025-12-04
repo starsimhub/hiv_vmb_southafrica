@@ -150,10 +150,29 @@ class treat_BV(ss.Intervention):
 
         return p_responder
 
-    def set_responders(self, upper_age=None):
+    def set_responders(self):
+        """
+        Set responder status for agents based on responder_mode.
+
+        Behavior:
+            - 'dynamic': Re-sample ALL agents every timestep
+            - 'static': Only sample newborns (born since last timestep)
+        """
         sim = self.sim
         bv = sim.diseases.bv
-        f_uids = bv._get_uids(upper_age=upper_age)
+
+        if self.pars.responder_mode == "dynamic":
+            # Re-sample all agents every timestep
+            f_uids = bv._get_uids(upper_age=None)
+        elif self.pars.responder_mode == "static":
+            # Only sample newborns (agents born since last timestep)
+            upper_age = self.t.dt.years
+            f_uids = bv._get_uids(upper_age=upper_age)
+        else:
+            raise ValueError(
+                f"Invalid responder_mode: '{self.pars.responder_mode}'. Must be 'static' or 'dynamic'."
+            )
+
         self.responder[f_uids] = self.p_responder.rvs(f_uids)
         return
 
@@ -172,6 +191,7 @@ class treat_BV(ss.Intervention):
                 durable_cst1=1,  # Proportion of agents with stable CST 1 who respond to treatment
                 durable_cst3=0.75,  # Proportion of agents with stable CST 3 who respond to treatment
             ),
+            responder_mode="dynamic",  # 'static' (fixed at birth) or 'dynamic' (re-sampled each timestep)
             tx_effectiveness=0.95,  # Effectiveness of treatment
             HGT_decay=0,  # Half-life of treatment effect decay (in number of n_courses), by default no decay
             rr_douching=0.5,  # Relative risk of stably transitioning to CST 1 due to douching
@@ -237,8 +257,6 @@ class treat_BV(ss.Intervention):
         # Reset list of just treated agents
         self.just_treated = ss.uids()
         bv = self.sim.diseases.bv
-        upper_age = self.t.dt.years  # TODO this looks wrong!
-        # self.set_responders(upper_age=upper_age)  # Set responders for new agents
         self.set_responders()
         if self.pars.stop_year >= self.ti >= self.pars.start_year:
             # Identify eligible agents for treatment
@@ -337,6 +355,7 @@ class lbp_treatment(ss.Intervention):
                 cst3=1,  # Proportion of agents with CST 3 who respond to treatment
                 cst4=0.0,  # Proportion of agents with CST 4 who respond to treatment
             ),
+            responder_mode="dynamic",  # 'static' (fixed at birth) or 'dynamic' (re-sampled each timestep)
             tx_effectiveness=dict(
                 durable_cst1=1,  # Effectiveness of treatment in agents with stable CST 1
                 durable_cst3=0.75,  # Effectiveness of treatment in agents with stable CST 3
