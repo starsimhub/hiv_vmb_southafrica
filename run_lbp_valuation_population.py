@@ -10,13 +10,13 @@ The script automatically detects CPU count and sets batch size:
 - Can be overridden with --batch-size flag
 
 Usage:
-    python run_lbp_valuation_population.py [--run-all] [--run-main] [--run-threshold]
-                                            [--run-stability] [--run-intro-year] [--run-prenatal-lbp]
+    python run_lbp_valuation_population.py [--run-all] [--run-main] [--run-stability]
+                                            [--run-intro-year] [--run-prenatal-lbp]
                                             [--run-responder-mode] [--batch-size N] [--force]
 
 Examples:
     python run_lbp_valuation_population.py --run-all
-    python run_lbp_valuation_population.py --run-main --run-threshold
+    python run_lbp_valuation_population.py --run-main --run-stability
     python run_lbp_valuation_population.py --run-all --batch-size 60
     python run_lbp_valuation_population.py --run-main --force
 """
@@ -81,13 +81,11 @@ scenario_params.intro_year = 2033
 
 # Sensitivity analysis parameters
 sensitivity_params = sc.objdict()
-sensitivity_params.duration_threshold_sensitivity = 120  # months (vs baseline 12)
 sensitivity_params.stability_sensitivity = 1.0  # (vs baseline 0.1)
 sensitivity_params.responder_mode_sensitivity = "dynamic"  # (vs baseline "static")
 
 # Results file paths
 RESULTS_FILE = "results/lbp_population_valuation_results_uncertainty.obj"
-THRESHOLD_RESULTS_FILE = "results/lbp_threshold_sensitivity_results_uncertainty.obj"
 STABILITY_RESULTS_FILE = "results/lbp_stability_sensitivity_results_uncertainty.obj"
 INTRO_YEAR_RESULTS_FILE = "results/lbp_intro_year_sensitivity_results_uncertainty.obj"
 PRENATAL_LBP_RESULTS_FILE = (
@@ -385,66 +383,13 @@ def extract_full_results(sims):
 
 
 def extract_sensitivity_results(sims):
-    """Extract minimal results from sensitivity analysis simulations."""
+    """Extract results from sensitivity analysis simulations including treatment counts."""
     extracted_results = []
     for sim in sims:
         simres = sim.to_df(resample="year", use_years=True, sep="_")
         year_idx = sc.findfirst(simres.timevec, sim.meta.intro_year)
-        result_dict = {
-            "label": sim.label,
-            "metadata": {
-                "efficacy": sim.meta.efficacy,
-                "duration": sim.meta.duration,
-                "stability": sim.meta.stability,
-                "intro_year": sim.meta.intro_year,
-                "seed": sim.meta.seed,
-            },
-            "year_idx_intervention": year_idx,
-            "yearvec": simres.timevec,
-            "new_hiv_infections": simres.hiv_new_infections,
-            "new_ptbs": simres.pregnancy_ptbs,
-        }
-        extracted_results.append(result_dict)
 
-    return extracted_results
-
-
-def extract_intro_year_results(sims):
-    """Extract results from introduction year sensitivity simulations."""
-    extracted_results = []
-    for sim in sims:
-        # Skip the baseline (No LBP) scenario
-        if sim.meta.efficacy == 0:
-            continue
-
-        simres = sim.to_df(resample="year", use_years=True, sep="_")
-        year_idx = sc.findfirst(simres.timevec, sim.meta.intro_year)
-        result_dict = {
-            "label": sim.label,
-            "metadata": {
-                "efficacy": sim.meta.efficacy,
-                "duration": sim.meta.duration,
-                "stability": sim.meta.stability,
-                "intro_year": sim.meta.intro_year,
-                "seed": sim.meta.seed,
-            },
-            "year_idx_intervention": year_idx,
-            "yearvec": simres.timevec,
-            "new_hiv_infections": simres.hiv_new_infections,
-            "new_ptbs": simres.pregnancy_ptbs,
-        }
-        extracted_results.append(result_dict)
-
-    return extracted_results
-
-
-def extract_prenatal_lbp_results(sims):
-    """Extract full results from prenatal LBP sensitivity simulations."""
-    extracted_results = []
-    for sim in sims:
-        simres = sim.to_df(resample="year", use_years=True, sep="_")
-        year_idx = sc.findfirst(simres.timevec, sim.meta.intro_year)
-        # Handle optional columns that may not exist for baseline scenarios
+        # Handle optional treatment columns that may not exist for all scenarios
         if "lbp_new_treated" in simres.columns:
             lbp_treatments = simres.lbp_new_treated
         else:
@@ -455,9 +400,13 @@ def extract_prenatal_lbp_results(sims):
         else:
             lbp_prenatal_no_bv_treatments = np.zeros(len(simres.timevec))
 
+        if "prenatal mtz_new_treated" in simres.columns:
+            mtz_treatments_pregnant = simres["prenatal mtz_new_treated"]
+        else:
+            mtz_treatments_pregnant = np.zeros(len(simres.timevec))
+
         result_dict = {
             "label": sim.label,
-            "seed": sim.meta.seed,
             "metadata": {
                 "efficacy": sim.meta.efficacy,
                 "duration": sim.meta.duration,
@@ -466,54 +415,21 @@ def extract_prenatal_lbp_results(sims):
                 "seed": sim.meta.seed,
             },
             "year_idx_intervention": year_idx,
-            "years": simres.timevec,
             "yearvec": simres.timevec,
-            "timevec": simres.timevec,
-            "cst1_prevalence": simres.bv_cst1_prevalence,
-            "cst3_prevalence": simres.bv_cst3_prevalence,
-            "cst4_prevalence": simres.bv_cst4_prevalence,
-            "new_symptomatic": simres.bv_new_symptomatic_bv,
-            # Overall HIV infections
             "new_hiv_infections": simres.hiv_new_infections,
-            "new_hiv_infections_0_15": simres.hiv_new_infections_0_15,
-            "new_hiv_infections_15_20": simres.hiv_new_infections_15_20,
-            "new_hiv_infections_20_25": simres.hiv_new_infections_20_25,
-            "new_hiv_infections_25_30": simres.hiv_new_infections_25_30,
-            "new_hiv_infections_30_35": simres.hiv_new_infections_30_35,
-            "new_hiv_infections_35_50": simres.hiv_new_infections_35_50,
-            "new_hiv_infections_50_65": simres.hiv_new_infections_50_65,
-            "new_hiv_infections_65_100": simres.hiv_new_infections_65_100,
-            # Female HIV infections
-            "new_hiv_infections_f": simres.hiv_new_infections_f,
-            "new_hiv_infections_f_0_15": simres.hiv_new_infections_f_0_15,
-            "new_hiv_infections_f_15_20": simres.hiv_new_infections_f_15_20,
-            "new_hiv_infections_f_20_25": simres.hiv_new_infections_f_20_25,
-            "new_hiv_infections_f_25_30": simres.hiv_new_infections_f_25_30,
-            "new_hiv_infections_f_30_35": simres.hiv_new_infections_f_30_35,
-            "new_hiv_infections_f_35_50": simres.hiv_new_infections_f_35_50,
-            "new_hiv_infections_f_50_65": simres.hiv_new_infections_f_50_65,
-            "new_hiv_infections_f_65_100": simres.hiv_new_infections_f_65_100,
-            # Male HIV infections
-            "new_hiv_infections_m": simres.hiv_new_infections_m,
-            "new_hiv_infections_m_0_15": simres.hiv_new_infections_m_0_15,
-            "new_hiv_infections_m_15_20": simres.hiv_new_infections_m_15_20,
-            "new_hiv_infections_m_20_25": simres.hiv_new_infections_m_20_25,
-            "new_hiv_infections_m_25_30": simres.hiv_new_infections_m_25_30,
-            "new_hiv_infections_m_30_35": simres.hiv_new_infections_m_30_35,
-            "new_hiv_infections_m_35_50": simres.hiv_new_infections_m_35_50,
-            "new_hiv_infections_m_50_65": simres.hiv_new_infections_m_50_65,
-            "new_hiv_infections_m_65_100": simres.hiv_new_infections_m_65_100,
             "new_ptbs": simres.pregnancy_ptbs,
-            "new_deliveries": simres.pregnancy_deliveries,
             "mtz_treatments": simres.mtz_new_treated,
-            "mtz_coverage": simres.mtz_tx_coverage,
-            "mtz_treatments_pregnant": simres["prenatal mtz_new_treated"],
+            "mtz_treatments_pregnant": mtz_treatments_pregnant,
             "lbp_treatments": lbp_treatments,
             "lbp_prenatal_no_bv_treatments": lbp_prenatal_no_bv_treatments,
         }
         extracted_results.append(result_dict)
 
     return extracted_results
+
+
+# Note: extract_intro_year_results and extract_prenatal_lbp_results removed
+# All sensitivity analyses now use extract_sensitivity_results() for consistency
 
 
 # ============================================================================
@@ -539,87 +455,52 @@ def create_main_scenarios():
     return scenario_list
 
 
-def create_threshold_scenarios():
-    """Create threshold sensitivity scenarios."""
-    threshold_scenarios = []
-    for eff in scenario_params.efficacy_levels:
-        for dur in scenario_params.duration_levels:
-            threshold_scenarios.append(
-                {
-                    "efficacy": eff,
-                    "duration": dur,
-                    "duration_std": scenario_params.duration_std,
-                    "duration_threshold": sensitivity_params.duration_threshold_sensitivity,
-                    "stability": scenario_params.stability,  # Keep baseline stability
-                    "intro_year": scenario_params.intro_year,
-                }
-            )
-    return threshold_scenarios
+def create_sensitivity_scenario(efficacy=0.8, duration=12, **param_overrides):
+    """Create a single sensitivity scenario with parameter overrides.
+
+    Args:
+        efficacy: LBP efficacy (default 0.8)
+        duration: LBP duration in months (default 12)
+        **param_overrides: Any parameter to override (e.g., stability=1.0, intro_year=2040)
+
+    Returns:
+        dict: Scenario dictionary with specified parameters
+    """
+    scenario = {
+        "efficacy": efficacy,
+        "duration": duration,
+        "duration_std": scenario_params.duration_std,
+        "duration_threshold": scenario_params.duration_threshold,
+        "stability": scenario_params.stability,
+        "intro_year": scenario_params.intro_year,
+    }
+    scenario.update(param_overrides)
+    return scenario
 
 
 def create_stability_scenarios():
-    """Create stability sensitivity scenarios (80% efficacy, 12-month duration only)."""
-    stability_scenarios = []
-    stability_scenarios.append(
-        {
-            "efficacy": 0.8,
-            "duration": 12,
-            "duration_std": scenario_params.duration_std,
-            "duration_threshold": scenario_params.duration_threshold,  # Keep baseline threshold
-            "stability": sensitivity_params.stability_sensitivity,
-            "intro_year": scenario_params.intro_year,
-        }
-    )
-    return stability_scenarios
+    """Create stability sensitivity scenarios (80% efficacy, 12-month duration)."""
+    return [
+        create_sensitivity_scenario(stability=sensitivity_params.stability_sensitivity)
+    ]
 
 
 def create_intro_year_scenarios():
     """Create introduction year sensitivity scenarios (80% efficacy, 12-month duration)."""
-    intro_year_scenarios = []
-    for intro_year in [2033, 2040]:
-        intro_year_scenarios.append(
-            {
-                "efficacy": 0.8,
-                "duration": 12,
-                "duration_std": scenario_params.duration_std,
-                "duration_threshold": scenario_params.duration_threshold,
-                "stability": scenario_params.stability,
-                "intro_year": intro_year,
-            }
-        )
-    return intro_year_scenarios
+    return [
+        create_sensitivity_scenario(intro_year=2033),
+        create_sensitivity_scenario(intro_year=2040),
+    ]
 
 
 def create_prenatal_lbp_scenarios():
     """Create prenatal LBP sensitivity scenarios (80% efficacy, 12-month duration, bv_required=False)."""
-    prenatal_lbp_scenarios = []
-    prenatal_lbp_scenarios.append(
-        {
-            "efficacy": 0.8,
-            "duration": 12,
-            "duration_std": scenario_params.duration_std,
-            "duration_threshold": scenario_params.duration_threshold,
-            "stability": scenario_params.stability,
-            "intro_year": scenario_params.intro_year,
-        }
-    )
-    return prenatal_lbp_scenarios
+    return [create_sensitivity_scenario()]
 
 
 def create_responder_mode_scenarios():
     """Create responder mode sensitivity scenarios (80% efficacy, 12-month duration, dynamic vs static)."""
-    responder_mode_scenarios = []
-    responder_mode_scenarios.append(
-        {
-            "efficacy": 0.8,
-            "duration": 12,
-            "duration_std": scenario_params.duration_std,
-            "duration_threshold": scenario_params.duration_threshold,
-            "stability": scenario_params.stability,
-            "intro_year": scenario_params.intro_year,
-        }
-    )
-    return responder_mode_scenarios
+    return [create_sensitivity_scenario()]
 
 
 # ============================================================================
@@ -683,37 +564,59 @@ def run_main_analysis(force=False):
     print("=" * 80 + "\n")
 
 
-def run_threshold_sensitivity(force=False):
-    """Run threshold sensitivity analysis."""
-    if not force and os.path.exists(THRESHOLD_RESULTS_FILE):
-        print(
-            f"Threshold sensitivity results already exist at {THRESHOLD_RESULTS_FILE}"
-        )
+def run_sensitivity_analysis(
+    name,
+    results_file,
+    scenario_fn,
+    bv_required=True,
+    responder_mode="static",
+    force=False,
+):
+    """Generic function to run sensitivity analysis.
+
+    Args:
+        name: Name of the sensitivity analysis (for display)
+        results_file: Path to save results
+        scenario_fn: Function that creates scenarios
+        bv_required: Whether BV is required for LBP (default True)
+        responder_mode: 'static' or 'dynamic' (default 'static')
+        force: Force rerun even if results exist
+    """
+    if not force and os.path.exists(results_file):
+        print(f"{name} results already exist at {results_file}")
         print("Use --force to rerun.")
         return
 
     print("\n" + "=" * 80)
-    print("RUNNING THRESHOLD SENSITIVITY ANALYSIS")
+    print(f"RUNNING {name.upper()} SENSITIVITY ANALYSIS")
     print("=" * 80)
 
-    threshold_scenarios = create_threshold_scenarios()
+    scenarios = scenario_fn()
+    # Include baseline (No LBP) simulations for all except intro_year
+    include_baseline = name.lower() != "introduction year"
+    n_baseline = N_SEEDS if include_baseline else 0
     print(
-        f"\nCreating {len(threshold_scenarios)} scenarios × {N_SEEDS} seeds = {len(threshold_scenarios)*N_SEEDS + N_SEEDS} simulations"
+        f"\nCreating {len(scenarios)} scenarios × {N_SEEDS} seeds = {len(scenarios)*N_SEEDS + n_baseline} simulations"
     )
 
-    threshold_sims = create_lbp_valuation_sims(
-        calib_pars, threshold_scenarios, n_agents=100e3, seed_list=SEED_LIST
+    sims = create_lbp_valuation_sims(
+        calib_pars,
+        scenarios,
+        n_agents=100e3,
+        bv_required=bv_required,
+        responder_mode=responder_mode,
+        seed_list=SEED_LIST,
     )
 
-    print(f"Created {len(threshold_sims)} total simulations")
+    print(f"Created {len(sims)} total simulations")
     print(f"Running all simulations in parallel...")
 
     # Run in batches to reduce memory pressure and avoid buffer conflicts
-    total_batches = (len(threshold_sims) - 1) // BATCH_SIZE + 1
+    total_batches = (len(sims) - 1) // BATCH_SIZE + 1
     total_start_time = time.time()
 
-    for i in range(0, len(threshold_sims), BATCH_SIZE):
-        batch = threshold_sims[i : i + BATCH_SIZE]
+    for i in range(0, len(sims), BATCH_SIZE):
+        batch = sims[i : i + BATCH_SIZE]
         batch_num = i // BATCH_SIZE + 1
         print(
             f"  Processing batch {batch_num}/{total_batches} ({len(batch)} simulations)...",
@@ -734,255 +637,50 @@ def run_threshold_sensitivity(force=False):
         f"Parallel execution complete in {total_elapsed:.1f}s ({total_elapsed/60:.1f} minutes). Extracting results..."
     )
 
-    threshold_extracted_results = extract_sensitivity_results(threshold_sims)
+    extracted_results = extract_sensitivity_results(sims)
 
-    sc.saveobj(THRESHOLD_RESULTS_FILE, threshold_extracted_results)
-    print(f"Results saved to {THRESHOLD_RESULTS_FILE}")
+    sc.saveobj(results_file, extracted_results)
+    print(f"Results saved to {results_file}")
     print("=" * 80 + "\n")
 
 
 def run_stability_sensitivity(force=False):
     """Run stability sensitivity analysis."""
-    if not force and os.path.exists(STABILITY_RESULTS_FILE):
-        print(
-            f"Stability sensitivity results already exist at {STABILITY_RESULTS_FILE}"
-        )
-        print("Use --force to rerun.")
-        return
-
-    print("\n" + "=" * 80)
-    print("RUNNING STABILITY SENSITIVITY ANALYSIS")
-    print("=" * 80)
-
-    stability_scenarios = create_stability_scenarios()
-    print(
-        f"\nCreating {len(stability_scenarios)} scenarios × {N_SEEDS} seeds = {len(stability_scenarios)*N_SEEDS + N_SEEDS} simulations"
+    run_sensitivity_analysis(
+        "Stability", STABILITY_RESULTS_FILE, create_stability_scenarios, force=force
     )
-
-    stability_sims = create_lbp_valuation_sims(
-        calib_pars, stability_scenarios, n_agents=100e3, seed_list=SEED_LIST
-    )
-
-    print(f"Created {len(stability_sims)} total simulations")
-    print(f"Running all simulations in parallel...")
-
-    # Run in batches to reduce memory pressure and avoid buffer conflicts
-    total_batches = (len(stability_sims) - 1) // BATCH_SIZE + 1
-    total_start_time = time.time()
-
-    for i in range(0, len(stability_sims), BATCH_SIZE):
-        batch = stability_sims[i : i + BATCH_SIZE]
-        batch_num = i // BATCH_SIZE + 1
-        print(
-            f"  Processing batch {batch_num}/{total_batches} ({len(batch)} simulations)...",
-            end=" ",
-            flush=True,
-        )
-
-        batch_start_time = time.time()
-        ss.parallel(batch)
-        batch_elapsed = time.time() - batch_start_time
-
-        print(
-            f"completed in {batch_elapsed:.1f}s ({batch_elapsed/len(batch):.1f}s per sim)"
-        )
-
-    total_elapsed = time.time() - total_start_time
-    print(
-        f"Parallel execution complete in {total_elapsed:.1f}s ({total_elapsed/60:.1f} minutes). Extracting results..."
-    )
-
-    stability_extracted_results = extract_sensitivity_results(stability_sims)
-
-    sc.saveobj(STABILITY_RESULTS_FILE, stability_extracted_results)
-    print(f"Results saved to {STABILITY_RESULTS_FILE}")
-    print("=" * 80 + "\n")
 
 
 def run_intro_year_sensitivity(force=False):
     """Run introduction year sensitivity analysis."""
-    if not force and os.path.exists(INTRO_YEAR_RESULTS_FILE):
-        print(
-            f"Introduction year sensitivity results already exist at {INTRO_YEAR_RESULTS_FILE}"
-        )
-        print("Use --force to rerun.")
-        return
-
-    print("\n" + "=" * 80)
-    print("RUNNING INTRODUCTION YEAR SENSITIVITY ANALYSIS")
-    print("=" * 80)
-
-    intro_year_scenarios = create_intro_year_scenarios()
-    print(
-        f"\nCreating {len(intro_year_scenarios)} scenarios × {N_SEEDS} seeds = {len(intro_year_scenarios)*N_SEEDS} simulations"
+    run_sensitivity_analysis(
+        "Introduction Year",
+        INTRO_YEAR_RESULTS_FILE,
+        create_intro_year_scenarios,
+        force=force,
     )
-
-    intro_year_sims = create_lbp_valuation_sims(
-        calib_pars, intro_year_scenarios, n_agents=100e3, seed_list=SEED_LIST
-    )
-
-    print(f"Created {len(intro_year_sims)} total simulations")
-    print(f"Running all simulations in parallel...")
-
-    # Run in batches to reduce memory pressure and avoid buffer conflicts
-    total_batches = (len(intro_year_sims) - 1) // BATCH_SIZE + 1
-    total_start_time = time.time()
-
-    for i in range(0, len(intro_year_sims), BATCH_SIZE):
-        batch = intro_year_sims[i : i + BATCH_SIZE]
-        batch_num = i // BATCH_SIZE + 1
-        print(
-            f"  Processing batch {batch_num}/{total_batches} ({len(batch)} simulations)...",
-            end=" ",
-            flush=True,
-        )
-
-        batch_start_time = time.time()
-        ss.parallel(batch)
-        batch_elapsed = time.time() - batch_start_time
-
-        print(
-            f"completed in {batch_elapsed:.1f}s ({batch_elapsed/len(batch):.1f}s per sim)"
-        )
-
-    total_elapsed = time.time() - total_start_time
-    print(
-        f"Parallel execution complete in {total_elapsed:.1f}s ({total_elapsed/60:.1f} minutes). Extracting results..."
-    )
-
-    intro_year_extracted_results = extract_intro_year_results(intro_year_sims)
-
-    sc.saveobj(INTRO_YEAR_RESULTS_FILE, intro_year_extracted_results)
-    print(f"Results saved to {INTRO_YEAR_RESULTS_FILE}")
-    print("=" * 80 + "\n")
 
 
 def run_prenatal_lbp_sensitivity(force=False):
     """Run prenatal LBP sensitivity analysis."""
-    if not force and os.path.exists(PRENATAL_LBP_RESULTS_FILE):
-        print(
-            f"Prenatal LBP sensitivity results already exist at {PRENATAL_LBP_RESULTS_FILE}"
-        )
-        print("Use --force to rerun.")
-        return
-
-    print("\n" + "=" * 80)
-    print("RUNNING PRENATAL LBP SENSITIVITY ANALYSIS")
-    print("=" * 80)
-
-    prenatal_lbp_scenarios = create_prenatal_lbp_scenarios()
-    print(
-        f"\nCreating {len(prenatal_lbp_scenarios)} scenarios × {N_SEEDS} seeds = {len(prenatal_lbp_scenarios)*N_SEEDS + N_SEEDS} simulations"
-    )
-
-    prenatal_lbp_sims = create_lbp_valuation_sims(
-        calib_pars,
-        prenatal_lbp_scenarios,
-        n_agents=100e3,
+    run_sensitivity_analysis(
+        "Prenatal LBP",
+        PRENATAL_LBP_RESULTS_FILE,
+        create_prenatal_lbp_scenarios,
         bv_required=False,
-        seed_list=SEED_LIST,
+        force=force,
     )
-
-    print(f"Created {len(prenatal_lbp_sims)} total simulations")
-    print(f"Running all simulations in parallel...")
-
-    # Run in batches to reduce memory pressure and avoid buffer conflicts
-    total_batches = (len(prenatal_lbp_sims) - 1) // BATCH_SIZE + 1
-    total_start_time = time.time()
-
-    for i in range(0, len(prenatal_lbp_sims), BATCH_SIZE):
-        batch = prenatal_lbp_sims[i : i + BATCH_SIZE]
-        batch_num = i // BATCH_SIZE + 1
-        print(
-            f"  Processing batch {batch_num}/{total_batches} ({len(batch)} simulations)...",
-            end=" ",
-            flush=True,
-        )
-
-        batch_start_time = time.time()
-        ss.parallel(batch)
-        batch_elapsed = time.time() - batch_start_time
-
-        print(
-            f"completed in {batch_elapsed:.1f}s ({batch_elapsed/len(batch):.1f}s per sim)"
-        )
-
-    total_elapsed = time.time() - total_start_time
-    print(
-        f"Parallel execution complete in {total_elapsed:.1f}s ({total_elapsed/60:.1f} minutes). Extracting results..."
-    )
-
-    prenatal_lbp_extracted_results = extract_prenatal_lbp_results(prenatal_lbp_sims)
-
-    sc.saveobj(PRENATAL_LBP_RESULTS_FILE, prenatal_lbp_extracted_results)
-    print(f"Results saved to {PRENATAL_LBP_RESULTS_FILE}")
-    print("=" * 80 + "\n")
 
 
 def run_responder_mode_sensitivity(force=False):
     """Run responder mode sensitivity analysis (dynamic only - baseline is static)."""
-    if not force and os.path.exists(RESPONDER_MODE_RESULTS_FILE):
-        print(
-            f"Responder mode sensitivity results already exist at {RESPONDER_MODE_RESULTS_FILE}"
-        )
-        print("Use --force to rerun.")
-        return
-
-    print("\n" + "=" * 80)
-    print("RUNNING RESPONDER MODE SENSITIVITY ANALYSIS")
-    print("=" * 80)
-
-    responder_mode_scenarios = create_responder_mode_scenarios()
-    print(
-        f"\nCreating {len(responder_mode_scenarios)} scenarios × {N_SEEDS} seeds = {len(responder_mode_scenarios)*N_SEEDS} simulations"
+    run_sensitivity_analysis(
+        "Responder Mode",
+        RESPONDER_MODE_RESULTS_FILE,
+        create_responder_mode_scenarios,
+        responder_mode="dynamic",
+        force=force,
     )
-    print(
-        "NOTE: This only runs dynamic mode; baseline (static mode) results are in main analysis"
-    )
-
-    responder_mode_sims = create_lbp_valuation_sims(
-        calib_pars,
-        responder_mode_scenarios,
-        n_agents=100e3,
-        bv_required=True,
-        responder_mode="dynamic",  # Run only dynamic mode
-        seed_list=SEED_LIST,
-    )
-
-    print(f"Created {len(responder_mode_sims)} total simulations")
-    print(f"Running all simulations in parallel...")
-
-    # Run in batches to reduce memory pressure and avoid buffer conflicts
-    total_batches = (len(responder_mode_sims) - 1) // BATCH_SIZE + 1
-    total_start_time = time.time()
-
-    for i in range(0, len(responder_mode_sims), BATCH_SIZE):
-        batch = responder_mode_sims[i : i + BATCH_SIZE]
-        batch_num = i // BATCH_SIZE + 1
-        print(
-            f"  Processing batch {batch_num}/{total_batches} ({len(batch)} simulations)...",
-            end=" ",
-            flush=True,
-        )
-
-        batch_start_time = time.time()
-        ss.parallel(batch)
-        batch_elapsed = time.time() - batch_start_time
-
-        print(
-            f"completed in {batch_elapsed:.1f}s ({batch_elapsed/len(batch):.1f}s per sim)"
-        )
-
-    total_elapsed = time.time() - total_start_time
-    print(
-        f"Parallel execution complete in {total_elapsed:.1f}s ({total_elapsed/60:.1f} minutes). Extracting results..."
-    )
-
-    responder_mode_extracted_results = extract_sensitivity_results(responder_mode_sims)
-
-    sc.saveobj(RESPONDER_MODE_RESULTS_FILE, responder_mode_extracted_results)
-    print(f"Results saved to {RESPONDER_MODE_RESULTS_FILE}")
-    print("=" * 80 + "\n")
 
 
 # ============================================================================
@@ -1003,7 +701,7 @@ Examples:
   python run_lbp_valuation_population.py --run-all
 
   # Run specific analyses
-  python run_lbp_valuation_population.py --run-main --run-threshold
+  python run_lbp_valuation_population.py --run-main --run-stability
 
   # Force rerun even if results exist
   python run_lbp_valuation_population.py --run-all --force
@@ -1020,11 +718,6 @@ Examples:
     )
     parser.add_argument(
         "--run-main", action="store_true", help="Run main LBP valuation analysis"
-    )
-    parser.add_argument(
-        "--run-threshold",
-        action="store_true",
-        help="Run threshold sensitivity analysis",
     )
     parser.add_argument(
         "--run-stability",
@@ -1067,7 +760,6 @@ Examples:
     if not (
         args.run_all
         or args.run_main
-        or args.run_threshold
         or args.run_stability
         or args.run_intro_year
         or args.run_prenatal_lbp
@@ -1089,9 +781,6 @@ Examples:
     # Run requested analyses
     if args.run_all or args.run_main:
         run_main_analysis(force=args.force)
-
-    if args.run_threshold:
-        run_threshold_sensitivity(force=args.force)
 
     if args.run_all or args.run_stability:
         run_stability_sensitivity(force=args.force)
