@@ -93,7 +93,9 @@ INTRO_YEAR_RESULTS_FILE = "results/lbp_intro_year_sensitivity_results_uncertaint
 PRENATAL_LBP_RESULTS_FILE = (
     "results/lbp_prenatal_no_bv_sensitivity_results_uncertainty.obj"
 )
-RESPONDER_MODE_RESULTS_FILE = "results/lbp_responder_mode_sensitivity_results_uncertainty.obj"
+RESPONDER_MODE_RESULTS_FILE = (
+    "results/lbp_responder_mode_sensitivity_results_uncertainty.obj"
+)
 
 # ============================================================================
 # SIMULATION CREATION FUNCTIONS
@@ -101,7 +103,12 @@ RESPONDER_MODE_RESULTS_FILE = "results/lbp_responder_mode_sensitivity_results_un
 
 
 def create_lbp_valuation_sims(
-    calib_pars, scenario_list, n_agents=100e3, bv_required=True, responder_mode="static", seed_list=None
+    calib_pars,
+    scenario_list,
+    n_agents=100e3,
+    bv_required=True,
+    responder_mode="static",
+    seed_list=None,
 ):
     """Create LBP valuation simulations with multiple random seeds.
 
@@ -166,7 +173,7 @@ def create_lbp_valuation_sims(
                 sc.objdict(
                     start_year=intro_year,
                     p_seek_care=ss.bernoulli(p=0.72),
-                    responder_mode=responder_mode
+                    responder_mode=responder_mode,
                 ),  # Using ANC syphilis screened and treated as a proxy (from LS)
             ),
             **time_units,
@@ -216,7 +223,7 @@ def create_lbp_valuation_sims(
                     sc.objdict(
                         start_year=intro_year,
                         p_seek_care=ss.bernoulli(p=0.72),
-                        responder_mode=responder_mode
+                        responder_mode=responder_mode,
                     ),  # Using ANC syphilis screened and treated as a proxy (from LS)
                 ),
                 **time_units,
@@ -551,31 +558,29 @@ def create_threshold_scenarios():
 
 
 def create_stability_scenarios():
-    """Create stability sensitivity scenarios."""
+    """Create stability sensitivity scenarios (80% efficacy, 12-month duration only)."""
     stability_scenarios = []
-    for eff in [0.5, 0.8]:  # Use efficacy values that exist in baseline
-        for dur in [6, 18]:  # scenario_params.duration_levels:
-            stability_scenarios.append(
-                {
-                    "efficacy": eff,
-                    "duration": dur,
-                    "duration_std": scenario_params.duration_std,
-                    "duration_threshold": scenario_params.duration_threshold,  # Keep baseline threshold
-                    "stability": sensitivity_params.stability_sensitivity,
-                    "intro_year": scenario_params.intro_year,
-                }
-            )
+    stability_scenarios.append(
+        {
+            "efficacy": 0.8,
+            "duration": 12,
+            "duration_std": scenario_params.duration_std,
+            "duration_threshold": scenario_params.duration_threshold,  # Keep baseline threshold
+            "stability": sensitivity_params.stability_sensitivity,
+            "intro_year": scenario_params.intro_year,
+        }
+    )
     return stability_scenarios
 
 
 def create_intro_year_scenarios():
-    """Create introduction year sensitivity scenarios (optimal LBP only)."""
+    """Create introduction year sensitivity scenarios (80% efficacy, 12-month duration)."""
     intro_year_scenarios = []
     for intro_year in [2033, 2040]:
         intro_year_scenarios.append(
             {
                 "efficacy": 0.8,
-                "duration": 18,
+                "duration": 12,
                 "duration_std": scenario_params.duration_std,
                 "duration_threshold": scenario_params.duration_threshold,
                 "stability": scenario_params.stability,
@@ -586,37 +591,34 @@ def create_intro_year_scenarios():
 
 
 def create_prenatal_lbp_scenarios():
-    """Create prenatal LBP sensitivity scenarios (bv_required=False)."""
+    """Create prenatal LBP sensitivity scenarios (80% efficacy, 12-month duration, bv_required=False)."""
     prenatal_lbp_scenarios = []
-    for eff in [0.5, 0.8]:  # Only 50% and 80% efficacy
-        prenatal_lbp_scenarios.append(
-            {
-                "efficacy": eff,
-                "duration": 12,  # Only 12-month duration
-                "duration_std": scenario_params.duration_std,
-                "duration_threshold": scenario_params.duration_threshold,
-                "stability": scenario_params.stability,
-                "intro_year": scenario_params.intro_year,
-            }
-        )
+    prenatal_lbp_scenarios.append(
+        {
+            "efficacy": 0.8,
+            "duration": 12,
+            "duration_std": scenario_params.duration_std,
+            "duration_threshold": scenario_params.duration_threshold,
+            "stability": scenario_params.stability,
+            "intro_year": scenario_params.intro_year,
+        }
+    )
     return prenatal_lbp_scenarios
 
 
 def create_responder_mode_scenarios():
-    """Create responder mode sensitivity scenarios (dynamic vs static)."""
+    """Create responder mode sensitivity scenarios (80% efficacy, 12-month duration, dynamic vs static)."""
     responder_mode_scenarios = []
-    for eff in [0.5, 0.8]:  # Subset of efficacy values
-        for dur in [6, 18]:  # Subset of durations
-            responder_mode_scenarios.append(
-                {
-                    "efficacy": eff,
-                    "duration": dur,
-                    "duration_std": scenario_params.duration_std,
-                    "duration_threshold": scenario_params.duration_threshold,
-                    "stability": scenario_params.stability,
-                    "intro_year": scenario_params.intro_year,
-                }
-            )
+    responder_mode_scenarios.append(
+        {
+            "efficacy": 0.8,
+            "duration": 12,
+            "duration_std": scenario_params.duration_std,
+            "duration_threshold": scenario_params.duration_threshold,
+            "stability": scenario_params.stability,
+            "intro_year": scenario_params.intro_year,
+        }
+    )
     return responder_mode_scenarios
 
 
@@ -934,7 +936,9 @@ def run_responder_mode_sensitivity(force=False):
     print(
         f"\nCreating {len(responder_mode_scenarios)} scenarios × {N_SEEDS} seeds = {len(responder_mode_scenarios)*N_SEEDS} simulations"
     )
-    print("NOTE: This only runs dynamic mode; baseline (static mode) results are in main analysis")
+    print(
+        "NOTE: This only runs dynamic mode; baseline (static mode) results are in main analysis"
+    )
 
     responder_mode_sims = create_lbp_valuation_sims(
         calib_pars,
