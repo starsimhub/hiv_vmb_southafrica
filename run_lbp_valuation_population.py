@@ -213,13 +213,19 @@ def create_lbp_valuation_sims(
             )
 
             # Use the same prenatal MTZ eligibility function for CST4 pregnant women
+            # For intro_year sensitivity, prenatal MTZ should always start at baseline intro_year
+            # to isolate the opportunity cost of delaying only the LBP component
+            prenatal_mtz_start = scenario_list[0][
+                "intro_year"
+            ]  # Always use baseline (first scenario)
+
             mtz_prenatal = treat_BV(
                 name="prenatal mtz",
                 eligibility=pregnant_cst4_women,
                 pars=sc.mergedicts(
                     calib_pars_seed["mtz_pars"],
                     sc.objdict(
-                        start_year=intro_year,
+                        start_year=prenatal_mtz_start,  # Fixed at baseline intro_year
                         p_seek_care=ss.bernoulli(p=0.72),
                         responder_mode=responder_mode,
                     ),  # Using ANC syphilis screened and treated as a proxy (from LS)
