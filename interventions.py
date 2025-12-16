@@ -82,7 +82,7 @@ def hiv_testing(time_units=None, year_end=2050):
     return fsw_testing, other_testing, low_cd4_testing
 
 
-def hiv_intvs(art_coverage=0.9, time_units=None, year_end=2050):
+def hiv_intvs(art_coverage=0.97, time_units=None, year_end=2050):
     n_art = pd.read_csv(f"data/p_art.csv").set_index("year")
     n_vmmc = pd.read_csv(f"data/n_vmmc.csv").set_index("year")
     fsw_testing, other_testing, low_cd4_testing = hiv_testing(
@@ -90,7 +90,7 @@ def hiv_intvs(art_coverage=0.9, time_units=None, year_end=2050):
     )
     art = sti.ART(
         coverage_data=n_art,
-        future_coverage={"year": 2030, "prop": art_coverage},
+        future_coverage={"year": 2040, "prop": art_coverage},
         **time_units,
     )
     vmmc = sti.VMMC(coverage_data=n_vmmc, **time_units)
