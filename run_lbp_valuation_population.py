@@ -724,6 +724,7 @@ def run_sensitivity_analysis(
     bv_required=True,
     responder_mode="static",
     improved_mtz_responder_cst3=None,
+    use_parallel_extraction=True,
     force=False,
 ):
     """Generic function to run sensitivity analysis.
@@ -735,6 +736,7 @@ def run_sensitivity_analysis(
         bv_required: Whether BV is required for LBP (default True)
         responder_mode: 'static' or 'dynamic' (default 'static')
         improved_mtz_responder_cst3: If provided, improved MTZ responder rate for durable_cst3
+        use_parallel_extraction: If True, use parallel extraction (default). Set False if sims contain unpicklable objects.
         force: Force rerun even if results exist
     """
     if not force and os.path.exists(results_file):
@@ -793,7 +795,9 @@ def run_sensitivity_analysis(
         f"Parallel execution complete in {total_elapsed:.1f}s ({total_elapsed/60:.1f} minutes). Extracting results..."
     )
 
-    extracted_results = extract_sensitivity_results(sims)
+    extracted_results = extract_sensitivity_results(
+        sims, use_parallel=use_parallel_extraction
+    )
 
     sc.saveobj(results_file, extracted_results)
     print(f"Results saved to {results_file}")
@@ -846,6 +850,7 @@ def run_improved_mtz_sensitivity(force=False):
         IMPROVED_MTZ_RESULTS_FILE,
         create_improved_mtz_scenarios,
         improved_mtz_responder_cst3=sensitivity_params.improved_mtz_responder_cst3,
+        use_parallel_extraction=False,  # Disable parallel extraction due to unpicklable lambda functions
         force=force,
     )
 
