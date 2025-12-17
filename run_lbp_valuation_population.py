@@ -312,114 +312,179 @@ def create_lbp_valuation_sims(
 # ============================================================================
 
 
-def extract_full_results(sims):
-    """Extract full results from main analysis simulations."""
-    extracted_results = []
-    for sim in sims:
-        simres = sim.to_df(
-            resample="year", use_years=True, sep="_"
-        )  # Export results aggregated annually for comparability with data
-        year_idx = sc.findfirst(simres.timevec, sim.meta.intro_year)
-        result_dict = {
-            "label": sim.label,
+def _extract_single_full_result(sim):
+    """Extract results from a single simulation (for parallel processing)."""
+    simres = sim.to_df(resample="year", use_years=True, sep="_")
+    year_idx = sc.findfirst(simres.timevec, sim.meta.intro_year)
+
+    # Extract LBP treatments once
+    lbp_treatments = simres.lbp_new_treated if "lbp" in sim.interventions else None
+
+    result_dict = {
+        "label": sim.label,
+        "seed": sim.meta.seed,
+        "metadata": {
+            "efficacy": sim.meta.efficacy,
+            "duration": sim.meta.duration,
+            "stability": sim.meta.stability,
+            "intro_year": sim.meta.intro_year,
             "seed": sim.meta.seed,
-            "metadata": {
-                "efficacy": sim.meta.efficacy,
-                "duration": sim.meta.duration,
-                "stability": sim.meta.stability,
-                "intro_year": sim.meta.intro_year,
-                "seed": sim.meta.seed,
-            },
-            "year_idx_intervention": year_idx,
-            "years": simres.timevec,
-            "yearvec": simres.timevec,
-            "timevec": simres.timevec,
-            "cst1_prevalence": simres.bv_cst1_prevalence,
-            "cst3_prevalence": simres.bv_cst3_prevalence,
-            "cst4_prevalence": simres.bv_cst4_prevalence,
-            "new_symptomatic": simres.bv_new_symptomatic_bv,
-            # Overall HIV infections
-            "new_hiv_infections": simres.hiv_new_infections,
-            "new_hiv_infections_0_15": simres.hiv_new_infections_0_15,
-            "new_hiv_infections_15_20": simres.hiv_new_infections_15_20,
-            "new_hiv_infections_20_25": simres.hiv_new_infections_20_25,
-            "new_hiv_infections_25_30": simres.hiv_new_infections_25_30,
-            "new_hiv_infections_30_35": simres.hiv_new_infections_30_35,
-            "new_hiv_infections_35_50": simres.hiv_new_infections_35_50,
-            "new_hiv_infections_50_65": simres.hiv_new_infections_50_65,
-            "new_hiv_infections_65_100": simres.hiv_new_infections_65_100,
-            # Female HIV infections
-            "new_hiv_infections_f": simres.hiv_new_infections_f,
-            "new_hiv_infections_f_0_15": simres.hiv_new_infections_f_0_15,
-            "new_hiv_infections_f_15_20": simres.hiv_new_infections_f_15_20,
-            "new_hiv_infections_f_20_25": simres.hiv_new_infections_f_20_25,
-            "new_hiv_infections_f_25_30": simres.hiv_new_infections_f_25_30,
-            "new_hiv_infections_f_30_35": simres.hiv_new_infections_f_30_35,
-            "new_hiv_infections_f_35_50": simres.hiv_new_infections_f_35_50,
-            "new_hiv_infections_f_50_65": simres.hiv_new_infections_f_50_65,
-            "new_hiv_infections_f_65_100": simres.hiv_new_infections_f_65_100,
-            # Male HIV infections
-            "new_hiv_infections_m": simres.hiv_new_infections_m,
-            "new_hiv_infections_m_0_15": simres.hiv_new_infections_m_0_15,
-            "new_hiv_infections_m_15_20": simres.hiv_new_infections_m_15_20,
-            "new_hiv_infections_m_20_25": simres.hiv_new_infections_m_20_25,
-            "new_hiv_infections_m_25_30": simres.hiv_new_infections_m_25_30,
-            "new_hiv_infections_m_30_35": simres.hiv_new_infections_m_30_35,
-            "new_hiv_infections_m_35_50": simres.hiv_new_infections_m_35_50,
-            "new_hiv_infections_m_50_65": simres.hiv_new_infections_m_50_65,
-            "new_hiv_infections_m_65_100": simres.hiv_new_infections_m_65_100,
-            "new_ptbs": simres.pregnancy_ptbs,
-            "new_deliveries": simres.pregnancy_deliveries,
-            "mtz_treatments": simres.mtz_new_treated,
-            "mtz_coverage": simres.mtz_tx_coverage,
-            "lbp_treatments": None,
-        }
-        if "lbp" in sim.interventions:
-            # Note: With pathways, pregnant women treated via "mtz" (not separate intervention)
-            result_dict["lbp_treatments"] = simres.lbp_new_treated
+        },
+        "year_idx_intervention": year_idx,
+        "years": simres.timevec,
+        "yearvec": simres.timevec,
+        "timevec": simres.timevec,
+        "cst1_prevalence": simres.bv_cst1_prevalence,
+        "cst3_prevalence": simres.bv_cst3_prevalence,
+        "cst4_prevalence": simres.bv_cst4_prevalence,
+        "new_symptomatic": simres.bv_new_symptomatic_bv,
+        # Overall HIV infections
+        "new_hiv_infections": simres.hiv_new_infections,
+        "new_hiv_infections_0_15": simres.hiv_new_infections_0_15,
+        "new_hiv_infections_15_20": simres.hiv_new_infections_15_20,
+        "new_hiv_infections_20_25": simres.hiv_new_infections_20_25,
+        "new_hiv_infections_25_30": simres.hiv_new_infections_25_30,
+        "new_hiv_infections_30_35": simres.hiv_new_infections_30_35,
+        "new_hiv_infections_35_50": simres.hiv_new_infections_35_50,
+        "new_hiv_infections_50_65": simres.hiv_new_infections_50_65,
+        "new_hiv_infections_65_100": simres.hiv_new_infections_65_100,
+        # Female HIV infections
+        "new_hiv_infections_f": simres.hiv_new_infections_f,
+        "new_hiv_infections_f_0_15": simres.hiv_new_infections_f_0_15,
+        "new_hiv_infections_f_15_20": simres.hiv_new_infections_f_15_20,
+        "new_hiv_infections_f_20_25": simres.hiv_new_infections_f_20_25,
+        "new_hiv_infections_f_25_30": simres.hiv_new_infections_f_25_30,
+        "new_hiv_infections_f_30_35": simres.hiv_new_infections_f_30_35,
+        "new_hiv_infections_f_35_50": simres.hiv_new_infections_f_35_50,
+        "new_hiv_infections_f_50_65": simres.hiv_new_infections_f_50_65,
+        "new_hiv_infections_f_65_100": simres.hiv_new_infections_f_65_100,
+        # Male HIV infections
+        "new_hiv_infections_m": simres.hiv_new_infections_m,
+        "new_hiv_infections_m_0_15": simres.hiv_new_infections_m_0_15,
+        "new_hiv_infections_m_15_20": simres.hiv_new_infections_m_15_20,
+        "new_hiv_infections_m_20_25": simres.hiv_new_infections_m_20_25,
+        "new_hiv_infections_m_25_30": simres.hiv_new_infections_m_25_30,
+        "new_hiv_infections_m_30_35": simres.hiv_new_infections_m_30_35,
+        "new_hiv_infections_m_35_50": simres.hiv_new_infections_m_35_50,
+        "new_hiv_infections_m_50_65": simres.hiv_new_infections_m_50_65,
+        "new_hiv_infections_m_65_100": simres.hiv_new_infections_m_65_100,
+        "new_ptbs": simres.pregnancy_ptbs,
+        "new_deliveries": simres.pregnancy_deliveries,
+        "mtz_treatments": simres.mtz_new_treated,
+        "mtz_coverage": simres.mtz_tx_coverage,
+        "lbp_treatments": lbp_treatments,
+    }
 
-        extracted_results.append(result_dict)
+    return result_dict
 
+
+def _extract_single_sensitivity_result(sim):
+    """Extract sensitivity results from a single simulation (for parallel processing)."""
+    simres = sim.to_df(resample="year", use_years=True, sep="_")
+    year_idx = sc.findfirst(simres.timevec, sim.meta.intro_year)
+
+    # Check columns once and extract data
+    simres_cols = simres.columns
+    if "lbp_new_treated" in simres_cols:
+        lbp_treatments = simres.lbp_new_treated
+    else:
+        lbp_treatments = np.zeros(len(simres.timevec))
+
+    if "lbp_prenatal_no_bv_new_treated" in simres_cols:
+        lbp_prenatal_no_bv_treatments = simres.lbp_prenatal_no_bv_new_treated
+    else:
+        lbp_prenatal_no_bv_treatments = np.zeros(len(simres.timevec))
+
+    result_dict = {
+        "label": sim.label,
+        "metadata": {
+            "efficacy": sim.meta.efficacy,
+            "duration": sim.meta.duration,
+            "stability": sim.meta.stability,
+            "intro_year": sim.meta.intro_year,
+            "seed": sim.meta.seed,
+        },
+        "year_idx_intervention": year_idx,
+        "yearvec": simres.timevec,
+        "new_hiv_infections": simres.hiv_new_infections,
+        "new_ptbs": simres.pregnancy_ptbs,
+        "mtz_treatments": simres.mtz_new_treated,
+        "lbp_treatments": lbp_treatments,
+        "lbp_prenatal_no_bv_treatments": lbp_prenatal_no_bv_treatments,
+    }
+
+    return result_dict
+
+
+def extract_full_results(sims, use_parallel=True):
+    """Extract full results from main analysis simulations.
+
+    Args:
+        sims: List of simulations to extract from
+        use_parallel: If True, use parallel processing (default). Set to False for debugging.
+    """
+    print(f"  Extracting results from {len(sims)} simulations...", end=" ", flush=True)
+    start_time = time.time()
+
+    if use_parallel:
+        # Use multiprocessing to parallelize extraction
+        with multiprocessing.Pool(processes=BATCH_SIZE) as pool:
+            extracted_results = pool.map(_extract_single_full_result, sims)
+    else:
+        # Sequential extraction with progress tracking (for debugging)
+        extracted_results = []
+        for i, sim in enumerate(sims):
+            if (i + 1) % 50 == 0:
+                elapsed = time.time() - start_time
+                rate = (i + 1) / elapsed
+                remaining = (len(sims) - i - 1) / rate
+                print(
+                    f"\n  Progress: {i+1}/{len(sims)} ({elapsed:.1f}s elapsed, ~{remaining:.1f}s remaining)...",
+                    end=" ",
+                    flush=True,
+                )
+            extracted_results.append(_extract_single_full_result(sim))
+
+    elapsed = time.time() - start_time
+    print(
+        f"\n  Extraction complete in {elapsed:.1f}s ({elapsed/len(sims):.2f}s per sim)"
+    )
     return extracted_results
 
 
-def extract_sensitivity_results(sims):
-    """Extract results from sensitivity analysis simulations including treatment counts."""
-    extracted_results = []
-    for sim in sims:
-        simres = sim.to_df(resample="year", use_years=True, sep="_")
-        year_idx = sc.findfirst(simres.timevec, sim.meta.intro_year)
+def extract_sensitivity_results(sims, use_parallel=True):
+    """Extract results from sensitivity analysis simulations including treatment counts.
 
-        # Handle optional treatment columns that may not exist for all scenarios
-        if "lbp_new_treated" in simres.columns:
-            lbp_treatments = simres.lbp_new_treated
-        else:
-            lbp_treatments = np.zeros(len(simres.timevec))
+    Args:
+        sims: List of simulations to extract from
+        use_parallel: If True, use parallel processing (default). Set to False for debugging.
+    """
+    print(f"  Extracting results from {len(sims)} simulations...", end=" ", flush=True)
+    start_time = time.time()
 
-        if "lbp_prenatal_no_bv_new_treated" in simres.columns:
-            lbp_prenatal_no_bv_treatments = simres.lbp_prenatal_no_bv_new_treated
-        else:
-            lbp_prenatal_no_bv_treatments = np.zeros(len(simres.timevec))
+    if use_parallel:
+        # Use multiprocessing to parallelize extraction
+        with multiprocessing.Pool(processes=BATCH_SIZE) as pool:
+            extracted_results = pool.map(_extract_single_sensitivity_result, sims)
+    else:
+        # Sequential extraction with progress tracking (for debugging)
+        extracted_results = []
+        for i, sim in enumerate(sims):
+            if (i + 1) % 50 == 0:
+                elapsed = time.time() - start_time
+                rate = (i + 1) / elapsed
+                remaining = (len(sims) - i - 1) / rate
+                print(
+                    f"\n  Progress: {i+1}/{len(sims)} ({elapsed:.1f}s elapsed, ~{remaining:.1f}s remaining)...",
+                    end=" ",
+                    flush=True,
+                )
+            extracted_results.append(_extract_single_sensitivity_result(sim))
 
-        result_dict = {
-            "label": sim.label,
-            "metadata": {
-                "efficacy": sim.meta.efficacy,
-                "duration": sim.meta.duration,
-                "stability": sim.meta.stability,
-                "intro_year": sim.meta.intro_year,
-                "seed": sim.meta.seed,
-            },
-            "year_idx_intervention": year_idx,
-            "yearvec": simres.timevec,
-            "new_hiv_infections": simres.hiv_new_infections,
-            "new_ptbs": simres.pregnancy_ptbs,
-            "mtz_treatments": simres.mtz_new_treated,
-            "lbp_treatments": lbp_treatments,
-            "lbp_prenatal_no_bv_treatments": lbp_prenatal_no_bv_treatments,
-        }
-        extracted_results.append(result_dict)
-
+    elapsed = time.time() - start_time
+    print(
+        f"\n  Extraction complete in {elapsed:.1f}s ({elapsed/len(sims):.2f}s per sim)"
+    )
     return extracted_results
 
 
