@@ -110,10 +110,18 @@ print(f"{'='*80}\n")
 
 # Results file paths (using dated output directory)
 RESULTS_FILE = OUTPUT_DIR / "lbp_population_valuation_results_uncertainty.obj"
-STABILITY_RESULTS_FILE = OUTPUT_DIR / "lbp_stability_sensitivity_results_uncertainty.obj"
-INTRO_YEAR_RESULTS_FILE = OUTPUT_DIR / "lbp_intro_year_sensitivity_results_uncertainty.obj"
-PRENATAL_LBP_RESULTS_FILE = OUTPUT_DIR / "lbp_prenatal_no_bv_sensitivity_results_uncertainty.obj"
-RESPONDER_MODE_RESULTS_FILE = OUTPUT_DIR / "lbp_responder_mode_sensitivity_results_uncertainty.obj"
+STABILITY_RESULTS_FILE = (
+    OUTPUT_DIR / "lbp_stability_sensitivity_results_uncertainty.obj"
+)
+INTRO_YEAR_RESULTS_FILE = (
+    OUTPUT_DIR / "lbp_intro_year_sensitivity_results_uncertainty.obj"
+)
+PRENATAL_LBP_RESULTS_FILE = (
+    OUTPUT_DIR / "lbp_prenatal_no_bv_sensitivity_results_uncertainty.obj"
+)
+RESPONDER_MODE_RESULTS_FILE = (
+    OUTPUT_DIR / "lbp_responder_mode_sensitivity_results_uncertainty.obj"
+)
 
 # ============================================================================
 # SIMULATION CREATION FUNCTIONS
@@ -224,7 +232,10 @@ def create_lbp_valuation_sims(
                 pars=sc.objdict(
                     start_year=intro_year,
                     p_seek_care=ss.bernoulli(p=1.0),
-                    tx_effectiveness={"durable_cst3": efficacy},
+                    tx_effectiveness={
+                        "durable_cst1": 1.0,  # Keep default for CST1
+                        "durable_cst3": efficacy,  # Variable efficacy for CST3
+                    },
                     duration_threshold=ss.months(duration_threshold),
                     baseline_dur_durable_cst_change=ss.lognorm_ex(
                         mean=duration, std=duration_std, unit="months", strict=False
@@ -260,7 +271,10 @@ def create_lbp_valuation_sims(
                     pars=sc.objdict(
                         start_year=intro_year,
                         p_seek_care=ss.bernoulli(p=1.0),
-                        tx_effectiveness={"durable_cst3": efficacy},
+                        tx_effectiveness={
+                            "durable_cst1": 1.0,  # Keep default for CST1
+                            "durable_cst3": efficacy,  # Variable efficacy for CST3
+                        },
                         duration_threshold=ss.months(duration_threshold),
                         baseline_dur_durable_cst_change=ss.lognorm_ex(
                             mean=duration, std=duration_std, unit="months", strict=False
@@ -780,7 +794,9 @@ Examples:
     print("=" * 80)
     print(f"\nAll results saved to: {OUTPUT_DIR.absolute()}")
     print("\nResults can be loaded by lbp_valuation_population.qmd")
-    print(f"Update the RESULTS_FILE paths in the .qmd file to point to: {OUTPUT_DIR.name}/")
+    print(
+        f"Update the RESULTS_FILE paths in the .qmd file to point to: {OUTPUT_DIR.name}/"
+    )
     print("\n")
 
 
