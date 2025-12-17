@@ -85,6 +85,9 @@ scenario_params.intro_year = 2033
 sensitivity_params = sc.objdict()
 sensitivity_params.stability_sensitivity = 1.0  # (vs baseline 0.1)
 sensitivity_params.responder_mode_sensitivity = "dynamic"  # (vs baseline "static")
+sensitivity_params.improved_mtz_responder_cst3 = (
+    0.92  # (vs baseline 0.82 from calib_pars) - improved MTZ response for durable_cst3
+)
 
 # ============================================================================
 # OUTPUT DIRECTORY CONFIGURATION
@@ -122,6 +125,9 @@ PRENATAL_LBP_RESULTS_FILE = (
 RESPONDER_MODE_RESULTS_FILE = (
     OUTPUT_DIR / "lbp_responder_mode_sensitivity_results_uncertainty.obj"
 )
+IMPROVED_MTZ_RESULTS_FILE = (
+    OUTPUT_DIR / "lbp_improved_mtz_sensitivity_results_uncertainty.obj"
+)
 
 # ============================================================================
 # SIMULATION CREATION FUNCTIONS
@@ -134,6 +140,7 @@ def create_lbp_valuation_sims(
     n_agents=100e3,
     bv_required=True,
     responder_mode="static",
+    improved_mtz_responder_cst3=None,
     seed_list=None,
 ):
     """Create LBP valuation simulations with CarePathway framework.
@@ -146,6 +153,7 @@ def create_lbp_valuation_sims(
                      If False, switches pregnancy_screening to routine (all pregnant)
                      at intro_year and gives LBP to INTERMEDIATE/NORMAL Nugent results.
         responder_mode: 'static' (default) or 'dynamic' - controls how responder status is updated
+        improved_mtz_responder_cst3: If provided, overrides the MTZ responder rate for durable_cst3 agents
         seed_list: List of random seeds to run (default: SEED_LIST global variable)
     """
     if seed_list is None:
@@ -178,6 +186,37 @@ def create_lbp_valuation_sims(
             routine_prenatal_start_year=routine_prenatal_start,
             **calib_pars_seed,
         )
+
+        # ================================================================
+        # Improved MTZ (if specified): Replace standard MTZ starting at intro_year
+        # ================================================================
+        if improved_mtz_responder_cst3 is not None:
+            # Stop standard MTZ at intro_year
+            mtz_standard = sim_args_baseline["interventions"][
+                [
+                    i
+                    for i, intv in enumerate(sim_args_baseline["interventions"])
+                    if intv.name == "mtz"
+                ][0]
+            ]
+            mtz_standard.pars.stop_year = intro_year
+
+            # Create improved MTZ with higher responder rate
+            from interventions import treat_BV
+
+            improved_mtz_pars = sc.dcp(calib_pars_seed["mtz_pars"])
+            improved_mtz_pars["responders"][
+                "durable_cst3"
+            ] = improved_mtz_responder_cst3
+
+            improved_mtz = treat_BV(
+                name="mtz_improved",
+                pars=improved_mtz_pars,
+                pathways=["symptomatic_screening", "pregnancy_screening"],
+                **dict(dt=ss.months(1)),
+            )
+            improved_mtz.pars.start_year = intro_year
+            sim_args_baseline["interventions"].append(improved_mtz)
 
         sim = ss.Sim(**sim_args_baseline)
         sim.pars.rand_seed = seed
@@ -222,11 +261,48 @@ def create_lbp_valuation_sims(
             )
 
             # ================================================================
+            # Improved MTZ (if specified): Replace standard MTZ starting at intro_year
+            # ================================================================
+            if improved_mtz_responder_cst3 is not None:
+                # Stop standard MTZ at intro_year
+                mtz_standard = sim_args["interventions"][
+                    [
+                        i
+                        for i, intv in enumerate(sim_args["interventions"])
+                        if intv.name == "mtz"
+                    ][0]
+                ]
+                mtz_standard.pars.stop_year = intro_year
+
+                # Create improved MTZ with higher responder rate
+                from interventions import treat_BV
+
+                improved_mtz_pars = sc.dcp(calib_pars_seed["mtz_pars"])
+                improved_mtz_pars["responders"][
+                    "durable_cst3"
+                ] = improved_mtz_responder_cst3
+
+                improved_mtz = treat_BV(
+                    name="mtz_improved",
+                    pars=improved_mtz_pars,
+                    pathways=["symptomatic_screening", "pregnancy_screening"],
+                    **dict(dt=ss.months(1)),
+                )
+                improved_mtz.pars.start_year = intro_year
+                sim_args["interventions"].append(improved_mtz)
+
+            # ================================================================
             # LBP Route 1: After MTZ treatment (always included)
             # ================================================================
             def lbp_post_mtz_eligibility(sim):
-                """Women who just completed MTZ treatment"""
-                return sim.interventions["mtz"].just_treated
+                """Women who just completed MTZ treatment (standard or improved)"""
+                just_treated = sim.interventions["mtz"].just_treated
+                # Also check improved MTZ if it exists
+                if "mtz_improved" in sim.interventions:
+                    just_treated = just_treated.union(
+                        sim.interventions["mtz_improved"].just_treated
+                    )
+                return just_treated
 
             lbp = lbp_treatment(
                 pars=sc.objdict(
@@ -375,6 +451,12 @@ def _extract_single_full_result(sim):
         "lbp_treatments": lbp_treatments,
     }
 
+    # Add improved MTZ treatments if intervention exists
+    if "mtz_improved" in sim.interventions:
+        result_dict["mtz_improved_treatments"] = simres.mtz_improved_new_treated
+    else:
+        result_dict["mtz_improved_treatments"] = None
+
     return result_dict
 
 
@@ -412,6 +494,12 @@ def _extract_single_sensitivity_result(sim):
         "lbp_treatments": lbp_treatments,
         "lbp_prenatal_no_bv_treatments": lbp_prenatal_no_bv_treatments,
     }
+
+    # Add improved MTZ treatments if intervention exists
+    if "mtz_improved_new_treated" in simres_cols:
+        result_dict["mtz_improved_treatments"] = simres.mtz_improved_new_treated
+    else:
+        result_dict["mtz_improved_treatments"] = np.zeros(len(simres.timevec))
 
     return result_dict
 
@@ -563,6 +651,11 @@ def create_responder_mode_scenarios():
     return [create_sensitivity_scenario()]
 
 
+def create_improved_mtz_scenarios():
+    """Create improved MTZ sensitivity scenarios (80% efficacy, 12-month duration, improved MTZ response)."""
+    return [create_sensitivity_scenario()]
+
+
 # ============================================================================
 # MAIN EXECUTION FUNCTIONS
 # ============================================================================
@@ -630,6 +723,7 @@ def run_sensitivity_analysis(
     scenario_fn,
     bv_required=True,
     responder_mode="static",
+    improved_mtz_responder_cst3=None,
     force=False,
 ):
     """Generic function to run sensitivity analysis.
@@ -640,6 +734,7 @@ def run_sensitivity_analysis(
         scenario_fn: Function that creates scenarios
         bv_required: Whether BV is required for LBP (default True)
         responder_mode: 'static' or 'dynamic' (default 'static')
+        improved_mtz_responder_cst3: If provided, improved MTZ responder rate for durable_cst3
         force: Force rerun even if results exist
     """
     if not force and os.path.exists(results_file):
@@ -665,6 +760,7 @@ def run_sensitivity_analysis(
         n_agents=100e3,
         bv_required=bv_required,
         responder_mode=responder_mode,
+        improved_mtz_responder_cst3=improved_mtz_responder_cst3,
         seed_list=SEED_LIST,
     )
 
@@ -743,6 +839,17 @@ def run_responder_mode_sensitivity(force=False):
     )
 
 
+def run_improved_mtz_sensitivity(force=False):
+    """Run improved MTZ sensitivity analysis (92% durable_cst3 responder rate vs baseline 82%)."""
+    run_sensitivity_analysis(
+        "Improved MTZ",
+        IMPROVED_MTZ_RESULTS_FILE,
+        create_improved_mtz_scenarios,
+        improved_mtz_responder_cst3=sensitivity_params.improved_mtz_responder_cst3,
+        force=force,
+    )
+
+
 # ============================================================================
 # COMMAND LINE INTERFACE
 # ============================================================================
@@ -800,6 +907,11 @@ Examples:
         help="Run responder mode sensitivity analysis",
     )
     parser.add_argument(
+        "--run-improved-mtz",
+        action="store_true",
+        help="Run improved MTZ sensitivity analysis",
+    )
+    parser.add_argument(
         "--force", action="store_true", help="Force rerun even if results exist"
     )
     parser.add_argument(
@@ -824,6 +936,7 @@ Examples:
         or args.run_intro_year
         or args.run_prenatal_lbp
         or args.run_responder_mode
+        or args.run_improved_mtz
     ):
         parser.print_help()
         return
@@ -853,6 +966,9 @@ Examples:
 
     if args.run_all or args.run_responder_mode:
         run_responder_mode_sensitivity(force=args.force)
+
+    if args.run_all or args.run_improved_mtz:
+        run_improved_mtz_sensitivity(force=args.force)
 
     print("\n" + "=" * 80)
     print("ALL REQUESTED ANALYSES COMPLETE")
