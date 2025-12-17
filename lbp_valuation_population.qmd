@@ -2948,6 +2948,208 @@ print(f"These will be compared against baseline (static mode) results from main 
 
 ---
 
+## Improved MTZ Sensitivity
+
+This analysis tests the impact of an improved metronidazole formulation with higher response rates for durable CST3 agents (92% vs baseline 82%). The improved MTZ replaces standard MTZ starting in 2033, allowing us to separate the impact of improved pre-treatment from LBP.
+
+We compare four scenarios:
+1. **Baseline MTZ (No LBP)**: Standard MTZ (82% response) only
+2. **Baseline MTZ + LBP**: Standard MTZ (82%) + LBP from 2033
+3. **Improved MTZ (No LBP)**: Standard MTZ until 2033 → Improved MTZ (92%) from 2033
+4. **Improved MTZ + LBP**: Standard MTZ until 2033 → Improved MTZ (92%) + LBP from 2033
+
+```{python}
+#| echo: false
+
+# Load pre-computed improved MTZ sensitivity results
+IMPROVED_MTZ_RESULTS_FILE = OUTPUT_DIR / "lbp_improved_mtz_sensitivity_results_uncertainty.obj"
+improved_mtz_extracted_results = sc.loadobj(IMPROVED_MTZ_RESULTS_FILE)
+
+# Reconstruct sims-like structure
+improved_mtz_sims = [SensitivitySimResult(r) for r in improved_mtz_extracted_results]
+
+print(f"Loaded {len(improved_mtz_sims)} improved MTZ sensitivity simulations")
+print(f"Baseline: 82% durable_cst3 responder rate")
+print(f"Improved: 92% durable_cst3 responder rate (starting 2033)")
+```
+
+### Absolute HIV Infections and PTBs: Separating Improved MTZ from LBP Impact
+
+These plots show the absolute number of HIV infections and PTBs for each scenario, allowing direct comparison of the impact of improved MTZ vs LBP.
+
+```{python}
+#| echo: false
+#| fig-width: 14
+#| fig-height: 6
+
+# Filter for optimal scenario (80% efficacy, 12 months duration)
+optimal_eff = 0.8
+optimal_dur = 12
+
+# Get baseline MTZ results from main analysis
+baseline_mtz_no_lbp = [r for r in sims if r.label == "No LBP"]
+baseline_mtz_with_lbp = [r for r in sims if r.label != "No LBP" and
+                         r.meta.efficacy == optimal_eff and
+                         r.meta.duration == optimal_dur]
+
+# Get improved MTZ results from sensitivity analysis
+improved_mtz_no_lbp = [s for s in improved_mtz_sims if s.label == "No LBP"]
+improved_mtz_with_lbp = [s for s in improved_mtz_sims if s.label != "No LBP" and
+                         s.meta.efficacy == optimal_eff and
+                         s.meta.duration == optimal_dur]
+
+# Prepare data for plotting
+year_idx = baseline_mtz_no_lbp[0].year_idx_intervention  # 2033
+
+# Calculate cumulative HIV infections and PTBs from 2033-2050 for each seed
+data_list = []
+
+for scenario_name, scenario_sims in [
+    ('Baseline MTZ\n(No LBP)', baseline_mtz_no_lbp),
+    ('Baseline MTZ\n+ LBP', baseline_mtz_with_lbp),
+    ('Improved MTZ\n(No LBP)', improved_mtz_no_lbp),
+    ('Improved MTZ\n+ LBP', improved_mtz_with_lbp)
+]:
+    for sim in scenario_sims:
+        # Handle different result object types
+        # Baseline uses SimResult (with results.X), improved uses SensitivitySimResult (with direct X)
+        if hasattr(sim, 'results'):
+            # SimResult from main analysis
+            hiv_total = np.sum(sim.results.new_hiv_infections[year_idx:])
+            ptb_total = np.sum(sim.results.new_ptbs[year_idx:])
+        else:
+            # SensitivitySimResult from improved MTZ analysis
+            hiv_total = np.sum(sim.new_hiv_infections[year_idx:])
+            ptb_total = np.sum(sim.new_ptbs[year_idx:])
+
+        data_list.append({
+            'Scenario': scenario_name,
+            'HIV Infections': hiv_total,
+            'PTBs': ptb_total,
+            'Seed': sim.metadata['seed'] if hasattr(sim, 'metadata') else sim.meta.seed
+        })
+
+df_comparison = pd.DataFrame(data_list)
+
+# Create figure with two subplots
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
+
+# Define scenario order for plotting
+scenario_order = ['Baseline MTZ\n(No LBP)', 'Baseline MTZ\n+ LBP',
+                  'Improved MTZ\n(No LBP)', 'Improved MTZ\n+ LBP']
+
+# Define colors: grey for no LBP, blue/green for with LBP
+colors = ['#CCCCCC', '#4472C4', '#999999', '#70AD47']
+
+# Plot 1: HIV Infections
+df_hiv = df_comparison.pivot_table(values='HIV Infections', index='Scenario',
+                                    aggfunc=['median', lambda x: np.percentile(x, 5),
+                                            lambda x: np.percentile(x, 95)])
+df_hiv = df_hiv.reindex(scenario_order)
+
+x_pos = np.arange(len(scenario_order))
+medians = df_hiv.iloc[:, 0]  # First column is median
+lower = df_hiv.iloc[:, 1]    # Second column is 5th percentile
+upper = df_hiv.iloc[:, 2]    # Third column is 95th percentile
+errors = np.array([medians - lower, upper - medians])
+
+ax1.bar(x_pos, medians, color=colors, alpha=0.8, edgecolor='black', linewidth=1)
+ax1.errorbar(x_pos, medians, yerr=errors, fmt='none', color='black',
+             capsize=5, capthick=2, linewidth=1.5)
+
+ax1.set_xlabel('Scenario', fontsize=12, fontweight='bold')
+ax1.set_ylabel('Total HIV Infections (2033-2050)', fontsize=12, fontweight='bold')
+ax1.set_title('Impact of Improved MTZ and LBP on HIV Infections', fontsize=13, fontweight='bold')
+ax1.set_xticks(x_pos)
+ax1.set_xticklabels(scenario_order, fontsize=10)
+ax1.grid(axis='y', alpha=0.3)
+ax1.set_ylim(bottom=0)
+
+# Add value labels on bars
+for i, (x, y) in enumerate(zip(x_pos, medians)):
+    ax1.text(x, y + (upper[i] - medians[i]) + max(medians)*0.02,
+             f'{int(y):,}', ha='center', va='bottom', fontsize=9, fontweight='bold')
+
+# Plot 2: PTBs
+df_ptb = df_comparison.pivot_table(values='PTBs', index='Scenario',
+                                    aggfunc=['median', lambda x: np.percentile(x, 5),
+                                            lambda x: np.percentile(x, 95)])
+df_ptb = df_ptb.reindex(scenario_order)
+
+medians_ptb = df_ptb.iloc[:, 0]  # First column is median
+lower_ptb = df_ptb.iloc[:, 1]    # Second column is 5th percentile
+upper_ptb = df_ptb.iloc[:, 2]    # Third column is 95th percentile
+errors_ptb = np.array([medians_ptb - lower_ptb, upper_ptb - medians_ptb])
+
+ax2.bar(x_pos, medians_ptb, color=colors, alpha=0.8, edgecolor='black', linewidth=1)
+ax2.errorbar(x_pos, medians_ptb, yerr=errors_ptb, fmt='none', color='black',
+             capsize=5, capthick=2, linewidth=1.5)
+
+ax2.set_xlabel('Scenario', fontsize=12, fontweight='bold')
+ax2.set_ylabel('Total PTBs (2033-2050)', fontsize=12, fontweight='bold')
+ax2.set_title('Impact of Improved MTZ and LBP on Preterm Births', fontsize=13, fontweight='bold')
+ax2.set_xticks(x_pos)
+ax2.set_xticklabels(scenario_order, fontsize=10)
+ax2.grid(axis='y', alpha=0.3)
+ax2.set_ylim(bottom=0)
+
+# Add value labels on bars
+for i, (x, y) in enumerate(zip(x_pos, medians_ptb)):
+    ax2.text(x, y + (upper_ptb[i] - medians_ptb[i]) + max(medians_ptb)*0.02,
+             f'{int(y):,}', ha='center', va='bottom', fontsize=9, fontweight='bold')
+
+plt.tight_layout()
+plt.savefig(OUTPUT_DIR / 'improved_mtz_absolute_comparison.png', dpi=300, bbox_inches='tight')
+plt.show()
+
+# Print summary statistics
+print("\nSummary: HIV Infections (2033-2050)")
+print("=" * 60)
+for scenario in scenario_order:
+    scenario_data = df_comparison[df_comparison['Scenario'] == scenario]['HIV Infections']
+    median_val = scenario_data.median()
+    p5_val = scenario_data.quantile(0.05)
+    p95_val = scenario_data.quantile(0.95)
+    print(f"{scenario:30s}: {int(median_val):>7,} ({int(p5_val):>7,} - {int(p95_val):>7,})")
+
+print("\nSummary: PTBs (2033-2050)")
+print("=" * 60)
+for scenario in scenario_order:
+    scenario_data = df_comparison[df_comparison['Scenario'] == scenario]['PTBs']
+    median_val = scenario_data.median()
+    p5_val = scenario_data.quantile(0.05)
+    p95_val = scenario_data.quantile(0.95)
+    print(f"{scenario:30s}: {int(median_val):>7,} ({int(p5_val):>7,} - {int(p95_val):>7,})")
+
+# Calculate and display differences
+print("\nReductions Compared to Baseline MTZ (No LBP)")
+print("=" * 60)
+baseline_no_lbp_hiv = df_comparison[df_comparison['Scenario'] == 'Baseline MTZ\n(No LBP)']['HIV Infections']
+baseline_no_lbp_ptb = df_comparison[df_comparison['Scenario'] == 'Baseline MTZ\n(No LBP)']['PTBs']
+
+for scenario in scenario_order[1:]:  # Skip first (baseline)
+    scenario_hiv = df_comparison[df_comparison['Scenario'] == scenario]['HIV Infections']
+    scenario_ptb = df_comparison[df_comparison['Scenario'] == scenario]['PTBs']
+
+    # Calculate median differences across seeds
+    hiv_diff_seeds = baseline_no_lbp_hiv.values - scenario_hiv.values
+    ptb_diff_seeds = baseline_no_lbp_ptb.values - scenario_ptb.values
+
+    hiv_diff_median = np.median(hiv_diff_seeds)
+    hiv_diff_p5 = np.percentile(hiv_diff_seeds, 5)
+    hiv_diff_p95 = np.percentile(hiv_diff_seeds, 95)
+
+    ptb_diff_median = np.median(ptb_diff_seeds)
+    ptb_diff_p5 = np.percentile(ptb_diff_seeds, 5)
+    ptb_diff_p95 = np.percentile(ptb_diff_seeds, 95)
+
+    print(f"\n{scenario}:")
+    print(f"  HIV averted: {int(hiv_diff_median):>7,} ({int(hiv_diff_p5):>7,} - {int(hiv_diff_p95):>7,})")
+    print(f"  PTBs averted: {int(ptb_diff_median):>6,} ({int(ptb_diff_p5):>6,} - {int(ptb_diff_p95):>6,})")
+```
+
+---
+
 ## Tornado Diagram: Combined Sensitivity Analysis
 
 This tornado diagram summarizes the impact of all sensitivity analyses. Each bar shows the change in health outcomes when varying a single parameter while keeping all others at their baseline values. The comparison is made between the sensitivity scenario and its matched baseline (same efficacy/duration).
@@ -3187,7 +3389,74 @@ for eff, dur in prenatal_scenarios:
             'PTB_Impact_P95': ptb_impact_p95,
         })
 
-# 4. Responder Mode Sensitivity (static vs dynamic) - for tested scenarios
+# 4. Improved MTZ Sensitivity (82% vs 92% durable_cst3 responder rate) - for tested scenarios
+improved_mtz_scenarios = [(0.8, 12)]
+
+for eff, dur in improved_mtz_scenarios:
+    baseline_mtz_matching = [r for r in sims if r.label != "No LBP" and
+                             r.meta.efficacy == eff and
+                             r.meta.duration == dur]
+    improved_mtz_matching = [r for r in improved_mtz_sims if
+                             r.meta.efficacy == eff and
+                             r.meta.duration == dur]
+
+    if len(baseline_mtz_matching) > 0 and len(improved_mtz_matching) > 0:
+        no_lbp = [r for r in sims if r.label == "No LBP"]
+        baseline_hiv_seeds = []
+        improved_hiv_seeds = []
+        baseline_ptb_seeds = []
+        improved_ptb_seeds = []
+
+        for i in range(min(len(baseline_mtz_matching), len(improved_mtz_matching), len(no_lbp))):
+            year_idx = baseline_mtz_matching[i].year_idx_intervention
+            year_idx_imp = improved_mtz_matching[i].year_idx_intervention
+
+            no_lbp_hiv = np.sum(no_lbp[i].results.new_hiv_infections[year_idx:])
+            baseline_hiv = np.sum(baseline_mtz_matching[i].results.new_hiv_infections[year_idx:])
+            improved_hiv = np.sum(improved_mtz_matching[i].new_hiv_infections[year_idx_imp:])
+
+            no_lbp_ptb = np.sum(no_lbp[i].results.new_ptbs[year_idx:])
+            baseline_ptb = np.sum(baseline_mtz_matching[i].results.new_ptbs[year_idx:])
+            improved_ptb = np.sum(improved_mtz_matching[i].new_ptbs[year_idx_imp:])
+
+            baseline_hiv_seeds.append(no_lbp_hiv - baseline_hiv)
+            improved_hiv_seeds.append(no_lbp_hiv - improved_hiv)
+            baseline_ptb_seeds.append(no_lbp_ptb - baseline_ptb)
+            improved_ptb_seeds.append(no_lbp_ptb - improved_ptb)
+
+        baseline_hiv_averted = np.percentile(baseline_hiv_seeds, 50)
+        improved_hiv_averted = np.percentile(improved_hiv_seeds, 50)
+        baseline_ptb_averted = np.percentile(baseline_ptb_seeds, 50)
+        improved_ptb_averted = np.percentile(improved_ptb_seeds, 50)
+
+        # Calculate impact for each seed to get uncertainty
+        hiv_impact_seeds = np.array(improved_hiv_seeds) - np.array(baseline_hiv_seeds)
+        ptb_impact_seeds = np.array(improved_ptb_seeds) - np.array(baseline_ptb_seeds)
+
+        # Get 5th and 95th percentiles for error bars
+        hiv_impact_p5 = np.percentile(hiv_impact_seeds, 5)
+        hiv_impact_p95 = np.percentile(hiv_impact_seeds, 95)
+        ptb_impact_p5 = np.percentile(ptb_impact_seeds, 5)
+        ptb_impact_p95 = np.percentile(ptb_impact_seeds, 95)
+
+        tornado_data.append({
+            'Parameter': 'Improved MTZ',
+            'Scenario': f'{int(eff*100)}% eff, {dur}m dur',
+            'Baseline_Value': '82% responder',
+            'Sensitivity_Value': '92% responder',
+            'HIV_Baseline': baseline_hiv_averted,
+            'HIV_Sensitivity': improved_hiv_averted,
+            'HIV_Impact': improved_hiv_averted - baseline_hiv_averted,
+            'HIV_Impact_P5': hiv_impact_p5,
+            'HIV_Impact_P95': hiv_impact_p95,
+            'PTB_Baseline': baseline_ptb_averted,
+            'PTB_Sensitivity': improved_ptb_averted,
+            'PTB_Impact': improved_ptb_averted - baseline_ptb_averted,
+            'PTB_Impact_P5': ptb_impact_p5,
+            'PTB_Impact_P95': ptb_impact_p95,
+        })
+
+# 5. Responder Mode Sensitivity (static vs dynamic) - for tested scenarios
 # Store this separately for its own figure
 responder_mode_data = []
 # NOTE: Only eff=0.8, dur=12 was run in dynamic mode
@@ -3254,6 +3523,24 @@ for eff, dur in responder_mode_scenarios:
             'PTB_Impact_P95': ptb_impact_p95,
         })
 
+        # Also add responder mode to tornado data for consolidated figure
+        tornado_data.append({
+            'Parameter': 'Responder Mode',
+            'Scenario': f'{int(eff*100)}% eff, {dur}m dur',
+            'Baseline_Value': 'static',
+            'Sensitivity_Value': 'dynamic',
+            'HIV_Baseline': static_hiv_averted,
+            'HIV_Sensitivity': dynamic_hiv_averted,
+            'HIV_Impact': dynamic_hiv_averted - static_hiv_averted,
+            'HIV_Impact_P5': hiv_impact_p5,
+            'HIV_Impact_P95': hiv_impact_p95,
+            'PTB_Baseline': static_ptb_averted,
+            'PTB_Sensitivity': dynamic_ptb_averted,
+            'PTB_Impact': dynamic_ptb_averted - static_ptb_averted,
+            'PTB_Impact_P5': ptb_impact_p5,
+            'PTB_Impact_P95': ptb_impact_p95,
+        })
+
 tornado_df = pd.DataFrame(tornado_data)
 responder_mode_df = pd.DataFrame(responder_mode_data)
 ```
@@ -3265,11 +3552,13 @@ responder_mode_df = pd.DataFrame(responder_mode_data)
 #| fig-height: 10
 
 # Group by parameter type instead of sorting by magnitude
-# Define parameter order for grouping (Responder Mode is now in separate figure)
+# Define parameter order for grouping
 param_order = {
     'Stability': 1,
     'Prenatal LBP Access': 2,
-    'Introduction Year': 3
+    'Introduction Year': 3,
+    'Improved MTZ': 4,
+    'Responder Mode': 5
 }
 
 # Add sort key based on parameter type and scenario
@@ -3687,6 +3976,55 @@ if len(intro_year_2040_raw) > 0 and len(baseline_results_raw) > 0:
     if len(nnt_hiv_seeds) > 0:
         nnt_consolidated_data.append({
             'Scenario': 'Intro Year 2040\n(delayed 7 years)',
+            'NNT_HIV_Median': np.percentile(nnt_hiv_seeds, 50),
+            'NNT_HIV_P5': np.percentile(nnt_hiv_seeds, 5),
+            'NNT_HIV_P95': np.percentile(nnt_hiv_seeds, 95),
+            'NNT_PTB_Median': np.percentile(nnt_ptb_seeds, 50),
+            'NNT_PTB_P5': np.percentile(nnt_ptb_seeds, 5),
+            'NNT_PTB_P95': np.percentile(nnt_ptb_seeds, 95),
+        })
+
+# 5. Improved MTZ (80% efficacy, 12 months, 92% durable_cst3 responder rate)
+improved_mtz_scenario_raw = [r for r in improved_mtz_extracted_results if
+                             r['metadata']['efficacy'] == 0.8 and r['metadata']['duration'] == 12]
+
+# For improved MTZ, use "No LBP" from improved MTZ results (which has improved MTZ without LBP)
+improved_mtz_no_lbp_raw = [r for r in improved_mtz_extracted_results if
+                           r['label'] == 'No LBP']
+
+if len(improved_mtz_scenario_raw) > 0 and len(improved_mtz_no_lbp_raw) > 0:
+    nnt_hiv_seeds = []
+    nnt_ptb_seeds = []
+
+    for seed in range(N_SEEDS):
+        improved_seed = [r for r in improved_mtz_scenario_raw if r['metadata']['seed'] == seed]
+        no_lbp_improved_seed = [r for r in improved_mtz_no_lbp_raw if r['metadata']['seed'] == seed]
+
+        if len(improved_seed) > 0 and len(no_lbp_improved_seed) > 0:
+            improved_r = improved_seed[0]
+            no_lbp_improved_r = no_lbp_improved_seed[0]
+
+            hiv_averted = (np.sum(no_lbp_improved_r['new_hiv_infections'][year_2033_idx:year_2050_idx+1]) -
+                          np.sum(improved_r['new_hiv_infections'][year_2033_idx:year_2050_idx+1]))
+            ptb_averted = (np.sum(no_lbp_improved_r['new_ptbs'][year_2033_idx:year_2050_idx+1]) -
+                          np.sum(improved_r['new_ptbs'][year_2033_idx:year_2050_idx+1]))
+
+            # Total treatments (standard MTZ until 2033 + improved MTZ from 2033 + LBP)
+            total_treatments = (np.sum(improved_r['mtz_treatments'][year_2033_idx:year_2050_idx+1]) +
+                              np.sum(improved_r['lbp_treatments'][year_2033_idx:year_2050_idx+1]))
+
+            # Add improved MTZ treatments if they exist
+            if improved_r.get('mtz_improved_treatments') is not None:
+                total_treatments += np.sum(improved_r['mtz_improved_treatments'][year_2033_idx:year_2050_idx+1])
+
+            if hiv_averted > 0:
+                nnt_hiv_seeds.append(total_treatments / hiv_averted)
+            if ptb_averted > 0:
+                nnt_ptb_seeds.append(total_treatments / ptb_averted)
+
+    if len(nnt_hiv_seeds) > 0:
+        nnt_consolidated_data.append({
+            'Scenario': 'Improved MTZ + LBP\n(92% responder)',
             'NNT_HIV_Median': np.percentile(nnt_hiv_seeds, 50),
             'NNT_HIV_P5': np.percentile(nnt_hiv_seeds, 5),
             'NNT_HIV_P95': np.percentile(nnt_hiv_seeds, 95),
