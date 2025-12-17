@@ -25,6 +25,8 @@ import argparse
 import os
 import time
 import multiprocessing
+from datetime import datetime
+from pathlib import Path
 import sciris as sc
 import starsim as ss
 import numpy as np
@@ -84,16 +86,34 @@ sensitivity_params = sc.objdict()
 sensitivity_params.stability_sensitivity = 1.0  # (vs baseline 0.1)
 sensitivity_params.responder_mode_sensitivity = "dynamic"  # (vs baseline "static")
 
-# Results file paths
-RESULTS_FILE = "results/lbp_population_valuation_results_uncertainty.obj"
-STABILITY_RESULTS_FILE = "results/lbp_stability_sensitivity_results_uncertainty.obj"
-INTRO_YEAR_RESULTS_FILE = "results/lbp_intro_year_sensitivity_results_uncertainty.obj"
-PRENATAL_LBP_RESULTS_FILE = (
-    "results/lbp_prenatal_no_bv_sensitivity_results_uncertainty.obj"
-)
-RESPONDER_MODE_RESULTS_FILE = (
-    "results/lbp_responder_mode_sensitivity_results_uncertainty.obj"
-)
+# ============================================================================
+# OUTPUT DIRECTORY CONFIGURATION
+# ============================================================================
+
+# Optional suffix for output folder name
+# Example: "final_results" will create "results/20251216_final_results/"
+OUTPUT_FOLDER_SUFFIX = ""  # Leave empty for just date, or add custom text
+
+# Create output folder with date stamp
+current_date = datetime.now().strftime("%Y%m%d")
+if OUTPUT_FOLDER_SUFFIX:
+    output_folder_name = f"{current_date}_{OUTPUT_FOLDER_SUFFIX}"
+else:
+    output_folder_name = current_date
+
+OUTPUT_DIR = Path("results") / output_folder_name
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+print(f"\n{'='*80}")
+print(f"OUTPUT DIRECTORY: {OUTPUT_DIR.absolute()}")
+print(f"{'='*80}\n")
+
+# Results file paths (using dated output directory)
+RESULTS_FILE = OUTPUT_DIR / "lbp_population_valuation_results_uncertainty.obj"
+STABILITY_RESULTS_FILE = OUTPUT_DIR / "lbp_stability_sensitivity_results_uncertainty.obj"
+INTRO_YEAR_RESULTS_FILE = OUTPUT_DIR / "lbp_intro_year_sensitivity_results_uncertainty.obj"
+PRENATAL_LBP_RESULTS_FILE = OUTPUT_DIR / "lbp_prenatal_no_bv_sensitivity_results_uncertainty.obj"
+RESPONDER_MODE_RESULTS_FILE = OUTPUT_DIR / "lbp_responder_mode_sensitivity_results_uncertainty.obj"
 
 # ============================================================================
 # SIMULATION CREATION FUNCTIONS
@@ -758,7 +778,9 @@ Examples:
     print("\n" + "=" * 80)
     print("ALL REQUESTED ANALYSES COMPLETE")
     print("=" * 80)
-    print("\nResults have been saved and can be loaded by lbp_valuation_population.qmd")
+    print(f"\nAll results saved to: {OUTPUT_DIR.absolute()}")
+    print("\nResults can be loaded by lbp_valuation_population.qmd")
+    print(f"Update the RESULTS_FILE paths in the .qmd file to point to: {OUTPUT_DIR.name}/")
     print("\n")
 
 

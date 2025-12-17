@@ -369,7 +369,7 @@ def extract_range(range_str):
 #| echo: false
 
 # Load pre-computed results from run_lbp_valuation_population.py
-RESULTS_FILE = "results/lbp_population_valuation_results_uncertainty.obj"
+RESULTS_FILE = OUTPUT_DIR / "lbp_population_valuation_results_uncertainty.obj"
 extracted_results = sc.loadobj(RESULTS_FILE)
 print(f"Loaded results from {RESULTS_FILE}")
 
@@ -446,7 +446,7 @@ print(f"Created {len(aggregated_sims)} aggregated scenarios from {len(sims)} ind
 #| echo: false
 
 # Load RCT (individual-level) results for comparison
-RCT_RESULTS_FILE = "results/lbp_valuation_results_uncertainty.obj"
+RCT_RESULTS_FILE = OUTPUT_DIR / "lbp_valuation_results_uncertainty.obj"
 extracted_results_rct = sc.loadobj(RCT_RESULTS_FILE)
 print(f"\nLoaded RCT results from {RCT_RESULTS_FILE}")
 
@@ -2194,7 +2194,7 @@ This analysis examines how changing the relative stability of LBP-induced CST I 
 #| echo: false
 
 # Load pre-computed stability sensitivity results
-STABILITY_RESULTS_FILE = "results/lbp_stability_sensitivity_results_uncertainty.obj"
+STABILITY_RESULTS_FILE = OUTPUT_DIR / "lbp_stability_sensitivity_results_uncertainty.obj"
 stability_extracted_results = sc.loadobj(STABILITY_RESULTS_FILE)
 
 stability_sims = [SensitivitySimResult(r) for r in stability_extracted_results]
@@ -2418,7 +2418,7 @@ This analysis examines how delaying LBP introduction from 2033 (baseline) to 204
 #| echo: false
 
 # Load pre-computed intro year sensitivity results
-INTRO_YEAR_RESULTS_FILE = "results/lbp_intro_year_sensitivity_results_uncertainty.obj"
+INTRO_YEAR_RESULTS_FILE = OUTPUT_DIR / "lbp_intro_year_sensitivity_results_uncertainty.obj"
 print(f"\nLoading introduction year sensitivity results from: {INTRO_YEAR_RESULTS_FILE}")
 intro_year_extracted_results = sc.loadobj(INTRO_YEAR_RESULTS_FILE)
 print(f"Note: If tornado plot shows wrong direction for intro year, regenerate with:")
@@ -2528,7 +2528,7 @@ This analysis examines the impact of routine prenatal screening (all pregnant wo
 #| echo: false
 
 # Load pre-computed prenatal LBP sensitivity results
-PRENATAL_LBP_RESULTS_FILE = "results/lbp_prenatal_no_bv_sensitivity_results_uncertainty.obj"
+PRENATAL_LBP_RESULTS_FILE = OUTPUT_DIR / "lbp_prenatal_no_bv_sensitivity_results_uncertainty.obj"
 prenatal_lbp_extracted_results = sc.loadobj(PRENATAL_LBP_RESULTS_FILE)
 
 # Note: Prenatal LBP results use sensitivity extraction format (no detailed CST/symptomatic data)
@@ -2936,7 +2936,7 @@ Load the responder mode sensitivity results (dynamic vs static).
 #| echo: false
 
 # Load pre-computed responder mode sensitivity results (dynamic only)
-RESPONDER_MODE_RESULTS_FILE = "results/lbp_responder_mode_sensitivity_results_uncertainty.obj"
+RESPONDER_MODE_RESULTS_FILE = OUTPUT_DIR / "lbp_responder_mode_sensitivity_results_uncertainty.obj"
 responder_mode_extracted_results = sc.loadobj(RESPONDER_MODE_RESULTS_FILE)
 
 # Reconstruct sims-like structure
