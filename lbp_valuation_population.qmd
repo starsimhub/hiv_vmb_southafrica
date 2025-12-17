@@ -101,10 +101,34 @@ import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
 import starsim as ss
+from datetime import datetime
+from pathlib import Path
 
 # Set plot style
 plt.style.use('default')
 sns.set_palette("husl")
+
+# ============================================================================
+# OUTPUT FOLDER CONFIGURATION
+# ============================================================================
+# Set this to add a custom suffix to the output folder name
+# Example: "final_results" will create "results/20251215_final_results/"
+OUTPUT_FOLDER_SUFFIX = ""  # Leave empty for just date, or add custom text
+
+# Create output folder with date stamp
+current_date = datetime.now().strftime("%Y%m%d")
+if OUTPUT_FOLDER_SUFFIX:
+    output_folder_name = f"{current_date}_{OUTPUT_FOLDER_SUFFIX}"
+else:
+    output_folder_name = current_date
+
+OUTPUT_DIR = Path("results") / output_folder_name
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+print(f"Output folder: {OUTPUT_DIR}")
+print(f"All figures and results will be saved to: {OUTPUT_DIR.absolute()}")
+
+# ============================================================================
 
 # Load calibrated parameters
 calib_pars = sc.loadobj("results/calib_pars_oct6.obj")
@@ -708,7 +732,7 @@ for idx, (metric, title) in enumerate(prevalence_metrics):
         ax.add_artist(leg2)
 
 plt.tight_layout()
-plt.savefig('results/lbp_population_valuation_cst_trajectories.png', dpi=150, bbox_inches='tight')
+plt.savefig(OUTPUT_DIR / 'lbp_population_valuation_cst_trajectories.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -826,7 +850,7 @@ ax.add_artist(leg1)
 ax.add_artist(leg2)
 
 plt.tight_layout()
-plt.savefig('results/lbp_valuation_cst_trajectories_rct.png', dpi=150, bbox_inches='tight')
+plt.savefig(OUTPUT_DIR / 'lbp_valuation_cst_trajectories_rct.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -924,7 +948,7 @@ ax.set_xlabel('LBP Efficacy (%)', fontsize=11, fontweight='bold')
 ax.set_ylabel('Mean Duration (months)', fontsize=11, fontweight='bold')
 
 plt.tight_layout()
-plt.savefig('results/lbp_valuation_bv_recurrence_heatmaps_rct.png', dpi=150, bbox_inches='tight')
+plt.savefig(OUTPUT_DIR / 'lbp_valuation_bv_recurrence_heatmaps_rct.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -1028,7 +1052,7 @@ ax.set_xlabel('LBP Efficacy (%)', fontsize=12, fontweight='bold')
 ax.set_ylabel('Mean Duration (months)', fontsize=12, fontweight='bold')
 
 plt.tight_layout()
-plt.savefig('results/lbp_population_valuation_hiv_ptb_heatmap.png', dpi=150, bbox_inches='tight')
+plt.savefig(OUTPUT_DIR / 'lbp_population_valuation_hiv_ptb_heatmap.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -1209,7 +1233,7 @@ ax.set_xlabel('Year', fontsize=12)
 ax.set_ylabel('Cumulative PTBs', fontsize=12)
 
 plt.tight_layout()
-plt.savefig('results/lbp_population_valuation_hiv_ptb_trajectories.png', dpi=150, bbox_inches='tight')
+plt.savefig(OUTPUT_DIR / 'lbp_population_valuation_hiv_ptb_trajectories.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -1334,7 +1358,7 @@ ax.add_artist(leg1)
 ax.add_artist(leg2)
 
 plt.tight_layout()
-plt.savefig('results/lbp_hiv_incidence_timeseries.png', dpi=150, bbox_inches='tight')
+plt.savefig(OUTPUT_DIR / 'lbp_hiv_incidence_timeseries.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -1515,7 +1539,7 @@ for idx, (age_label, age_field) in enumerate(age_groups):
 plt.suptitle('Age-Stratified HIV Infections: Time Series by LBP Scenario',
              fontsize=14, fontweight='bold')
 plt.tight_layout()
-plt.savefig('results/lbp_age_stratified_total_timeseries.png', dpi=150, bbox_inches='tight')
+plt.savefig(OUTPUT_DIR / 'lbp_age_stratified_total_timeseries.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -1601,7 +1625,7 @@ legend_elements = [
 plt.suptitle('Age-Stratified HIV Infections: LBP vs Baseline (2033-2050)',
              fontsize=14, fontweight='bold', y=0.995)
 plt.tight_layout()
-plt.savefig('results/lbp_age_stratified_hiv.png', dpi=150, bbox_inches='tight')
+plt.savefig(OUTPUT_DIR / 'lbp_age_stratified_hiv.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -1730,7 +1754,7 @@ ax.add_artist(leg1)
 ax.add_artist(leg2)
 
 plt.tight_layout()
-plt.savefig('results/lbp_hiv_infections_averted_timeseries.png', dpi=150, bbox_inches='tight')
+plt.savefig(OUTPUT_DIR / 'lbp_hiv_infections_averted_timeseries.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -1880,7 +1904,7 @@ ax.add_artist(leg1)
 ax.add_artist(leg2)
 
 plt.tight_layout()
-plt.savefig('results/lbp_ptb_incidence_timeseries.png', dpi=150, bbox_inches='tight')
+plt.savefig(OUTPUT_DIR / 'lbp_ptb_incidence_timeseries.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -2149,7 +2173,7 @@ fig.legend(handles=legend_elements, loc='upper center', bbox_to_anchor=(0.5, 0.9
 
 plt.tight_layout()
 plt.subplots_adjust(top=0.88)
-plt.savefig('results/lbp_nnt_comparison.png', dpi=150, bbox_inches='tight')
+plt.savefig(OUTPUT_DIR / 'lbp_nnt_comparison.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -2380,7 +2404,7 @@ sc.SIticks(ax2)
 #                 ha='center', va='bottom', fontsize=8, fontweight='bold')
 
 plt.tight_layout()
-plt.savefig('results/lbp_stability_sensitivity_comparison.png', dpi=150, bbox_inches='tight')
+plt.savefig(OUTPUT_DIR / 'lbp_stability_sensitivity_comparison.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -2773,7 +2797,7 @@ sc.SIticks(ax2)
 plt.suptitle('Additional Impact of Prenatal LBP without BV Requirement',
              fontsize=13, fontweight='bold', y=1.02)
 plt.tight_layout()
-plt.savefig('results/lbp_prenatal_no_bv_comparison.png', dpi=150, bbox_inches='tight')
+plt.savefig(OUTPUT_DIR / 'lbp_prenatal_no_bv_comparison.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -2869,7 +2893,7 @@ sc.SIticks(ax2)
 plt.suptitle('Number Needed to Treat: Standard vs Prenatal LBP (Lower is Better)',
              fontsize=13, fontweight='bold', y=1.02)
 plt.tight_layout()
-plt.savefig('results/lbp_prenatal_no_bv_nnt.png', dpi=150, bbox_inches='tight')
+plt.savefig(OUTPUT_DIR / 'lbp_prenatal_no_bv_nnt.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -3171,7 +3195,8 @@ for eff, dur in prenatal_scenarios:
 # 4. Responder Mode Sensitivity (static vs dynamic) - for tested scenarios
 # Store this separately for its own figure
 responder_mode_data = []
-responder_mode_scenarios = [(0.5, 6), (0.5, 18), (0.8, 6), (0.8, 18)]
+# NOTE: Only eff=0.8, dur=12 was run in dynamic mode
+responder_mode_scenarios = [(0.8, 12)]
 
 for eff, dur in responder_mode_scenarios:
     static_matching = [r for r in sims if r.label != "No LBP" and
@@ -3320,7 +3345,7 @@ legend_elements = [
 ax.legend(handles=legend_elements, loc='lower right', fontsize=13)
 
 plt.tight_layout()
-plt.savefig('results/lbp_sensitivity_tornado_hiv.png', dpi=150, bbox_inches='tight')
+plt.savefig(OUTPUT_DIR / 'lbp_sensitivity_tornado_hiv.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -3386,7 +3411,7 @@ legend_elements = [
 ax.legend(handles=legend_elements, loc='lower right', fontsize=13)
 
 plt.tight_layout()
-plt.savefig('results/lbp_sensitivity_tornado_ptb.png', dpi=150, bbox_inches='tight')
+plt.savefig(OUTPUT_DIR / 'lbp_sensitivity_tornado_ptb.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -3475,7 +3500,7 @@ fig.legend(handles=legend_elements, loc='lower center', bbox_to_anchor=(0.5, -0.
            fontsize=11, ncol=2)
 
 plt.tight_layout()
-plt.savefig('results/lbp_responder_mode_comparison.png', dpi=150, bbox_inches='tight')
+plt.savefig(OUTPUT_DIR / 'lbp_responder_mode_comparison.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -3744,7 +3769,7 @@ ax.yaxis.set_major_formatter(FuncFormatter(lambda x, p: f'{int(x):,}'))
 plt.suptitle('Number Needed to Treat: Baseline and Sensitivity Scenarios\n(Lower values indicate more efficient interventions)',
              fontsize=14, fontweight='bold', y=1.00)
 plt.tight_layout()
-plt.savefig('results/lbp_consolidated_nnt.png', dpi=150, bbox_inches='tight')
+plt.savefig(OUTPUT_DIR / 'lbp_consolidated_nnt.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -3928,6 +3953,33 @@ for i in range(len(table_data[0])):
 ax.set_title('Summary Statistics', fontsize=13, fontweight='bold', pad=20)
 
 plt.tight_layout()
-plt.savefig('results/lbp_population_valuation_duration_histogram.png', dpi=150, bbox_inches='tight')
+plt.savefig(OUTPUT_DIR / 'lbp_population_valuation_duration_histogram.png', dpi=150, bbox_inches='tight')
 plt.show()
+```
+
+```{python}
+#| echo: false
+
+# Copy the rendered HTML to the output directory
+import shutil
+
+html_filename = "lbp_valuation_population.html"
+source_html = Path(html_filename)
+dest_html = OUTPUT_DIR / html_filename
+
+# Note: This will be executed but the HTML file may not exist yet at execution time
+# The copy will happen after Quarto finishes rendering
+# Create a marker file to indicate where to copy the HTML
+marker_file = OUTPUT_DIR / ".html_destination.txt"
+with open(marker_file, 'w') as f:
+    f.write(f"Copy {html_filename} here after rendering completes\n")
+    f.write(f"Output directory: {OUTPUT_DIR.absolute()}\n")
+
+print(f"\n{'='*80}")
+print(f"RENDERING COMPLETE")
+print(f"{'='*80}")
+print(f"\nAll outputs saved to: {OUTPUT_DIR.absolute()}")
+print(f"\nTo copy the HTML file to the output directory, run:")
+print(f"  cp {html_filename} {OUTPUT_DIR}/")
+print(f"\n{'='*80}\n")
 ```

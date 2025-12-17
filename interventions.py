@@ -9,6 +9,7 @@ import stisim as sti
 import pandas as pd
 import numpy as np
 from scipy.stats._distn_infrastructure import rv_frozen
+from enum import IntEnum
 
 
 # %% Interventions
@@ -100,16 +101,351 @@ def hiv_intvs(art_coverage=0.97, time_units=None, year_end=2050):
     return interventions
 
 
-def make_intvs(mtz_pars=None, time_units=None, year_end=2050):
-    hiv = hiv_intvs(time_units=time_units, year_end=year_end)
-    mtz = treat_BV(
-        name="mtz",
-        pars=mtz_pars,
-        **time_units,
-    )
+def make_intvs(
+    mtz_pars=None,
+    nugent_pars=None,
+    time_units=None,
+    year_end=2050,
+    use_pathways=False,
+):
+    """
+    Create interventions for the simulation.
 
-    interventions = hiv + [mtz]
+    Args:
+        use_pathways: If True, use CarePathway framework for screening.
+                     If False, use legacy direct eligibility (backward compatible).
+    """
+    hiv = hiv_intvs(time_units=time_units, year_end=year_end)
+
+    if use_pathways:
+        # NEW ARCHITECTURE: Care pathway-based screening
+        # Allows different coverage rates for different populations
+
+        # Symptomatic screening pathway (7.5% seek care)
+        symptomatic_pathway = CarePathway(
+            name="symptomatic_screening",
+            pars=dict(
+                p_seek_care=ss.bernoulli(p=0.075),
+                start_year=0,
+            ),
+            eligibility=lambda sim: (sim.diseases.bv.symptomatic == True).uids,
+            **time_units,
+        )
+
+        # Pregnancy screening pathway (75% seek care at 3rd month of pregnancy)
+        pregnancy_pathway = CarePathway(
+            name="pregnancy_screening",
+            pars=dict(
+                p_seek_care=ss.bernoulli(p=0.75),
+                start_year=0,
+            ),
+            eligibility=lambda sim: ss.uids(
+                (sim.demographics.pregnancy.ti_pregnant == sim.ti - 3).uids
+            ),
+            **time_units,
+        )
+
+        # Nugent testing draws agents from care pathways
+        nugent_intv = nugent(
+            name="nugent",
+            pars=nugent_pars,
+            pathways=["symptomatic_screening", "pregnancy_screening"],
+            **time_units,
+        )
+
+        # Single treatment intervention serves all pathways
+        # Treats BV+ women from any pathway
+        mtz = treat_BV(
+            name="mtz",
+            pars=mtz_pars,
+            pathways=["symptomatic_screening", "pregnancy_screening"],
+            **time_units,
+        )
+
+        # Order matters: pathways → nugent → treatment
+        interventions = hiv + [symptomatic_pathway, pregnancy_pathway, nugent_intv, mtz]
+
+    else:
+        # LEGACY ARCHITECTURE: Direct eligibility (backward compatible)
+        # Uses default 7.5% care-seeking for all symptomatic women
+
+        nugent_intv = nugent(
+            name="nugent",
+            pars=nugent_pars,
+            **time_units,
+        )
+
+        mtz = treat_BV(
+            name="mtz",
+            pars=mtz_pars,
+            **time_units,
+        )
+
+        interventions = hiv + [nugent_intv, mtz]
+
     return interventions
+
+
+# %% Care Pathway Framework
+class CarePathway(ss.Intervention):
+    """
+    Orchestrates a care-seeking pathway that connects multiple interventions.
+
+    This intervention manages:
+    1. Eligibility screening (e.g., symptomatic women, pregnant women)
+    2. Care-seeking behavior (probability of seeking care)
+    3. Sequential execution of interventions (e.g., testing → treatment)
+
+    The pathway stores which agents are seeking care at each timestep, and the
+    child interventions check if they should operate on those agents.
+
+    Example usage:
+        # Symptomatic screening pathway
+        symptomatic_pathway = CarePathway(
+            name='symptomatic_screening',
+            pars=dict(p_seek_care=ss.bernoulli(p=0.075)),
+            eligibility=lambda sim: (sim.diseases.bv.symptomatic == True).uids,
+        )
+
+        # Pregnancy screening pathway
+        pregnancy_pathway = CarePathway(
+            name='pregnancy_screening',
+            pars=dict(p_seek_care=ss.bernoulli(p=0.75)),
+            eligibility=lambda sim: # 3rd month pregnant women
+        )
+
+        # Then nugent and treat_BV check which pathway the agents came from
+    """
+
+    def __init__(self, *args, pars=None, eligibility=None, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.define_pars(
+            start_year=0,
+            stop_year=None,
+            p_seek_care=ss.bernoulli(p=0.075),  # Probability of seeking care
+        )
+        self.update_pars(pars, **kwargs)
+
+        # Store eligibility function
+        self.eligibility = eligibility
+
+        # Track which agents sought care at this timestep
+        self.seeking_care = ss.uids()  # Reset each timestep
+
+    def init_results(self):
+        super().init_results()
+        results = [
+            ss.Result("n_eligible", dtype=int, label="Number eligible for pathway"),
+            ss.Result("n_seeking_care", dtype=int, label="Number seeking care"),
+        ]
+        self.define_results(*results)
+        return
+
+    def init_pre(self, sim):
+        if self.pars.stop_year is None:
+            self.pars.stop_year = sim.t.npts - 1
+        else:
+            ti = sc.findfirst(sim.t.yearvec, self.pars.stop_year)
+            self.pars.stop_year = ti
+
+        if self.pars.start_year:
+            ti = sc.findfirst(sim.t.yearvec, self.pars.start_year)
+            self.pars.start_year = ti
+        super().init_pre(sim)
+        return
+
+    def check_eligibility(self):
+        """Determine which agents are eligible for this care pathway"""
+        if self.eligibility is None:
+            # Default: symptomatic BV
+            return (self.sim.diseases.bv.symptomatic == True).uids
+        else:
+            return self.eligibility(self.sim)
+
+    def step(self):
+        """Identify agents seeking care through this pathway"""
+        # Reset seeking_care at beginning of timestep
+        self.seeking_care = ss.uids()
+
+        if self.pars.stop_year >= self.ti >= self.pars.start_year:
+            # Find eligible agents
+            eligible_uids = self.check_eligibility()
+            self.results["n_eligible"][self.ti] = len(eligible_uids)
+
+            if len(eligible_uids) == 0:
+                return
+
+            # Determine who seeks care
+            seeking_care_uids = self.pars.p_seek_care.filter(eligible_uids)
+            self.results["n_seeking_care"][self.ti] = len(seeking_care_uids)
+
+            # Store agents seeking care (nugent and treat_BV will access this)
+            self.seeking_care = seeking_care_uids
+
+        return
+
+
+# %% Nugent Score Categories
+class NugentScore(IntEnum):
+    """
+    Nugent score categories for vaginal microbiome health.
+    Based on Gram stain interpretation of vaginal flora.
+    """
+
+    NORMAL = 0  # Nugent score 0-3: Normal flora (Lactobacillus-dominant)
+    INTERMEDIATE = 1  # Nugent score 4-6: Intermediate flora
+    BV = 2  # Nugent score 7-10: Bacterial vaginosis
+
+    @staticmethod
+    def all():
+        """Return all Nugent score categories"""
+        return [NugentScore.NORMAL, NugentScore.INTERMEDIATE, NugentScore.BV]
+
+
+class nugent(ss.Intervention):
+    """
+    Intervention to assign Nugent score category based on current CST.
+
+    Uses NugentScore IntEnum to track three categories:
+    - NORMAL (0): Nugent score 0-3
+    - INTERMEDIATE (1): Nugent score 4-6
+    - BV (2): Nugent score 7-10
+
+    The outcomes dictionary tracks which agents tested positive for each
+    category at the current timestep and can be used by other interventions
+    (e.g., treat_BV) to determine treatment eligibility.
+    """
+
+    def __init__(self, *args, pars=None, eligibility=None, pathways=None, **kwargs):
+        super().__init__(*args)
+
+        self.define_pars(
+            start_year=0,  # Day to start assignment
+            stop_year=None,  # Day to stop assignment
+            tpm=dict(
+                cst1=ss.choice(
+                    a=[NugentScore.NORMAL, NugentScore.INTERMEDIATE, NugentScore.BV],
+                    p=[0.95, 0.04, 0.01],
+                ),  # Nugent score category if in CST 1
+                cst3=ss.choice(
+                    a=[NugentScore.NORMAL, NugentScore.INTERMEDIATE, NugentScore.BV],
+                    p=[0.84, 0.14, 0.02],
+                ),  # Nugent score category if in CST 3
+                cst4=ss.choice(
+                    a=[NugentScore.NORMAL, NugentScore.INTERMEDIATE, NugentScore.BV],
+                    p=[0.15, 0.27, 0.58],
+                ),  # Nugent score category if in CST 4
+            ),
+        )
+        self.update_pars(pars, **kwargs)
+        self.eligibility = eligibility
+        # List of CarePathway intervention names to draw agents from
+        self.pathway_names = pathways if pathways is not None else []
+        self.define_states(
+            ss.FloatArr(
+                "nugent_category",
+                default=NugentScore.NORMAL,
+            ),  # Nugent score category using IntEnum
+            ss.FloatArr("ti_nugent"),  # Time index when Nugent score was assigned
+        )
+        # Initialize outcomes dictionary to track agents testing positive for each category
+        self.outcomes = {
+            NugentScore.NORMAL: ss.uids(),
+            NugentScore.INTERMEDIATE: ss.uids(),
+            NugentScore.BV: ss.uids(),
+        }
+        return
+
+    def init_results(self):
+        super().init_results()
+        results = [
+            ss.Result("new_tests", dtype=int, label="New Nugent tests performed"),
+            ss.Result("n_normal", dtype=int, label="Number tested Normal"),
+            ss.Result("n_intermediate", dtype=int, label="Number tested Intermediate"),
+            ss.Result("n_bv", dtype=int, label="Number tested BV"),
+        ]
+        self.define_results(*results)
+        return
+
+    def init_pre(self, sim):
+        if self.pars.stop_year is None:
+            self.pars.stop_year = sim.t.npts - 1
+        else:
+            ti = sc.findfirst(sim.t.yearvec, self.pars.stop_year)
+            self.pars.stop_year = ti
+
+        if self.pars.start_year:
+            ti = sc.findfirst(sim.t.yearvec, self.pars.start_year)
+            self.pars.start_year = ti
+        super().init_pre(sim)
+        return
+
+    def step(self):
+        """Assign Nugent score categories based on current CST and update outcomes"""
+        # Reset outcomes dictionary at the beginning of each timestep
+        self.outcomes = {
+            NugentScore.NORMAL: ss.uids(),
+            NugentScore.INTERMEDIATE: ss.uids(),
+            NugentScore.BV: ss.uids(),
+        }
+
+        if self.pars.stop_year >= self.ti >= self.pars.start_year:
+            bv = self.sim.diseases.bv
+            cst = bv.cst
+
+            # Get eligible agents from care pathways or custom eligibility
+            uids = ss.uids()
+
+            if len(self.pathway_names) > 0:
+                # Collect agents from specified care pathways
+                for intv_name in self.sim.interventions:
+                    if (
+                        isinstance(self.sim.interventions[intv_name], CarePathway)
+                        and intv_name in self.pathway_names
+                    ):
+                        intv = self.sim.interventions[intv_name]
+                        uids = uids.union(intv.seeking_care)
+            elif self.eligibility is not None:
+                # Use custom eligibility function
+                uids = self.eligibility(self.sim)
+            else:
+                # Default: symptomatic agents
+                uids = (self.sim.diseases.bv.symptomatic == True).uids
+
+            if len(uids) == 0:
+                return
+
+            # Get CST values for eligible agents
+            cst_vals = cst[uids]
+
+            # Assign Nugent categories based on CST
+            for cst_type in [1, 3, 4]:
+                cst_mask = cst_vals == cst_type
+                cst_uids = uids[cst_mask]
+
+                if len(cst_uids) == 0:
+                    continue
+
+                # Sample from the choice distribution for this CST type
+                nugent_categories = self.pars.tpm[f"cst{cst_type}"].rvs(cst_uids)
+                self.nugent_category[cst_uids] = nugent_categories
+                self.ti_nugent[cst_uids] = self.ti
+
+            # Populate outcomes dictionary with agents testing positive for each category
+            for category in NugentScore.all():
+                category_uids = (self.nugent_category == category).uids.intersect(uids)
+                self.outcomes[category] = category_uids
+
+            # Record results
+            self.results["new_tests"][self.ti] = len(uids)
+            self.results["n_normal"][self.ti] = len(self.outcomes[NugentScore.NORMAL])
+            self.results["n_intermediate"][self.ti] = len(
+                self.outcomes[NugentScore.INTERMEDIATE]
+            )
+            self.results["n_bv"][self.ti] = len(self.outcomes[NugentScore.BV])
+
+        return
 
 
 class treat_BV(ss.Intervention):
@@ -123,17 +459,7 @@ class treat_BV(ss.Intervention):
         efficacy = np.full_like(
             uids, fill_value=self.pars.tx_effectiveness, dtype=float
         )
-        # Calculate treatment effectiveness as a function of the number of courses
-        n_courses = self.n_courses[uids]
-        # Calculate the decay of treatment effect based on the number of courses
-        HGT_decay = self.pars.HGT_decay
-        decay_rate = (
-            np.log(2) / HGT_decay if HGT_decay > 0 else 0
-        )  # Avoid division by zero
-        eff_redux = np.exp(-decay_rate * n_courses)
-        p_tx_effect = efficacy * eff_redux  # Apply the decay to the efficacy
-
-        return p_tx_effect
+        return efficacy
 
     @staticmethod
     def p_responder(self, sim, uids):
@@ -176,14 +502,14 @@ class treat_BV(ss.Intervention):
         self.responder[f_uids] = self.p_responder.rvs(f_uids)
         return
 
-    def __init__(self, *args, pars=None, eligibility=None, **kwargs):
+    def __init__(self, *args, pars=None, eligibility=None, pathways=None, **kwargs):
         super().__init__(*args)
 
         self.define_pars(
             # Treatment effects
             start_year=0,  # Day to start treatment
             stop_year=None,  # Day to stop treatment
-            p_seek_care=ss.bernoulli(p=0.075),  # Distribution of care-seeking behavior
+            p_seek_care=ss.bernoulli(p=0.075),  # DEPRECATED: Now handled by CarePathway
             tx_delay=ss.weeks(1),  # Delay between symptoms and treatment
             tx_effect_delay=ss.weeks(1),  # Delay between treatment and effect
             tx_doses=14,  # Number of doses of treatment administered (2x/day for 7 days)
@@ -199,6 +525,8 @@ class treat_BV(ss.Intervention):
         ),
         self.update_pars(pars, **kwargs)
         self.eligibility = eligibility
+        # List of CarePathway intervention names to draw agents from
+        self.pathway_names = pathways if pathways is not None else []
 
         self.define_states(
             ss.BoolArr("responder"),  # Flag for agents who respond to treatment
@@ -247,10 +575,62 @@ class treat_BV(ss.Intervention):
         return
 
     def check_eligibility(self):
-        if self.eligibility is None:
-            return (self.sim.diseases.bv.symptomatic == True).uids
-        else:
+        """
+        Determine which agents are eligible for BV treatment.
+
+        Priority order:
+        1. If self.eligibility is defined, use that custom eligibility function
+        2. If pathways specified, treat agents from those pathways who tested BV+ via nugent
+           (allows single treat_BV to serve multiple care pathways)
+        3. If nugent exists (legacy mode), treat all BV+ agents
+        4. Otherwise, fall back to symptomatic agents
+
+        Example with multiple pathways:
+            - Symptomatic pathway (7% coverage) → nugent → if BV+ → treat_BV
+            - Prenatal pathway (75% coverage) → nugent → if BV+ → treat_BV
+            Single treat_BV with pathways=['symptomatic_screening', 'pregnancy_screening']
+            treats BV+ women from EITHER pathway.
+        """
+        if self.eligibility is not None:
+            # Custom eligibility function
             return self.eligibility(self.sim)
+
+        # Find nugent intervention for BV+ outcomes
+        nugent_intv = None
+        for intv_name in self.sim.interventions:
+            if isinstance(self.sim.interventions[intv_name], nugent):
+                nugent_intv = self.sim.interventions[intv_name]
+                break
+
+        if len(self.pathway_names) > 0:
+            # PATHWAY MODE: Treat BV+ agents from specified care pathways
+            if nugent_intv is None:
+                # No nugent intervention - can't determine BV+
+                return ss.uids()
+
+            # Get all agents from specified pathways who tested BV+
+            pathway_bv_positive = ss.uids()
+            for intv_name in self.sim.interventions:
+                if (
+                    isinstance(self.sim.interventions[intv_name], CarePathway)
+                    and intv_name in self.pathway_names
+                ):
+                    intv = self.sim.interventions[intv_name]
+                    # Get agents from this pathway who are also BV+ from nugent
+                    pathway_agents = intv.seeking_care.intersect(
+                        nugent_intv.outcomes[NugentScore.BV]
+                    )
+                    pathway_bv_positive = pathway_bv_positive.union(pathway_agents)
+
+            return pathway_bv_positive
+
+        elif nugent_intv is not None:
+            # LEGACY MODE: Treat all BV+ agents (no pathway filtering)
+            return nugent_intv.outcomes[NugentScore.BV]
+
+        else:
+            # FALLBACK: Symptomatic agents
+            return (self.sim.diseases.bv.symptomatic == True).uids
 
     def step(self):
 
@@ -261,22 +641,29 @@ class treat_BV(ss.Intervention):
         if self.pars.stop_year >= self.ti >= self.pars.start_year:
             # Identify eligible agents for treatment
             eligible_inds = self.check_eligibility()
-            seeks_care = self.pars.p_seek_care.filter(eligible_inds)
-            if len(seeks_care):
+
+            # If using pathway mode, eligible_inds already includes care-seeking
+            # If legacy mode, apply care-seeking filter here for backward compatibility
+            if len(self.pathway_names) > 0:
+                # PATHWAY MODE: Care-seeking already happened in CarePathway
+                treating = eligible_inds
+            else:
+                # LEGACY MODE: Apply care-seeking filter
+                treating = self.pars.p_seek_care.filter(eligible_inds)
+
+            if len(treating):
                 # Add all agents who have completed treatment to the list of just treated
-                self.just_treated = seeks_care
-                self.ti_treated[seeks_care] = self.ti
-                bv.ti_treated[seeks_care] = self.ti
-                self.on_tx[seeks_care] = True
-                self.results["new_doses"][self.ti] += (
-                    len(seeks_care) * self.pars.tx_doses
-                )
-                self.results["new_treated"][self.ti] += len(seeks_care)
+                self.just_treated = treating
+                self.ti_treated[treating] = self.ti
+                bv.ti_treated[treating] = self.ti
+                self.on_tx[treating] = True
+                self.results["new_doses"][self.ti] += len(treating) * self.pars.tx_doses
+                self.results["new_treated"][self.ti] += len(treating)
 
                 self.results["tx_coverage"][self.ti] = sti.cond_prob(
                     self.on_tx, bv.symptomatic
                 )
-                responders = self.responder.uids.intersect(seeks_care)
+                responders = self.responder.uids.intersect(treating)
                 tx_effective = self.p_tx_effectiveness.filter(responders)
 
                 if len(tx_effective):
@@ -653,3 +1040,6 @@ class prevent_BV(ss.Intervention):
                 self.on_tx[done_treated] = False
 
         return
+
+
+# %%

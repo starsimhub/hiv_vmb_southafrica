@@ -77,6 +77,7 @@ def make_sim_components(
     mtz_pars=None,
     nw_pars=None,
     connector_pars=None,
+    use_pathways=False,
 ):
 
     total_pop = {
@@ -143,6 +144,7 @@ def make_sim_components(
         mtz_pars=mtz_pars,
         time_units=time_units,
         year_end=stop,
+        use_pathways=use_pathways,
     )
 
     analyzers = [calibresults()]
