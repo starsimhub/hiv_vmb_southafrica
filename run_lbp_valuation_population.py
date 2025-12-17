@@ -29,7 +29,7 @@ import sciris as sc
 import starsim as ss
 import numpy as np
 from model import make_sim_components
-from interventions import lbp_treatment, treat_BV
+from interventions import lbp_treatment, NugentScore
 
 
 os.environ.update(
@@ -108,75 +108,49 @@ def create_lbp_valuation_sims(
     responder_mode="static",
     seed_list=None,
 ):
-    """Create LBP valuation simulations with multiple random seeds.
+    """Create LBP valuation simulations with CarePathway framework.
 
     Args:
         calib_pars: Calibrated parameters
         scenario_list: List of scenario dictionaries
         n_agents: Number of agents to simulate
-        bv_required: If True (default), LBP is only given after MTZ treatment for BV.
-                     If False, LBP is also given to pregnant women with CST1/CST3 (no BV).
+        bv_required: If True (default), LBP only after MTZ treatment for BV.
+                     If False, switches pregnancy_screening to routine (all pregnant)
+                     at intro_year and gives LBP to INTERMEDIATE/NORMAL Nugent results.
         responder_mode: 'static' (default) or 'dynamic' - controls how responder status is updated
         seed_list: List of random seeds to run (default: SEED_LIST global variable)
     """
     if seed_list is None:
         seed_list = SEED_LIST
 
-    # Determine intro_year
     if len(scenario_list) > 0:
         intro_year = scenario_list[0]["intro_year"]
     else:
         intro_year = 2033
 
-    # Define eligibility function for CST4 pregnant women at month 3 of pregnancy
-    # This will be used by both baseline and LBP scenarios
-    pregnant_cst4_women = lambda sim: ss.uids(
-        np.intersect1d(
-            (sim.demographics.pregnancy.ti_pregnant == sim.ti - 3).uids,
-            sim.diseases.bv.cst4.uids,
-        )
-    )
+    # Determine whether to use routine prenatal screening
+    routine_prenatal_start = intro_year if not bv_required else None
 
-    # Define eligibility function for pregnant women without BV (CST1 or CST3)
-    # This is used when bv_required=False
-    pregnant_not_cst4_women = lambda sim: ss.uids(
-        np.intersect1d(
-            (sim.demographics.pregnancy.ti_pregnant == sim.ti - 3).uids,
-            np.union1d(sim.diseases.bv.cst1.uids, sim.diseases.bv.cst3.uids),
-        )
-    )
-
-    # Create baseline simulations (one per seed)
     sims = sc.autolist()
 
+    # ========================================================================
+    # BASELINE SIMULATIONS (No LBP)
+    # ========================================================================
     for seed in seed_list:
-        # Update calib_pars with the specified seed
         calib_pars_seed = sc.dcp(calib_pars)
         calib_pars_seed["seed"] = seed
+        calib_pars_seed["mtz_pars"]["responder_mode"] = responder_mode
 
-        sim_args = make_sim_components(
+        sim_args_baseline = make_sim_components(
             n_agents=n_agents,
             verbose=-1,
             start=1990,
             stop=2050,
+            use_pathways=True,  # Use CarePathway framework
+            routine_prenatal_start_year=routine_prenatal_start,
             **calib_pars_seed,
         )
 
-        sim_args_baseline = sc.dcp(sim_args)
-        mtz_prenatal_baseline = treat_BV(
-            name="prenatal mtz",
-            eligibility=pregnant_cst4_women,
-            pars=sc.mergedicts(
-                calib_pars_seed["mtz_pars"],
-                sc.objdict(
-                    start_year=intro_year,
-                    p_seek_care=ss.bernoulli(p=0.72),
-                    responder_mode=responder_mode,
-                ),  # Using ANC syphilis screened and treated as a proxy (from LS)
-            ),
-            **time_units,
-        )
-        sim_args_baseline["interventions"] += [mtz_prenatal_baseline]
         sim = ss.Sim(**sim_args_baseline)
         sim.pars.rand_seed = seed
         sim.label = "No LBP"
@@ -190,7 +164,9 @@ def create_lbp_valuation_sims(
         )
         sims.append(sim)
 
-    # Create LBP scenarios (one per scenario per seed)
+    # ========================================================================
+    # LBP SCENARIOS
+    # ========================================================================
     for scenario in scenario_list:
         efficacy = scenario["efficacy"]
         duration = scenario["duration"]
@@ -199,104 +175,90 @@ def create_lbp_valuation_sims(
         stability = scenario["stability"]
         intro_year = scenario["intro_year"]
 
+        # Update routine prenatal start for this scenario
+        routine_prenatal_start = intro_year if not bv_required else None
+
         for seed in seed_list:
-            # Update calib_pars with the specified seed
             calib_pars_seed = sc.dcp(calib_pars)
             calib_pars_seed["seed"] = seed
+            calib_pars_seed["mtz_pars"]["responder_mode"] = responder_mode
 
             sim_args = make_sim_components(
                 n_agents=n_agents,
                 verbose=-1,
                 start=1990,
                 stop=2050,
+                use_pathways=True,
+                routine_prenatal_start_year=routine_prenatal_start,
                 **calib_pars_seed,
             )
 
-            # Use the same prenatal MTZ eligibility function for CST4 pregnant women
-            # For intro_year sensitivity, prenatal MTZ should always start at baseline intro_year
-            # to isolate the opportunity cost of delaying only the LBP component
-            prenatal_mtz_start = scenario_list[0][
-                "intro_year"
-            ]  # Always use baseline (first scenario)
+            # ================================================================
+            # LBP Route 1: After MTZ treatment (always included)
+            # ================================================================
+            def lbp_post_mtz_eligibility(sim):
+                """Women who just completed MTZ treatment"""
+                return sim.interventions["mtz"].just_treated
 
-            mtz_prenatal = treat_BV(
-                name="prenatal mtz",
-                eligibility=pregnant_cst4_women,
-                pars=sc.mergedicts(
-                    calib_pars_seed["mtz_pars"],
-                    sc.objdict(
-                        start_year=prenatal_mtz_start,  # Fixed at baseline intro_year
-                        p_seek_care=ss.bernoulli(p=0.72),
-                        responder_mode=responder_mode,
-                    ),  # Using ANC syphilis screened and treated as a proxy (from LS)
-                ),
-                **time_units,
-            )
-
-            to_treat_pregnant = lambda sim: sim.interventions[
-                "prenatal mtz"
-            ].just_treated
-            to_treat_general = lambda sim: sim.interventions["mtz"].just_treated
-
-            # Combine two arrays: to_treat_pregnant and to_treat_general
-            to_treat = lambda sim: ss.uids(
-                np.concatenate([to_treat_pregnant(sim), to_treat_general(sim)])
-            )
-
-            # LBP for women who received MTZ treatment (standard pathway)
             lbp = lbp_treatment(
                 pars=sc.objdict(
                     start_year=intro_year,
-                    p_seek_care=ss.bernoulli(p=1),
+                    p_seek_care=ss.bernoulli(p=1.0),
+                    tx_effectiveness={"durable_cst3": efficacy},
+                    duration_threshold=ss.months(duration_threshold),
+                    baseline_dur_durable_cst_change=ss.lognorm_ex(
+                        mean=duration, std=duration_std, unit="months", strict=False
+                    ),
+                    rr_durable_cst1=stability,
                 ),
-                eligibility=to_treat,
+                eligibility=lbp_post_mtz_eligibility,
                 name="lbp",
             )
 
-            lbp_copy = sc.dcp(lbp)
+            sim_args["interventions"].append(lbp)
 
-            lbp_copy.pars["tx_effectiveness"]["durable_cst3"] = efficacy
-            lbp_copy.pars["duration_threshold"] = ss.months(duration_threshold)
-            lbp_copy.pars["baseline_dur_durable_cst_change"] = ss.lognorm_ex(
-                mean=duration, std=duration_std, unit="months", strict=False
-            )
-            lbp_copy.pars["rr_durable_cst1"] = stability
-
-            sim_args_copy = sc.dcp(sim_args)
-            sim_args_copy["interventions"] += [lbp_copy, mtz_prenatal]
-
-            # If bv_required=False, add additional LBP intervention for pregnant women without BV
+            # ================================================================
+            # LBP Route 2: Pregnant INTERMEDIATE/NORMAL (only if bv_required=False)
+            # ================================================================
             if not bv_required:
-                lbp_pregnant_no_bv = lbp_treatment(
+
+                def lbp_prenatal_non_bv_eligibility(sim):
+                    """Pregnant women with INTERMEDIATE or NORMAL from pregnancy screening"""
+                    nugent_intv = sim.interventions["nugent"]
+                    pregnancy_pathway = sim.interventions["pregnancy_screening"]
+
+                    intermediate = pregnancy_pathway.seeking_care.intersect(
+                        nugent_intv.outcomes[NugentScore.INTERMEDIATE]
+                    )
+                    normal = pregnancy_pathway.seeking_care.intersect(
+                        nugent_intv.outcomes[NugentScore.NORMAL]
+                    )
+
+                    return intermediate.union(normal)
+
+                lbp_prenatal_no_bv = lbp_treatment(
                     pars=sc.objdict(
                         start_year=intro_year,
-                        p_seek_care=ss.bernoulli(
-                            p=0.72
-                        ),  # Same coverage as prenatal screening
+                        p_seek_care=ss.bernoulli(p=1.0),
+                        tx_effectiveness={"durable_cst3": efficacy},
+                        duration_threshold=ss.months(duration_threshold),
+                        baseline_dur_durable_cst_change=ss.lognorm_ex(
+                            mean=duration, std=duration_std, unit="months", strict=False
+                        ),
+                        rr_durable_cst1=stability,
                     ),
-                    eligibility=pregnant_not_cst4_women,
+                    eligibility=lbp_prenatal_non_bv_eligibility,
                     name="lbp_prenatal_no_bv",
                 )
 
-                lbp_pregnant_no_bv_copy = sc.dcp(lbp_pregnant_no_bv)
-                lbp_pregnant_no_bv_copy.pars["tx_effectiveness"][
-                    "durable_cst3"
-                ] = efficacy
-                lbp_pregnant_no_bv_copy.pars["duration_threshold"] = ss.months(
-                    duration_threshold
-                )
-                lbp_pregnant_no_bv_copy.pars["baseline_dur_durable_cst_change"] = (
-                    ss.lognorm_ex(
-                        mean=duration, std=duration_std, unit="months", strict=False
-                    )
-                )
-                lbp_pregnant_no_bv_copy.pars["rr_durable_cst1"] = stability
+                sim_args["interventions"].append(lbp_prenatal_no_bv)
 
-                sim_args_copy["interventions"] += [lbp_pregnant_no_bv_copy]
-
-            sim = ss.Sim(**sim_args_copy)
+            # ================================================================
+            # Create simulation
+            # ================================================================
+            sim = ss.Sim(**sim_args)
             sim.pars.rand_seed = seed
-            label_suffix = " +Prenatal" if not bv_required else ""
+            label_suffix = " +Routine Prenatal" if not bv_required else ""
             sim.label = f"Eff={int(efficacy*100)}%, Mean Dur={duration}m{label_suffix}"
             sim.meta = sc.objdict(
                 efficacy=efficacy,
@@ -376,11 +338,10 @@ def extract_full_results(sims):
             "new_deliveries": simres.pregnancy_deliveries,
             "mtz_treatments": simres.mtz_new_treated,
             "mtz_coverage": simres.mtz_tx_coverage,
-            "mtz_treatments_pregnant": None,
             "lbp_treatments": None,
         }
         if "lbp" in sim.interventions:
-            result_dict["mtz_treatments_pregnant"] = simres["prenatal mtz_new_treated"]
+            # Note: With pathways, pregnant women treated via "mtz" (not separate intervention)
             result_dict["lbp_treatments"] = simres.lbp_new_treated
 
         extracted_results.append(result_dict)
@@ -406,11 +367,6 @@ def extract_sensitivity_results(sims):
         else:
             lbp_prenatal_no_bv_treatments = np.zeros(len(simres.timevec))
 
-        if "prenatal mtz_new_treated" in simres.columns:
-            mtz_treatments_pregnant = simres["prenatal mtz_new_treated"]
-        else:
-            mtz_treatments_pregnant = np.zeros(len(simres.timevec))
-
         result_dict = {
             "label": sim.label,
             "metadata": {
@@ -425,7 +381,6 @@ def extract_sensitivity_results(sims):
             "new_hiv_infections": simres.hiv_new_infections,
             "new_ptbs": simres.pregnancy_ptbs,
             "mtz_treatments": simres.mtz_new_treated,
-            "mtz_treatments_pregnant": mtz_treatments_pregnant,
             "lbp_treatments": lbp_treatments,
             "lbp_prenatal_no_bv_treatments": lbp_prenatal_no_bv_treatments,
         }

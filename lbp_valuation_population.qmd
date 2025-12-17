@@ -76,7 +76,7 @@ The Live Biotherapeutic Product (LBP) is a vaginal microbiome intervention desig
 
 - **Stability Sensitivity**: 1.0 (no stability benefit) vs 0.1 (baseline) - Tests whether LBP-induced CST I is more stable than endemic CST I
 - **Introduction Year Sensitivity**: 2033 vs 2040 introduction year for the optimal LBP scenario (80% efficacy, 18m duration), quantifying the opportunity cost of a 7-year delay
-- **Prenatal LBP (No BV Required) Sensitivity**: Examines expanded access by providing LBP to pregnant women without BV (CST1/CST3) in addition to the standard post-MTZ pathway
+- **Prenatal LBP (No BV Required) Sensitivity**: Examines expanded access via routine prenatal screening (all pregnant women, not just symptomatic) and providing LBP to women with INTERMEDIATE/NORMAL Nugent scores in addition to the standard post-MTZ pathway
 - **Total sensitivity scenarios**: 4 stability scenarios (50%/80% efficacy × 6m/18m duration) + 2 introduction year scenarios + 2 prenatal LBP scenarios (50%/80% efficacy × 12m duration)
 
 **Simulation Settings:**
@@ -85,8 +85,8 @@ The Live Biotherapeutic Product (LBP) is a vaginal microbiome intervention desig
 - **Population**: 100,000 agents representative of South Africa
 - **Uncertainty quantification**: 50 random seeds per scenario with results reported as median [5th-95th percentile] (90% UI)
 - **Target population**:
-  - Standard pathway: Women with symptomatic BV (~20% coverage), pregnant women with BV at month 3 of pregnancy (72% coverage)
-  - Prenatal LBP sensitivity: Additionally includes pregnant women without BV (CST1/CST3, 72% coverage)
+  - Standard pathway: Women with symptomatic BV (~20% coverage), symptomatic pregnant women with BV at month 3 of pregnancy (72% coverage)
+  - Prenatal LBP sensitivity: Routine prenatal screening (all pregnant women at month 3, 72% coverage) providing LBP to women with INTERMEDIATE/NORMAL Nugent scores
 
 ---
 
@@ -420,7 +420,6 @@ class SimResult:
             new_deliveries=result_dict['new_deliveries'],
             mtz_treatments=result_dict['mtz_treatments'],
             mtz_coverage=result_dict['mtz_coverage'],
-            mtz_treatments_pregnant=result_dict['mtz_treatments_pregnant'],
             lbp_treatments=result_dict['lbp_treatments'],
             lbp_prenatal_no_bv_treatments=result_dict.get('lbp_prenatal_no_bv_treatments')
         )
@@ -1927,24 +1926,20 @@ for sim in aggregated_sims:
     total_mtz = np.sum(sim.results.mtz_treatments_median[year_idx:])
     total_mtz_12m_post_lbp = np.sum(sim.results.mtz_treatments_median[year_idx:year_idx+1])
 
-    # For LBP scenarios, also get prenatal mtz and lbp treatments
+    # For LBP scenarios, also get lbp treatments
     if sim.meta.efficacy > 0:
-        total_mtz_pregnant = np.sum(sim.results.mtz_treatments_pregnant_median[year_idx:])
         total_lbp = np.sum(sim.results.lbp_treatments_median[year_idx:])
     else:
-        total_mtz_pregnant = 0
         total_lbp = 0
 
     treatment_results.append({
         'Label': sim.label,
         'Efficacy (%)': int(sim.meta.efficacy * 100),
         'Mean Duration (months)': sim.meta.duration,
-        'Mtz General': int(total_mtz),
-        'Mtz General 12m post LBP': int(total_mtz_12m_post_lbp),
-        'Mtz Prenatal': int(total_mtz_pregnant),
+        'Mtz': int(total_mtz),
+        'Mtz 12m post LBP': int(total_mtz_12m_post_lbp),
         'LBP': int(total_lbp),
-        'Total Mtz': int(total_mtz + total_mtz_pregnant),
-        'Total Treatments': int(total_mtz + total_mtz_pregnant + total_lbp)
+        'Total Treatments': int(total_mtz + total_lbp)
     })
 
 treatment_df = pd.DataFrame(treatment_results)
@@ -1952,9 +1947,9 @@ treatment_df = pd.DataFrame(treatment_results)
 # Display summary table with formatted numbers
 print("Treatment Summary by Scenario")
 print("="*80)
-display_df = treatment_df[['Label', 'Mtz General', 'Mtz Prenatal', 'LBP', 'Total Treatments']].copy()
+display_df = treatment_df[['Label', 'Mtz', 'LBP', 'Total Treatments']].copy()
 # Format numbers with commas
-for col in ['Mtz General', 'Mtz Prenatal', 'LBP', 'Total Treatments']:
+for col in ['Mtz', 'LBP', 'Total Treatments']:
     display_df[col] = display_df[col].apply(lambda x: f"{x:,}")
 display(display_df)
 
@@ -2527,7 +2522,7 @@ print(f"{'='*100}\n")
 
 ## Prenatal LBP (No BV Required) Sensitivity
 
-This analysis examines the impact of providing LBP to pregnant women who do not have BV (i.e., women with CST1 or CST3) in addition to the standard pathway of LBP after MTZ treatment. This tests whether expanding LBP access to pregnant women without requiring BV treatment first would provide additional health benefits.
+This analysis examines the impact of routine prenatal screening (all pregnant women, not just symptomatic) combined with providing LBP to women with INTERMEDIATE or NORMAL Nugent scores in addition to the standard pathway of LBP after MTZ treatment for BV. This tests whether expanded prenatal screening and direct LBP access for non-BV pregnant women would provide additional health benefits.
 
 ```{python}
 #| echo: false
@@ -2625,16 +2620,16 @@ for (efficacy, duration), prenatal_seed_results in prenatal_grouped.items():
             standard_lbp_tx = np.sum(standard_result.results.lbp_treatments[year_idx:]) if standard_result.results.lbp_treatments is not None else 0
             total_standard_tx = standard_mtz_tx + standard_lbp_tx
 
-            # Prenatal LBP: MTZ + LBP + prenatal MTZ + prenatal LBP (no BV)
+            # Prenatal LBP: MTZ + LBP + prenatal LBP (no BV)
             # Prenatal results use dictionary format
+            # Note: With pathways, pregnant women treated via "mtz" (not separate intervention)
             prenatal_mtz_tx = np.sum(prenatal_result['mtz_treatments'][year_idx:])
             prenatal_lbp_tx = np.sum(prenatal_result['lbp_treatments'][year_idx:])
-            prenatal_mtz_pregnant_tx = np.sum(prenatal_result['mtz_treatments_pregnant'][year_idx:])
             prenatal_lbp_no_bv_tx = np.sum(prenatal_result['lbp_prenatal_no_bv_treatments'][year_idx:])
-            total_prenatal_tx = prenatal_mtz_tx + prenatal_lbp_tx + prenatal_mtz_pregnant_tx + prenatal_lbp_no_bv_tx
+            total_prenatal_tx = prenatal_mtz_tx + prenatal_lbp_tx + prenatal_lbp_no_bv_tx
 
-            # Additional treatments from prenatal LBP (prenatal MTZ + prenatal LBP without BV)
-            additional_tx = prenatal_mtz_pregnant_tx + prenatal_lbp_no_bv_tx
+            # Additional treatments from prenatal LBP (only prenatal LBP without BV)
+            additional_tx = prenatal_lbp_no_bv_tx
 
             standard_treatments_seeds.append(total_standard_tx)
             prenatal_treatments_seeds.append(total_prenatal_tx)
@@ -3591,9 +3586,9 @@ if len(prenatal_scenario_raw) > 0 and len(baseline_results_raw) > 0:
                           np.sum(prenatal_r['new_ptbs'][year_2033_idx:year_2050_idx+1]))
 
             # For prenatal LBP, add all treatment types
+            # Note: With pathways, pregnant women treated via "mtz" (not separate intervention)
             total_treatments = (np.sum(prenatal_r['mtz_treatments'][year_2033_idx:year_2050_idx+1]) +
-                              np.sum(prenatal_r['lbp_treatments'][year_2033_idx:year_2050_idx+1]) +
-                              np.sum(prenatal_r['mtz_treatments_pregnant'][year_2033_idx:year_2050_idx+1]))
+                              np.sum(prenatal_r['lbp_treatments'][year_2033_idx:year_2050_idx+1]))
 
             if prenatal_r.get('lbp_prenatal_no_bv_treatments') is not None:
                 total_treatments += np.sum(prenatal_r['lbp_prenatal_no_bv_treatments'][year_2033_idx:year_2050_idx+1])

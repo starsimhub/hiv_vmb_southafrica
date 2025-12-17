@@ -107,6 +107,7 @@ def make_intvs(
     time_units=None,
     year_end=2050,
     use_pathways=False,
+    routine_prenatal_start_year=None,
 ):
     """
     Create interventions for the simulation.
@@ -114,6 +115,8 @@ def make_intvs(
     Args:
         use_pathways: If True, use CarePathway framework for screening.
                      If False, use legacy direct eligibility (backward compatible).
+        routine_prenatal_start_year: If set, pregnancy_screening switches from symptomatic-only
+                                     to routine (all pregnant) screening starting this year.
     """
     hiv = hiv_intvs(time_units=time_units, year_end=year_end)
 
@@ -132,16 +135,42 @@ def make_intvs(
             **time_units,
         )
 
-        # Pregnancy screening pathway (75% seek care at 3rd month of pregnancy)
+        # Pregnancy screening pathway (72% seek care at 3rd month of pregnancy)
+        # By default: symptomatic only
+        # If routine_prenatal_start_year set: switches to ALL pregnant women at that year
+        if routine_prenatal_start_year is not None:
+            # Calculate the timestep when routine screening starts
+            routine_start_ti = int((routine_prenatal_start_year - 1990) * 12)  # Assumes monthly timesteps starting 1990
+
+            def pregnancy_eligibility_time_varying(sim):
+                """Symptomatic before routine_start_ti, all pregnant after"""
+                pregnant_month3 = (sim.demographics.pregnancy.ti_pregnant == sim.ti - 3).uids
+
+                if sim.ti < routine_start_ti:
+                    # Before routine screening: symptomatic only
+                    symptomatic = (sim.diseases.bv.symptomatic == True).uids
+                    return ss.uids(np.intersect1d(pregnant_month3, symptomatic))
+                else:
+                    # After routine screening: all pregnant women
+                    return ss.uids(pregnant_month3)
+
+            pregnancy_eligibility = pregnancy_eligibility_time_varying
+        else:
+            # Default: symptomatic only (always)
+            pregnancy_eligibility = lambda sim: ss.uids(
+                np.intersect1d(
+                    (sim.demographics.pregnancy.ti_pregnant == sim.ti - 3).uids,
+                    (sim.diseases.bv.symptomatic == True).uids,
+                )
+            )
+
         pregnancy_pathway = CarePathway(
             name="pregnancy_screening",
             pars=dict(
-                p_seek_care=ss.bernoulli(p=0.75),
+                p_seek_care=ss.bernoulli(p=0.72),
                 start_year=0,
             ),
-            eligibility=lambda sim: ss.uids(
-                (sim.demographics.pregnancy.ti_pregnant == sim.ti - 3).uids
-            ),
+            eligibility=pregnancy_eligibility,
             **time_units,
         )
 
