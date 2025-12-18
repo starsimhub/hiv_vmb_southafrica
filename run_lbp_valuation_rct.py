@@ -200,8 +200,9 @@ def create_lbp_valuation_sims(
 
             def step(self):
                 # Capture the cohort right after the baseline Nugent test runs in 2024
+                current_year = self.sim.t.yearvec[self.ti]
                 if (
-                    not self.captured and self.sim.year >= self.capture_year + 0.1
+                    not self.captured and current_year >= self.capture_year + 0.1
                 ):  # Just after 2024
                     nugent_intv = self.sim.interventions["nugent"]
                     # Get all women who tested BV+ at baseline
@@ -348,8 +349,9 @@ def create_lbp_valuation_sims(
 
                 def step(self):
                     # Capture the cohort right after the baseline Nugent test runs in 2024
+                    current_year = self.sim.t.yearvec[self.ti]
                     if (
-                        not self.captured and self.sim.year >= self.capture_year + 0.1
+                        not self.captured and current_year >= self.capture_year + 0.1
                     ):  # Just after 2024
                         nugent_intv = self.sim.interventions["nugent"]
                         # Get all women who tested BV+ at baseline
