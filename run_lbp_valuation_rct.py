@@ -28,7 +28,7 @@ import sciris as sc
 import starsim as ss
 import numpy as np
 from model import make_sim_components
-from interventions import lbp_treatment, treat_BV, NugentScore
+from interventions import lbp_treatment, treat_BV
 
 os.environ.update(
     OMP_NUM_THREADS="1",
@@ -119,22 +119,6 @@ def create_lbp_valuation_sims(
 
     if target_group == "bv_women":
         age_range = (18, 40)
-
-        def inclusion_criteria(sim):
-            """Women aged 18-40 with BV by Nugent score"""
-            # Get women with BV by Nugent score
-            nugent_intv = sim.interventions["nugent"]
-            bv_nugent_uids = nugent_intv.outcomes[NugentScore.BV]
-
-            # Filter by age range
-            age_mask = (sim.people.age >= age_range[0]) & (
-                sim.people.age < age_range[1]
-            )
-            age_uids = age_mask.uids
-
-            # Return intersection of BV by Nugent and age range
-            return ss.uids(np.intersect1d(bv_nugent_uids, age_uids))
-
     else:
         raise ValueError(f"Unknown target_group: {target_group}")
 
@@ -166,50 +150,42 @@ def create_lbp_valuation_sims(
             if intv.name not in ["nugent", "mtz"]
         ]
 
-        # Add RCT-specific Nugent screening: Test ALL women aged 18-40 in 2024
-        from interventions import nugent
-
-        def rct_screening_eligibility(sim):
-            """All women aged 18-40 in 2024 (RCT screening)"""
-            age_mask = (sim.people.age >= age_range[0]) & (
-                sim.people.age < age_range[1]
-            )
-            return age_mask.uids
-
-        rct_nugent = nugent(
-            name="nugent",
-            pars=calib_pars_seed.get("nugent_pars"),
-            eligibility=rct_screening_eligibility,
-            **time_units,
-        )
-        rct_nugent.pars.start_year = 2024
-        rct_nugent.pars.stop_year = 2024
-        sim_args["interventions"].append(rct_nugent)
-
-        # Create a simple analyzer to capture and store baseline BV+ cohort UIDs
-        # This stores UIDs persistently across timesteps (unlike intervention.outcomes which resets)
+        # Create analyzer to capture and store baseline CST4 cohort UIDs
+        # CST status changes during simulation, so we need to capture the cohort at baseline
+        # Capture in December 2024 (last month before treatment starts in 2025)
         class BaselineCohortCapture(ss.Analyzer):
             def __init__(self, name="baseline_cohort_capture", capture_year=2024):
                 super().__init__()
                 self.name = name
                 self.capture_year = capture_year
-                self.baseline_bv_uids = (
-                    None  # Will store UIDs after baseline Nugent test
+                self.baseline_cohort_uids = (
+                    None  # Will store UIDs of CST4 women at baseline
                 )
                 self.captured = False
 
             def step(self):
-                # Capture the cohort right after the baseline Nugent test runs in 2024
+                # Capture the CST4 cohort in December 2024 (right before treatment in 2025)
+                # Since this is a monthly model and analyzers run at end of timestep,
+                # we capture when year is between 2024.9 and 2025 (i.e., December 2024)
                 current_year = self.sim.t.yearvec[self.ti]
-                if (
-                    not self.captured and current_year >= self.capture_year + 0.1
-                ):  # Just after 2024
-                    nugent_intv = self.sim.interventions["nugent"]
-                    # Get all women who tested BV+ at baseline
-                    self.baseline_bv_uids = nugent_intv.outcomes[NugentScore.BV].copy()
+                if not self.captured and 2024.9 <= current_year < 2025:
+                    # Get women aged 18-40 with CST4 at baseline
+                    bv = self.sim.diseases.bv
+                    cst4_uids = (bv.cst == 4).uids
+
+                    # Filter by age range
+                    age_mask = (self.sim.people.age >= age_range[0]) & (
+                        self.sim.people.age < age_range[1]
+                    )
+                    age_uids = age_mask.uids
+
+                    # Store the intersection - these are our baseline cohort
+                    self.baseline_cohort_uids = ss.uids(
+                        np.intersect1d(cst4_uids, age_uids)
+                    )
                     self.captured = True
                     print(
-                        f"Captured baseline cohort: {len(self.baseline_bv_uids)} women with BV at baseline"
+                        f"Captured baseline cohort at year {current_year:.2f}: {len(self.baseline_cohort_uids)} CST4 women aged 18-40"
                     )
 
         # Add the baseline cohort capture analyzer
@@ -218,31 +194,33 @@ def create_lbp_valuation_sims(
         )
         sim_args["analyzers"] += [baseline_cohort_analyzer]
 
-        def get_baseline_cohort(sim):
-            """Get the cohort of women who tested BV+ at baseline"""
+        def get_captured_baseline_cohort(sim):
+            """Get the captured baseline CST4 cohort (same UIDs throughout simulation)"""
             # Find the baseline cohort capture analyzer by name
             for analyzer in sim.analyzers:
                 if (
                     hasattr(analyzer, "name")
                     and analyzer.name == "baseline_cohort_capture"
                 ):
-                    if analyzer.baseline_bv_uids is not None:
-                        return analyzer.baseline_bv_uids
+                    if analyzer.baseline_cohort_uids is not None:
+                        return analyzer.baseline_cohort_uids
             # Fallback if called before capture (shouldn't happen)
             return ss.uids()
 
-        # Add cohort tracker analyzer that tracks women with BV by Nugent in 2024
+        # Add cohort tracker analyzer that tracks the CAPTURED baseline cohort
         from analyzers import cohort_tracker
 
         cohort_tracker_analyzer = cohort_tracker(
-            start_year=2024, start_beginning=False, who_to_track=get_baseline_cohort
+            start_year=2024,
+            start_beginning=False,
+            who_to_track=get_captured_baseline_cohort,
         )
         sim_args["analyzers"] += [cohort_tracker_analyzer]
 
-        # Add RCT MTZ treatment for women who tested BV+ in 2024 screening
+        # Add RCT MTZ treatment for ALL women in the captured baseline cohort
         mtz = treat_BV(
             name="mtz",
-            eligibility=get_baseline_cohort,
+            eligibility=get_captured_baseline_cohort,
             pars=sc.mergedicts(
                 calib_pars_seed["mtz_pars"],
                 sc.objdict(
@@ -253,24 +231,35 @@ def create_lbp_valuation_sims(
         )
         sim_args["interventions"].append(mtz)
 
-        # Add repeat Nugent testing at 6 months post-treatment (mid-2025)
-        # Test the ORIGINAL cohort, regardless of current BV status
+        # Add Nugent testing at 1 month post-treatment (2025 + 1 month ≈ 2025.08)
+        from interventions import nugent
+
+        nugent_1m = nugent(
+            name="nugent_1m",
+            pars=calib_pars_seed.get("nugent_pars"),
+            eligibility=get_captured_baseline_cohort,
+            **time_units,
+        )
+        nugent_1m.pars.start_year = 2025.08
+        nugent_1m.pars.stop_year = 2025.08
+        sim_args["interventions"].append(nugent_1m)
+
+        # Add repeat Nugent testing at 6 months post-treatment (2025.5)
         nugent_6m = nugent(
             name="nugent_6m",
             pars=calib_pars_seed.get("nugent_pars"),
-            eligibility=get_baseline_cohort,
+            eligibility=get_captured_baseline_cohort,
             **time_units,
         )
         nugent_6m.pars.start_year = 2025.5
         nugent_6m.pars.stop_year = 2025.5
         sim_args["interventions"].append(nugent_6m)
 
-        # Add repeat Nugent testing at 12 months post-treatment (early 2026)
-        # Test the ORIGINAL cohort, regardless of current BV status
+        # Add repeat Nugent testing at 12 months post-treatment (2026)
         nugent_12m = nugent(
             name="nugent_12m",
             pars=calib_pars_seed.get("nugent_pars"),
-            eligibility=get_baseline_cohort,
+            eligibility=get_captured_baseline_cohort,
             **time_units,
         )
         nugent_12m.pars.start_year = 2026
@@ -315,52 +304,42 @@ def create_lbp_valuation_sims(
                 if intv.name not in ["nugent", "mtz"]
             ]
 
-            # Add RCT-specific Nugent screening: Test ALL women aged 18-40 in 2024
-            from interventions import nugent
-
-            def rct_screening_eligibility_lbp(sim):
-                """All women aged 18-40 in 2024 (RCT screening)"""
-                age_mask = (sim.people.age >= age_range[0]) & (
-                    sim.people.age < age_range[1]
-                )
-                return age_mask.uids
-
-            rct_nugent = nugent(
-                name="nugent",
-                pars=calib_pars_seed.get("nugent_pars"),
-                eligibility=rct_screening_eligibility_lbp,
-                **time_units,
-            )
-            rct_nugent.pars.start_year = 2024
-            rct_nugent.pars.stop_year = 2024
-            sim_args["interventions"].append(rct_nugent)
-
-            # Create a simple analyzer to capture and store baseline BV+ cohort UIDs
-            # This stores UIDs persistently across timesteps (unlike intervention.outcomes which resets)
+            # Create analyzer to capture and store baseline CST4 cohort UIDs
+            # CST status changes during simulation, so we need to capture the cohort at baseline
+            # Capture in December 2024 (last month before treatment starts in 2025)
             class BaselineCohortCapture(ss.Analyzer):
                 def __init__(self, name="baseline_cohort_capture", capture_year=2024):
                     super().__init__()
                     self.name = name
                     self.capture_year = capture_year
-                    self.baseline_bv_uids = (
-                        None  # Will store UIDs after baseline Nugent test
+                    self.baseline_cohort_uids = (
+                        None  # Will store UIDs of CST4 women at baseline
                     )
                     self.captured = False
 
                 def step(self):
-                    # Capture the cohort right after the baseline Nugent test runs in 2024
+                    # Capture the CST4 cohort in December 2024 (right before treatment in 2025)
+                    # Since this is a monthly model and analyzers run at end of timestep,
+                    # we capture when year is between 2024.9 and 2025 (i.e., December 2024)
                     current_year = self.sim.t.yearvec[self.ti]
-                    if (
-                        not self.captured and current_year >= self.capture_year + 0.1
-                    ):  # Just after 2024
-                        nugent_intv = self.sim.interventions["nugent"]
-                        # Get all women who tested BV+ at baseline
-                        self.baseline_bv_uids = nugent_intv.outcomes[
-                            NugentScore.BV
-                        ].copy()
+                    if not self.captured and 2024.9 <= current_year < 2025:
+                        # Get women aged 18-40 with CST4 at baseline
+                        bv = self.sim.diseases.bv
+                        cst4_uids = (bv.cst == 4).uids
+
+                        # Filter by age range
+                        age_mask = (self.sim.people.age >= age_range[0]) & (
+                            self.sim.people.age < age_range[1]
+                        )
+                        age_uids = age_mask.uids
+
+                        # Store the intersection - these are our baseline cohort
+                        self.baseline_cohort_uids = ss.uids(
+                            np.intersect1d(cst4_uids, age_uids)
+                        )
                         self.captured = True
                         print(
-                            f"Captured baseline cohort: {len(self.baseline_bv_uids)} women with BV at baseline"
+                            f"Captured baseline cohort at year {current_year:.2f}: {len(self.baseline_cohort_uids)} CST4 women aged 18-40"
                         )
 
             # Add the baseline cohort capture analyzer
@@ -369,33 +348,33 @@ def create_lbp_valuation_sims(
             )
             sim_args["analyzers"] += [baseline_cohort_analyzer]
 
-            def get_baseline_cohort_lbp(sim):
-                """Get the cohort of women who tested BV+ at baseline"""
+            def get_captured_baseline_cohort(sim):
+                """Get the captured baseline CST4 cohort (same UIDs throughout simulation)"""
                 # Find the baseline cohort capture analyzer by name
                 for analyzer in sim.analyzers:
                     if (
                         hasattr(analyzer, "name")
                         and analyzer.name == "baseline_cohort_capture"
                     ):
-                        if analyzer.baseline_bv_uids is not None:
-                            return analyzer.baseline_bv_uids
+                        if analyzer.baseline_cohort_uids is not None:
+                            return analyzer.baseline_cohort_uids
                 # Fallback if called before capture (shouldn't happen)
                 return ss.uids()
 
-            # Add cohort tracker analyzer that tracks women with BV by Nugent in 2024
+            # Add cohort tracker analyzer that tracks the CAPTURED baseline cohort
             from analyzers import cohort_tracker
 
             cohort_tracker_analyzer = cohort_tracker(
                 start_year=2024,
                 start_beginning=False,
-                who_to_track=get_baseline_cohort_lbp,
+                who_to_track=get_captured_baseline_cohort,
             )
             sim_args["analyzers"] += [cohort_tracker_analyzer]
 
-            # Add RCT MTZ treatment for women who tested BV+ in 2024 screening
+            # Add RCT MTZ treatment for ALL women in the captured baseline cohort
             mtz = treat_BV(
                 name="mtz",
-                eligibility=get_baseline_cohort_lbp,
+                eligibility=get_captured_baseline_cohort,
                 pars=sc.mergedicts(
                     calib_pars_seed["mtz_pars"],
                     sc.objdict(
@@ -406,24 +385,35 @@ def create_lbp_valuation_sims(
             )
             sim_args["interventions"].append(mtz)
 
-            # Add repeat Nugent testing at 6 months post-treatment (mid-2025)
-            # Test the ORIGINAL cohort, regardless of current BV status
+            # Add Nugent testing at 1 month post-treatment (2025 + 1 month ≈ 2025.08)
+            from interventions import nugent
+
+            nugent_1m = nugent(
+                name="nugent_1m",
+                pars=calib_pars_seed.get("nugent_pars"),
+                eligibility=get_captured_baseline_cohort,
+                **time_units,
+            )
+            nugent_1m.pars.start_year = 2025.08
+            nugent_1m.pars.stop_year = 2025.08
+            sim_args["interventions"].append(nugent_1m)
+
+            # Add repeat Nugent testing at 6 months post-treatment (2025.5)
             nugent_6m = nugent(
                 name="nugent_6m",
                 pars=calib_pars_seed.get("nugent_pars"),
-                eligibility=get_baseline_cohort_lbp,
+                eligibility=get_captured_baseline_cohort,
                 **time_units,
             )
             nugent_6m.pars.start_year = 2025.5
             nugent_6m.pars.stop_year = 2025.5
             sim_args["interventions"].append(nugent_6m)
 
-            # Add repeat Nugent testing at 12 months post-treatment (early 2026)
-            # Test the ORIGINAL cohort, regardless of current BV status
+            # Add repeat Nugent testing at 12 months post-treatment (2026)
             nugent_12m = nugent(
                 name="nugent_12m",
                 pars=calib_pars_seed.get("nugent_pars"),
-                eligibility=get_baseline_cohort_lbp,
+                eligibility=get_captured_baseline_cohort,
                 **time_units,
             )
             nugent_12m.pars.start_year = 2026
@@ -474,14 +464,12 @@ def extract_full_results(sims):
     for sim in sims:
         year_idx = sc.findfirst(sim.t.yearvec, 2025)
 
-        # Extract Nugent results from baseline (2024)
-        nugent_baseline = sim.interventions["nugent"]
-        n_tested_baseline = int(nugent_baseline.results["new_tests"][:].sum())
-        n_normal_baseline = int(nugent_baseline.results["n_normal"][:].sum())
-        n_intermediate_baseline = int(
-            nugent_baseline.results["n_intermediate"][:].sum()
-        )
-        n_bv_baseline = int(nugent_baseline.results["n_bv"][:].sum())
+        # Extract Nugent results from 1 month post-treatment (2025.08)
+        nugent_1m = sim.interventions["nugent_1m"]
+        n_tested_1m = int(nugent_1m.results["new_tests"][:].sum())
+        n_normal_1m = int(nugent_1m.results["n_normal"][:].sum())
+        n_intermediate_1m = int(nugent_1m.results["n_intermediate"][:].sum())
+        n_bv_1m = int(nugent_1m.results["n_bv"][:].sum())
 
         # Extract Nugent results from 6 months (2025.5)
         nugent_6m = sim.interventions["nugent_6m"]
@@ -518,11 +506,11 @@ def extract_full_results(sims):
                 "new_hiv_infections": sim.results.cohort_tracker["new_hiv_infections"],
                 "n_treated": sim.results.cohort_tracker["n_treated"],
             },
-            "nugent_baseline": {
-                "n_tested": n_tested_baseline,
-                "n_normal": n_normal_baseline,
-                "n_intermediate": n_intermediate_baseline,
-                "n_bv": n_bv_baseline,
+            "nugent_1m": {
+                "n_tested": n_tested_1m,
+                "n_normal": n_normal_1m,
+                "n_intermediate": n_intermediate_1m,
+                "n_bv": n_bv_1m,
             },
             "nugent_6m": {
                 "n_tested": n_tested_6m,
