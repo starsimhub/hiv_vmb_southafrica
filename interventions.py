@@ -140,11 +140,15 @@ def make_intvs(
         # If routine_prenatal_start_year set: switches to ALL pregnant women at that year
         if routine_prenatal_start_year is not None:
             # Calculate the timestep when routine screening starts
-            routine_start_ti = int((routine_prenatal_start_year - 1990) * 12)  # Assumes monthly timesteps starting 1990
+            routine_start_ti = int(
+                (routine_prenatal_start_year - 1990) * 12
+            )  # Assumes monthly timesteps starting 1990
 
             def pregnancy_eligibility_time_varying(sim):
                 """Symptomatic before routine_start_ti, all pregnant after"""
-                pregnant_month3 = (sim.demographics.pregnancy.ti_pregnant == sim.ti - 3).uids
+                pregnant_month3 = (
+                    sim.demographics.pregnancy.ti_pregnant == sim.ti - 3
+                ).uids
 
                 if sim.ti < routine_start_ti:
                     # Before routine screening: symptomatic only
@@ -546,7 +550,7 @@ class treat_BV(ss.Intervention):
                 durable_cst1=1,  # Proportion of agents with stable CST 1 who respond to treatment
                 durable_cst3=0.75,  # Proportion of agents with stable CST 3 who respond to treatment
             ),
-            responder_mode="dynamic",  # 'static' (fixed at birth) or 'dynamic' (re-sampled each timestep)
+            responder_mode="static",  # 'static' (fixed at birth) or 'dynamic' (re-sampled each timestep)
             tx_effectiveness=0.95,  # Effectiveness of treatment
             HGT_decay=0,  # Half-life of treatment effect decay (in number of n_courses), by default no decay
             rr_douching=0.5,  # Relative risk of stably transitioning to CST 1 due to douching
@@ -771,7 +775,7 @@ class lbp_treatment(ss.Intervention):
                 cst3=1,  # Proportion of agents with CST 3 who respond to treatment
                 cst4=0.0,  # Proportion of agents with CST 4 who respond to treatment
             ),
-            responder_mode="dynamic",  # 'static' (fixed at birth) or 'dynamic' (re-sampled each timestep)
+            responder_mode="static",  # 'static' (fixed at birth) or 'dynamic' (re-sampled each timestep)
             tx_effectiveness=dict(
                 durable_cst1=1,  # Effectiveness of treatment in agents with stable CST 1
                 durable_cst3=0.75,  # Effectiveness of treatment in agents with stable CST 3

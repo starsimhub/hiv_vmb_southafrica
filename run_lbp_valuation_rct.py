@@ -22,11 +22,13 @@ import argparse
 import os
 import time
 import multiprocessing
+from datetime import datetime
+from pathlib import Path
 import sciris as sc
 import starsim as ss
 import numpy as np
 from model import make_sim_components
-from interventions import lbp_treatment, treat_BV
+from interventions import lbp_treatment, treat_BV, NugentScore
 
 os.environ.update(
     OMP_NUM_THREADS="1",
@@ -60,7 +62,7 @@ calib_pars = sc.loadobj("results/calib_pars_oct6.obj")
 
 # Uncertainty quantification parameters
 N_SEEDS = 25  # Number of random seeds for uncertainty quantification
-SEED_LIST = list(range(N_SEEDS))  # Seeds 0-49
+SEED_LIST = list(range(N_SEEDS))  # Seeds 0-24
 
 # Define the parameter space for LBP valuation scenarios
 scenario_params = sc.objdict()
@@ -70,8 +72,30 @@ scenario_params.duration_std = 4
 scenario_params.duration_threshold = 12
 scenario_params.stability = 0.1
 
-# Results file path
-RESULTS_FILE = "results/lbp_valuation_results_uncertainty.obj"
+# ============================================================================
+# OUTPUT DIRECTORY CONFIGURATION
+# ============================================================================
+
+# Optional suffix for output folder name
+# Example: "final_results" will create "results/20251216_final_results/"
+OUTPUT_FOLDER_SUFFIX = ""  # Leave empty for just date, or add custom text
+
+# Create output folder with date stamp
+current_date = datetime.now().strftime("%Y%m%d")
+if OUTPUT_FOLDER_SUFFIX:
+    output_folder_name = f"{current_date}_{OUTPUT_FOLDER_SUFFIX}"
+else:
+    output_folder_name = current_date
+
+OUTPUT_DIR = Path("results") / output_folder_name
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+print(f"\n{'='*80}")
+print(f"OUTPUT DIRECTORY: {OUTPUT_DIR.absolute()}")
+print(f"{'='*80}\n")
+
+# Results file path (using dated output directory)
+RESULTS_FILE = OUTPUT_DIR / "lbp_rct_valuation_results_uncertainty.obj"
 
 # ============================================================================
 # SIMULATION CREATION FUNCTIONS
@@ -95,14 +119,22 @@ def create_lbp_valuation_sims(
 
     if target_group == "bv_women":
         age_range = (18, 40)
-        inclusion_criteria = lambda sim: ss.uids(
-            np.intersect1d(
-                sim.diseases.bv.cst4.uids,
-                (
-                    (sim.people.age >= age_range[0]) & (sim.people.age < age_range[1])
-                ).uids,
+
+        def inclusion_criteria(sim):
+            """Women aged 18-40 with BV by Nugent score"""
+            # Get women with BV by Nugent score
+            nugent_intv = sim.interventions["nugent"]
+            bv_nugent_uids = nugent_intv.outcomes[NugentScore.BV]
+
+            # Filter by age range
+            age_mask = (sim.people.age >= age_range[0]) & (
+                sim.people.age < age_range[1]
             )
-        )
+            age_uids = age_mask.uids
+
+            # Return intersection of BV by Nugent and age range
+            return ss.uids(np.intersect1d(bv_nugent_uids, age_uids))
+
     else:
         raise ValueError(f"Unknown target_group: {target_group}")
 
@@ -121,10 +153,40 @@ def create_lbp_valuation_sims(
             verbose=-1,
             start=1990,
             stop=2027,
+            use_pathways=False,  # Disable pathways - RCT uses custom screening paradigm
             **calib_pars_seed,
         )
 
-        # Add cohort tracker analyzer
+        # Remove default nugent and mtz interventions (added by make_sim_components when use_pathways=False)
+        # These use symptomatic screening with default 7.5% coverage
+        # RCT design: no historical treatment, only RCT screening starting 2024
+        sim_args["interventions"] = [
+            intv
+            for intv in sim_args["interventions"]
+            if intv.name not in ["nugent", "mtz"]
+        ]
+
+        # Add RCT-specific Nugent screening: Test ALL women aged 18-40 in 2024
+        from interventions import nugent
+
+        def rct_screening_eligibility(sim):
+            """All women aged 18-40 in 2024 (RCT screening)"""
+            age_mask = (sim.people.age >= age_range[0]) & (
+                sim.people.age < age_range[1]
+            )
+            return age_mask.uids
+
+        rct_nugent = nugent(
+            name="nugent",
+            pars=calib_pars_seed.get("nugent_pars"),
+            eligibility=rct_screening_eligibility,
+            **time_units,
+        )
+        rct_nugent.pars.start_year = 2024
+        rct_nugent.pars.stop_year = 2024
+        sim_args["interventions"].append(rct_nugent)
+
+        # Add cohort tracker analyzer that tracks women with BV by Nugent in 2024
         from analyzers import cohort_tracker
 
         cohort_tracker_analyzer = cohort_tracker(
@@ -132,7 +194,7 @@ def create_lbp_valuation_sims(
         )
         sim_args["analyzers"] += [cohort_tracker_analyzer]
 
-        # Add MTZ treatment
+        # Add RCT MTZ treatment for women who tested BV+ in 2024 screening
         mtz = treat_BV(
             name="mtz",
             eligibility=inclusion_criteria,
@@ -144,7 +206,29 @@ def create_lbp_valuation_sims(
             ),
             **time_units,
         )
-        sim_args["interventions"][6] = mtz
+        sim_args["interventions"].append(mtz)
+
+        # Add repeat Nugent testing at 6 months post-treatment (mid-2025)
+        nugent_6m = nugent(
+            name="nugent_6m",
+            pars=calib_pars_seed.get("nugent_pars"),
+            eligibility=inclusion_criteria,
+            **time_units,
+        )
+        nugent_6m.pars.start_year = 2025.5
+        nugent_6m.pars.stop_year = 2025.5
+        sim_args["interventions"].append(nugent_6m)
+
+        # Add repeat Nugent testing at 12 months post-treatment (early 2026)
+        nugent_12m = nugent(
+            name="nugent_12m",
+            pars=calib_pars_seed.get("nugent_pars"),
+            eligibility=inclusion_criteria,
+            **time_units,
+        )
+        nugent_12m.pars.start_year = 2026
+        nugent_12m.pars.stop_year = 2026
+        sim_args["interventions"].append(nugent_12m)
 
         # Create baseline simulation (no LBP)
         sim = ss.Sim(**sim_args)
@@ -171,10 +255,40 @@ def create_lbp_valuation_sims(
                 verbose=-1,
                 start=1990,
                 stop=2027,
+                use_pathways=False,  # Disable pathways - RCT uses custom screening paradigm
                 **calib_pars_seed,
             )
 
-            # Add cohort tracker analyzer
+            # Remove default nugent and mtz interventions (added by make_sim_components when use_pathways=False)
+            # These use symptomatic screening with default 7.5% coverage
+            # RCT design: no historical treatment, only RCT screening starting 2024
+            sim_args["interventions"] = [
+                intv
+                for intv in sim_args["interventions"]
+                if intv.name not in ["nugent", "mtz"]
+            ]
+
+            # Add RCT-specific Nugent screening: Test ALL women aged 18-40 in 2024
+            from interventions import nugent
+
+            def rct_screening_eligibility_lbp(sim):
+                """All women aged 18-40 in 2024 (RCT screening)"""
+                age_mask = (sim.people.age >= age_range[0]) & (
+                    sim.people.age < age_range[1]
+                )
+                return age_mask.uids
+
+            rct_nugent = nugent(
+                name="nugent",
+                pars=calib_pars_seed.get("nugent_pars"),
+                eligibility=rct_screening_eligibility_lbp,
+                **time_units,
+            )
+            rct_nugent.pars.start_year = 2024
+            rct_nugent.pars.stop_year = 2024
+            sim_args["interventions"].append(rct_nugent)
+
+            # Add cohort tracker analyzer that tracks women with BV by Nugent in 2024
             from analyzers import cohort_tracker
 
             cohort_tracker_analyzer = cohort_tracker(
@@ -182,7 +296,7 @@ def create_lbp_valuation_sims(
             )
             sim_args["analyzers"] += [cohort_tracker_analyzer]
 
-            # Add MTZ treatment
+            # Add RCT MTZ treatment for women who tested BV+ in 2024 screening
             mtz = treat_BV(
                 name="mtz",
                 eligibility=inclusion_criteria,
@@ -194,7 +308,29 @@ def create_lbp_valuation_sims(
                 ),
                 **time_units,
             )
-            sim_args["interventions"][6] = mtz
+            sim_args["interventions"].append(mtz)
+
+            # Add repeat Nugent testing at 6 months post-treatment (mid-2025)
+            nugent_6m = nugent(
+                name="nugent_6m",
+                pars=calib_pars_seed.get("nugent_pars"),
+                eligibility=inclusion_criteria,
+                **time_units,
+            )
+            nugent_6m.pars.start_year = 2025.5
+            nugent_6m.pars.stop_year = 2025.5
+            sim_args["interventions"].append(nugent_6m)
+
+            # Add repeat Nugent testing at 12 months post-treatment (early 2026)
+            nugent_12m = nugent(
+                name="nugent_12m",
+                pars=calib_pars_seed.get("nugent_pars"),
+                eligibility=inclusion_criteria,
+                **time_units,
+            )
+            nugent_12m.pars.start_year = 2026
+            nugent_12m.pars.stop_year = 2026
+            sim_args["interventions"].append(nugent_12m)
 
             # Create LBP intervention
             lbp = lbp_treatment(
@@ -235,10 +371,32 @@ def create_lbp_valuation_sims(
 
 
 def extract_full_results(sims):
-    """Extract full results from RCT simulations."""
+    """Extract Nugent test results from RCT simulations."""
     extracted_results = []
     for sim in sims:
-        year_idx = sc.findfirst(sim.t.yearvec, 2025)
+        # Extract Nugent results from baseline (2024)
+        nugent_baseline = sim.interventions["nugent"]
+        n_tested_baseline = int(nugent_baseline.results["new_tests"][:].sum())
+        n_normal_baseline = int(nugent_baseline.results["n_normal"][:].sum())
+        n_intermediate_baseline = int(
+            nugent_baseline.results["n_intermediate"][:].sum()
+        )
+        n_bv_baseline = int(nugent_baseline.results["n_bv"][:].sum())
+
+        # Extract Nugent results from 6 months (2025.5)
+        nugent_6m = sim.interventions["nugent_6m"]
+        n_tested_6m = int(nugent_6m.results["new_tests"][:].sum())
+        n_normal_6m = int(nugent_6m.results["n_normal"][:].sum())
+        n_intermediate_6m = int(nugent_6m.results["n_intermediate"][:].sum())
+        n_bv_6m = int(nugent_6m.results["n_bv"][:].sum())
+
+        # Extract Nugent results from 12 months (2026)
+        nugent_12m = sim.interventions["nugent_12m"]
+        n_tested_12m = int(nugent_12m.results["new_tests"][:].sum())
+        n_normal_12m = int(nugent_12m.results["n_normal"][:].sum())
+        n_intermediate_12m = int(nugent_12m.results["n_intermediate"][:].sum())
+        n_bv_12m = int(nugent_12m.results["n_bv"][:].sum())
+
         result_dict = {
             "label": sim.label,
             "seed": sim.meta.seed,
@@ -248,35 +406,35 @@ def extract_full_results(sims):
                 "stability": sim.meta.stability,
                 "seed": sim.meta.seed,
             },
-            "year_idx_intervention": year_idx,
-            "yearvec": sim.t.yearvec,
-            "timevec": sim.results.timevec,
-            "cohort_tracker": {
-                "cst1_prevalence": sim.results.cohort_tracker["cst1_prevalence"],
-                "cst3_prevalence": sim.results.cohort_tracker["cst3_prevalence"],
-                "cst4_prevalence": sim.results.cohort_tracker["cst4_prevalence"],
-                "ptbs": sim.results.cohort_tracker["ptbs"],
-                "deliveries": sim.results.cohort_tracker["deliveries"],
-                "new_hiv_infections": sim.results.cohort_tracker["new_hiv_infections"],
-                "n_treated": sim.results.cohort_tracker["n_treated"],
+            "nugent_baseline": {
+                "n_tested": n_tested_baseline,
+                "n_normal": n_normal_baseline,
+                "n_intermediate": n_intermediate_baseline,
+                "n_bv": n_bv_baseline,
             },
-            "new_hiv_infections_population": sim.results.hiv.new_infections,
-            "new_hiv_infections_0_15": sim.results.hiv.new_infections_0_15,
-            "new_hiv_infections_15_20": sim.results.hiv.new_infections_15_20,
-            "new_hiv_infections_20_25": sim.results.hiv.new_infections_20_25,
-            "new_hiv_infections_25_30": sim.results.hiv.new_infections_25_30,
-            "new_hiv_infections_30_35": sim.results.hiv.new_infections_30_35,
-            "new_hiv_infections_35_50": sim.results.hiv.new_infections_35_50,
-            "new_hiv_infections_50_65": sim.results.hiv.new_infections_50_65,
-            "new_hiv_infections_65_100": sim.results.hiv.new_infections_65_100,
+            "nugent_6m": {
+                "n_tested": n_tested_6m,
+                "n_normal": n_normal_6m,
+                "n_intermediate": n_intermediate_6m,
+                "n_bv": n_bv_6m,
+            },
+            "nugent_12m": {
+                "n_tested": n_tested_12m,
+                "n_normal": n_normal_12m,
+                "n_intermediate": n_intermediate_12m,
+                "n_bv": n_bv_12m,
+            },
             "lbp_intervention": None,
         }
+
+        # Extract LBP intervention data if present
         if "lbp" in sim.interventions:
             lbp = sim.interventions["lbp"]
             result_dict["lbp_intervention"] = {
                 "lbp_duration": lbp.lbp_duration[:],
                 "achieved_permanent_cst1": lbp.achieved_permanent_cst1[:],
             }
+
         extracted_results.append(result_dict)
 
     return extracted_results
@@ -411,14 +569,12 @@ Examples:
         BATCH_SIZE = args.batch_size
         print(f"Batch size overridden to: {BATCH_SIZE}")
 
-    # Create results directory if it doesn't exist
-    os.makedirs("results", exist_ok=True)
-
     print("\n" + "=" * 80)
     print("LBP VALUATION RCT SIMULATIONS")
     print("=" * 80)
     print(f"Number of seeds per scenario: {N_SEEDS}")
-    print(f"Results will be saved to: {RESULTS_FILE}")
+    print(f"Output directory: {OUTPUT_DIR.absolute()}")
+    print(f"Results file: {RESULTS_FILE.name}")
     print("=" * 80)
 
     # Run the analysis
@@ -427,7 +583,10 @@ Examples:
     print("\n" + "=" * 80)
     print("ANALYSIS COMPLETE")
     print("=" * 80)
-    print(f"\nResults have been saved and can be loaded by lbp_valuation.qmd")
+    print(f"\nResults saved to: {OUTPUT_DIR.absolute()}")
+    print(f"Results file: {RESULTS_FILE.name}")
+    print(f"\nResults can be loaded in analysis notebooks with:")
+    print(f"  results = sc.loadobj('{RESULTS_FILE}')")
     print("\n")
 
 
