@@ -61,7 +61,9 @@ print(f"Detected {CPU_COUNT} CPUs, using batch size: {BATCH_SIZE}")
 calib_pars = sc.loadobj("results/calib_pars_oct6.obj")
 
 # Uncertainty quantification parameters
-N_SEEDS = 1  # Number of random seeds for uncertainty quantification (SET TO 1 FOR TESTING)
+N_SEEDS = (
+    1  # Number of random seeds for uncertainty quantification (SET TO 1 FOR TESTING)
+)
 SEED_LIST = list(range(N_SEEDS))  # Seeds 0-24
 
 # Define the parameter space for LBP valuation scenarios
@@ -151,17 +153,22 @@ class BaselineCohortCapture(ss.Analyzer):
 
 def get_captured_baseline_cohort(sim):
     """Get the captured baseline CST4 cohort (same UIDs throughout simulation)"""
-    # Find the baseline cohort capture analyzer by checking if it's an instance of our class
+    # Find the baseline cohort capture analyzer by checking for the unique name attribute
+    # Using name instead of isinstance() to avoid issues with multiprocessing/pickling
     for analyzer in sim.analyzers:
-        if isinstance(analyzer, BaselineCohortCapture):
-            if analyzer.baseline_cohort_uids is not None:
+        if hasattr(analyzer, "name") and analyzer.name == "baseline_cohort_capture":
+            if (
+                hasattr(analyzer, "baseline_cohort_uids")
+                and analyzer.baseline_cohort_uids is not None
+            ):
                 print(
                     f"[DEBUG] Returning captured cohort with {len(analyzer.baseline_cohort_uids)} UIDs at ti={sim.ti}"
                 )
                 return analyzer.baseline_cohort_uids
             else:
+                captured = getattr(analyzer, "captured", False)
                 print(
-                    f"[DEBUG] Found BaselineCohortCapture but baseline_cohort_uids is None at ti={sim.ti}"
+                    f"[DEBUG] Found BaselineCohortCapture but baseline_cohort_uids is None at ti={sim.ti}, captured={captured}"
                 )
     # Fallback if called before capture (shouldn't happen)
     print(
