@@ -61,9 +61,7 @@ print(f"Detected {CPU_COUNT} CPUs, using batch size: {BATCH_SIZE}")
 calib_pars = sc.loadobj("results/calib_pars_oct6.obj")
 
 # Uncertainty quantification parameters
-N_SEEDS = (
-    1  # Number of random seeds for uncertainty quantification (SET TO 1 FOR TESTING)
-)
+N_SEEDS = 25  # Number of random seeds for uncertainty quantification
 SEED_LIST = list(range(N_SEEDS))  # Seeds 0-24
 
 # Define the parameter space for LBP valuation scenarios
@@ -117,35 +115,30 @@ class BaselineCohortCapture(ss.Analyzer):
         self.age_range = age_range
         self.baseline_cohort_uids = None  # Will store UIDs of CST4 women at baseline
         self.captured = False
+        self.capture_ti = None  # Will be set in init_pre
+
+    def init_pre(self, sim):
+        # Calculate the last timestep of the capture year (December)
+        # Similar to cohort_tracker logic
+        self.capture_ti = sc.findfirst(sim.t.yearvec, self.capture_year + 1) - 1
+        super().init_pre(sim)
 
     def step(self):
-        # Capture the CST4 cohort in November 2024
-        # Capture earlier than December to ensure it's available when other analyzers/interventions need it
-        # In a monthly model starting 1990: ti=419 is Nov 2024 (year ~2024.83)
-        current_year = self.sim.t.yearvec[self.ti]
-
-        # Capture at ti=419 (November 2024, approximately 2024.83)
-        if not self.captured and self.ti == 419:
+        # Capture the CST4 cohort at the last timestep of capture_year
+        if not self.captured and self.ti == self.capture_ti:
             # Get women aged 18-40 with CST4 at baseline
             bv = self.sim.diseases.bv
             cst4_uids = (bv.cst == 4).uids
-            print(f"[DEBUG] Found {len(cst4_uids)} CST4 women total")
 
             # Filter by age range
             age_mask = (self.sim.people.age >= self.age_range[0]) & (
                 self.sim.people.age < self.age_range[1]
             )
             age_uids = age_mask.uids
-            print(
-                f"[DEBUG] Found {len(age_uids)} women aged {self.age_range[0]}-{self.age_range[1]}"
-            )
 
             # Store the intersection - these are our baseline cohort
             self.baseline_cohort_uids = ss.uids(np.intersect1d(cst4_uids, age_uids))
             self.captured = True
-            print(
-                f"[COHORT CAPTURED] Baseline cohort at year {current_year:.2f}: {len(self.baseline_cohort_uids)} CST4 women aged {self.age_range[0]}-{self.age_range[1]}"
-            )
 
 
 def get_captured_baseline_cohort(sim):
@@ -158,12 +151,8 @@ def get_captured_baseline_cohort(sim):
         hasattr(analyzer, "baseline_cohort_uids")
         and analyzer.baseline_cohort_uids is not None
     ):
-        print(
-            f"[DEBUG] Returning captured cohort with {len(analyzer.baseline_cohort_uids)} UIDs at ti={sim.ti}"
-        )
         return analyzer.baseline_cohort_uids
     else:
-        print(f"[DEBUG] WARNING: Cohort not yet captured at ti={sim.ti}")
         return ss.uids()
 
 
