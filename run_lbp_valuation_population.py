@@ -84,7 +84,6 @@ scenario_params.intro_year = 2033
 # Sensitivity analysis parameters
 sensitivity_params = sc.objdict()
 sensitivity_params.stability_sensitivity = 1.0  # (vs baseline 0.1)
-sensitivity_params.responder_mode_sensitivity = "dynamic"  # (vs baseline "static")
 sensitivity_params.improved_mtz_responder_cst3 = (
     0.92  # (vs baseline 0.82 from calib_pars) - improved MTZ response for durable_cst3
 )
@@ -122,9 +121,6 @@ INTRO_YEAR_RESULTS_FILE = (
 PRENATAL_LBP_RESULTS_FILE = (
     OUTPUT_DIR / "lbp_prenatal_no_bv_sensitivity_results_uncertainty.obj"
 )
-RESPONDER_MODE_RESULTS_FILE = (
-    OUTPUT_DIR / "lbp_responder_mode_sensitivity_results_uncertainty.obj"
-)
 IMPROVED_MTZ_RESULTS_FILE = (
     OUTPUT_DIR / "lbp_improved_mtz_sensitivity_results_uncertainty.obj"
 )
@@ -139,7 +135,7 @@ def create_lbp_valuation_sims(
     scenario_list,
     n_agents=100e3,
     bv_required=True,
-    responder_mode="static",
+    responder_mode="dynamic",
     improved_mtz_responder_cst3=None,
     seed_list=None,
 ):
@@ -152,7 +148,7 @@ def create_lbp_valuation_sims(
         bv_required: If True (default), LBP only after MTZ treatment for BV.
                      If False, switches pregnancy_screening to routine (all pregnant)
                      at intro_year and gives LBP to INTERMEDIATE/NORMAL Nugent results.
-        responder_mode: 'static' (default) or 'dynamic' - controls how responder status is updated
+        responder_mode: 'static' or 'dynamic' (default: 'dynamic') - controls how responder status is updated
         improved_mtz_responder_cst3: If provided, overrides the MTZ responder rate for durable_cst3 agents
         seed_list: List of random seeds to run (default: SEED_LIST global variable)
     """
@@ -646,11 +642,6 @@ def create_prenatal_lbp_scenarios():
     return [create_sensitivity_scenario()]
 
 
-def create_responder_mode_scenarios():
-    """Create responder mode sensitivity scenarios (80% efficacy, 12-month duration, dynamic vs static)."""
-    return [create_sensitivity_scenario()]
-
-
 def create_improved_mtz_scenarios():
     """Create improved MTZ sensitivity scenarios (80% efficacy, 12-month duration, improved MTZ response)."""
     return [create_sensitivity_scenario()]
@@ -722,7 +713,7 @@ def run_sensitivity_analysis(
     results_file,
     scenario_fn,
     bv_required=True,
-    responder_mode="static",
+    responder_mode="dynamic",
     improved_mtz_responder_cst3=None,
     use_parallel_extraction=True,
     force=False,
@@ -734,7 +725,7 @@ def run_sensitivity_analysis(
         results_file: Path to save results
         scenario_fn: Function that creates scenarios
         bv_required: Whether BV is required for LBP (default True)
-        responder_mode: 'static' or 'dynamic' (default 'static')
+        responder_mode: 'static' or 'dynamic' (default: 'dynamic')
         improved_mtz_responder_cst3: If provided, improved MTZ responder rate for durable_cst3
         use_parallel_extraction: If True, use parallel extraction (default). Set False if sims contain unpicklable objects.
         force: Force rerun even if results exist
@@ -832,17 +823,6 @@ def run_prenatal_lbp_sensitivity(force=False):
     )
 
 
-def run_responder_mode_sensitivity(force=False):
-    """Run responder mode sensitivity analysis (dynamic only - baseline is static)."""
-    run_sensitivity_analysis(
-        "Responder Mode",
-        RESPONDER_MODE_RESULTS_FILE,
-        create_responder_mode_scenarios,
-        responder_mode="dynamic",
-        force=force,
-    )
-
-
 def run_improved_mtz_sensitivity(force=False):
     """Run improved MTZ sensitivity analysis (92% durable_cst3 responder rate vs baseline 82%)."""
     run_sensitivity_analysis(
@@ -907,11 +887,6 @@ Examples:
         help="Run prenatal LBP sensitivity analysis",
     )
     parser.add_argument(
-        "--run-responder-mode",
-        action="store_true",
-        help="Run responder mode sensitivity analysis",
-    )
-    parser.add_argument(
         "--run-improved-mtz",
         action="store_true",
         help="Run improved MTZ sensitivity analysis",
@@ -940,7 +915,6 @@ Examples:
         or args.run_stability
         or args.run_intro_year
         or args.run_prenatal_lbp
-        or args.run_responder_mode
         or args.run_improved_mtz
     ):
         parser.print_help()
@@ -968,9 +942,6 @@ Examples:
 
     if args.run_all or args.run_prenatal_lbp:
         run_prenatal_lbp_sensitivity(force=args.force)
-
-    if args.run_all or args.run_responder_mode:
-        run_responder_mode_sensitivity(force=args.force)
 
     if args.run_all or args.run_improved_mtz:
         run_improved_mtz_sensitivity(force=args.force)

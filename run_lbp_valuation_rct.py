@@ -10,12 +10,16 @@ The script automatically detects CPU count and sets batch size:
 - Can be overridden with --batch-size flag
 
 Usage:
-    python run_lbp_valuation_rct.py [--force] [--batch-size N]
+    python run_lbp_valuation_rct.py [--force] [--batch-size N] [--nugent-sensitivity]
 
 Examples:
     python run_lbp_valuation_rct.py
     python run_lbp_valuation_rct.py --batch-size 60
     python run_lbp_valuation_rct.py --force
+    python run_lbp_valuation_rct.py --nugent-sensitivity
+
+Note:
+    MTZ responder mode is set to 'dynamic' (responder status re-sampled each timestep)
 """
 
 import argparse
@@ -28,7 +32,7 @@ import sciris as sc
 import starsim as ss
 import numpy as np
 from model import make_sim_components
-from interventions import lbp_treatment, treat_BV
+from interventions import lbp_treatment, treat_BV, NugentScore
 
 os.environ.update(
     OMP_NUM_THREADS="1",
@@ -61,7 +65,7 @@ print(f"Detected {CPU_COUNT} CPUs, using batch size: {BATCH_SIZE}")
 calib_pars = sc.loadobj("results/calib_pars_oct6.obj")
 
 # Uncertainty quantification parameters
-N_SEEDS = 25  # Number of random seeds for uncertainty quantification
+N_SEEDS = 5  # Number of random seeds for uncertainty quantification
 SEED_LIST = list(range(N_SEEDS))  # Seeds 0-24
 
 # Define the parameter space for LBP valuation scenarios
@@ -94,8 +98,7 @@ print(f"\n{'='*80}")
 print(f"OUTPUT DIRECTORY: {OUTPUT_DIR.absolute()}")
 print(f"{'='*80}\n")
 
-# Results file path (using dated output directory)
-RESULTS_FILE = OUTPUT_DIR / "lbp_rct_valuation_results_uncertainty.obj"
+# Results file path will be set after argument parsing to include sensitivity suffix if needed
 
 # ============================================================================
 # SIMULATION CREATION FUNCTIONS
@@ -157,7 +160,13 @@ def get_captured_baseline_cohort(sim):
 
 
 def create_lbp_valuation_sims(
-    calib_pars, scenario_list, n_agents=50e3, target_group="bv_women", seed_list=None
+    calib_pars,
+    scenario_list,
+    n_agents=50e3,
+    target_group="bv_women",
+    seed_list=None,
+    nugent_tpm=None,
+    responder_mode="dynamic",
 ):
     """Create LBP valuation simulations with multiple random seeds for RCT-style analysis.
 
@@ -167,6 +176,8 @@ def create_lbp_valuation_sims(
         n_agents: Number of agents to simulate
         target_group: Target group for the intervention ('bv_women')
         seed_list: List of random seeds to run (default: SEED_LIST global variable)
+        nugent_tpm: Optional custom Nugent test positivity matrix (dict with cst1, cst3, cst4 keys)
+        responder_mode: Responder mode for MTZ treatment ('static' or 'dynamic', default: 'dynamic')
     """
     if seed_list is None:
         seed_list = SEED_LIST
@@ -185,6 +196,20 @@ def create_lbp_valuation_sims(
         # Update calib_pars with the specified seed
         calib_pars_seed = sc.dcp(calib_pars)
         calib_pars_seed["seed"] = seed
+
+        # Set responder mode for MTZ treatment
+        if "mtz_pars" not in calib_pars_seed:
+            calib_pars_seed["mtz_pars"] = {}
+        calib_pars_seed["mtz_pars"]["responder_mode"] = responder_mode
+
+        # Update nugent TPM if custom TPM provided
+        if nugent_tpm is not None:
+            if "nugent_pars" not in calib_pars_seed:
+                calib_pars_seed["nugent_pars"] = {}
+            calib_pars_seed["nugent_pars"]["tpm"] = nugent_tpm
+
+        # Extract nugent_pars before passing to make_sim_components (which doesn't accept it)
+        nugent_pars = calib_pars_seed.pop("nugent_pars", None)
 
         sim_args = make_sim_components(
             n_agents=n_agents,
@@ -220,6 +245,19 @@ def create_lbp_valuation_sims(
         )
         sim_args["analyzers"] += [cohort_tracker_analyzer]
 
+        # Add baseline Nugent testing BEFORE MTZ treatment (2025)
+        from interventions import nugent
+
+        nugent_baseline = nugent(
+            name="nugent_baseline",
+            pars=nugent_pars,
+            eligibility=get_captured_baseline_cohort,
+            **time_units,
+        )
+        nugent_baseline.pars.start_year = 2025
+        nugent_baseline.pars.stop_year = 2025
+        sim_args["interventions"].append(nugent_baseline)
+
         # Add RCT MTZ treatment for ALL women in the captured baseline cohort
         mtz = treat_BV(
             name="mtz",
@@ -234,12 +272,22 @@ def create_lbp_valuation_sims(
         )
         sim_args["interventions"].append(mtz)
 
+        # Add Nugent testing immediately AFTER MTZ treatment (2025)
+        nugent_post_mtz = nugent(
+            name="nugent_post_mtz",
+            pars=nugent_pars,
+            eligibility=get_captured_baseline_cohort,
+            **time_units,
+        )
+        nugent_post_mtz.pars.start_year = 2025
+        nugent_post_mtz.pars.stop_year = 2025
+        sim_args["interventions"].append(nugent_post_mtz)
+
         # Add Nugent testing at 1 month post-treatment (2025 + 1 month ≈ 2025.08)
-        from interventions import nugent
 
         nugent_1m = nugent(
             name="nugent_1m",
-            pars=calib_pars_seed.get("nugent_pars"),
+            pars=nugent_pars,
             eligibility=get_captured_baseline_cohort,
             **time_units,
         )
@@ -250,7 +298,7 @@ def create_lbp_valuation_sims(
         # Add repeat Nugent testing at 6 months post-treatment (2025.5)
         nugent_6m = nugent(
             name="nugent_6m",
-            pars=calib_pars_seed.get("nugent_pars"),
+            pars=nugent_pars,
             eligibility=get_captured_baseline_cohort,
             **time_units,
         )
@@ -261,7 +309,7 @@ def create_lbp_valuation_sims(
         # Add repeat Nugent testing at 12 months post-treatment (2026)
         nugent_12m = nugent(
             name="nugent_12m",
-            pars=calib_pars_seed.get("nugent_pars"),
+            pars=nugent_pars,
             eligibility=get_captured_baseline_cohort,
             **time_units,
         )
@@ -288,6 +336,20 @@ def create_lbp_valuation_sims(
             # Update calib_pars with the specified seed
             calib_pars_seed = sc.dcp(calib_pars)
             calib_pars_seed["seed"] = seed
+
+            # Set responder mode for MTZ treatment
+            if "mtz_pars" not in calib_pars_seed:
+                calib_pars_seed["mtz_pars"] = {}
+            calib_pars_seed["mtz_pars"]["responder_mode"] = responder_mode
+
+            # Update nugent TPM if custom TPM provided
+            if nugent_tpm is not None:
+                if "nugent_pars" not in calib_pars_seed:
+                    calib_pars_seed["nugent_pars"] = {}
+                calib_pars_seed["nugent_pars"]["tpm"] = nugent_tpm
+
+            # Extract nugent_pars before passing to make_sim_components (which doesn't accept it)
+            nugent_pars = calib_pars_seed.pop("nugent_pars", None)
 
             sim_args = make_sim_components(
                 n_agents=n_agents,
@@ -323,6 +385,19 @@ def create_lbp_valuation_sims(
             )
             sim_args["analyzers"] += [cohort_tracker_analyzer]
 
+            # Add baseline Nugent testing BEFORE MTZ treatment (2025)
+            from interventions import nugent
+
+            nugent_baseline = nugent(
+                name="nugent_baseline",
+                pars=nugent_pars,
+                eligibility=get_captured_baseline_cohort,
+                **time_units,
+            )
+            nugent_baseline.pars.start_year = 2025
+            nugent_baseline.pars.stop_year = 2025
+            sim_args["interventions"].append(nugent_baseline)
+
             # Add RCT MTZ treatment for ALL women in the captured baseline cohort
             mtz = treat_BV(
                 name="mtz",
@@ -338,11 +413,9 @@ def create_lbp_valuation_sims(
             sim_args["interventions"].append(mtz)
 
             # Add Nugent testing at 1 month post-treatment (2025 + 1 month ≈ 2025.08)
-            from interventions import nugent
-
             nugent_1m = nugent(
                 name="nugent_1m",
-                pars=calib_pars_seed.get("nugent_pars"),
+                pars=nugent_pars,
                 eligibility=get_captured_baseline_cohort,
                 **time_units,
             )
@@ -353,7 +426,7 @@ def create_lbp_valuation_sims(
             # Add repeat Nugent testing at 6 months post-treatment (2025.5)
             nugent_6m = nugent(
                 name="nugent_6m",
-                pars=calib_pars_seed.get("nugent_pars"),
+                pars=nugent_pars,
                 eligibility=get_captured_baseline_cohort,
                 **time_units,
             )
@@ -364,7 +437,7 @@ def create_lbp_valuation_sims(
             # Add repeat Nugent testing at 12 months post-treatment (2026)
             nugent_12m = nugent(
                 name="nugent_12m",
-                pars=calib_pars_seed.get("nugent_pars"),
+                pars=nugent_pars,
                 eligibility=get_captured_baseline_cohort,
                 **time_units,
             )
@@ -394,6 +467,17 @@ def create_lbp_valuation_sims(
             sim_args_copy = sc.dcp(sim_args)
             sim_args_copy["interventions"] += [lbp_copy]
 
+            # Add Nugent testing immediately AFTER MTZ + LBP treatment (2025)
+            nugent_post_mtz = nugent(
+                name="nugent_post_mtz",
+                pars=nugent_pars,
+                eligibility=get_captured_baseline_cohort,
+                **time_units,
+            )
+            nugent_post_mtz.pars.start_year = 2025
+            nugent_post_mtz.pars.stop_year = 2025
+            sim_args_copy["interventions"].append(nugent_post_mtz)
+
             sim = ss.Sim(**sim_args_copy)
             sim.pars.rand_seed = seed
             sim.label = f"Eff={int(efficacy*100)}%, Mean Dur={duration}m"
@@ -415,6 +499,24 @@ def extract_full_results(sims):
     extracted_results = []
     for sim in sims:
         year_idx = sc.findfirst(sim.t.yearvec, 2025)
+
+        # Extract Nugent results from baseline (before MTZ, 2025)
+        nugent_baseline = sim.interventions["nugent_baseline"]
+        n_tested_baseline = int(nugent_baseline.results["new_tests"][:].sum())
+        n_normal_baseline = int(nugent_baseline.results["n_normal"][:].sum())
+        n_intermediate_baseline = int(
+            nugent_baseline.results["n_intermediate"][:].sum()
+        )
+        n_bv_baseline = int(nugent_baseline.results["n_bv"][:].sum())
+
+        # Extract Nugent results from post-MTZ (after MTZ, 2025)
+        nugent_post_mtz = sim.interventions["nugent_post_mtz"]
+        n_tested_post_mtz = int(nugent_post_mtz.results["new_tests"][:].sum())
+        n_normal_post_mtz = int(nugent_post_mtz.results["n_normal"][:].sum())
+        n_intermediate_post_mtz = int(
+            nugent_post_mtz.results["n_intermediate"][:].sum()
+        )
+        n_bv_post_mtz = int(nugent_post_mtz.results["n_bv"][:].sum())
 
         # Extract Nugent results from 1 month post-treatment (2025.08)
         nugent_1m = sim.interventions["nugent_1m"]
@@ -457,6 +559,18 @@ def extract_full_results(sims):
                 "deliveries": sim.results.cohort_tracker["deliveries"],
                 "new_hiv_infections": sim.results.cohort_tracker["new_hiv_infections"],
                 "n_treated": sim.results.cohort_tracker["n_treated"],
+            },
+            "nugent_baseline": {
+                "n_tested": n_tested_baseline,
+                "n_normal": n_normal_baseline,
+                "n_intermediate": n_intermediate_baseline,
+                "n_bv": n_bv_baseline,
+            },
+            "nugent_post_mtz": {
+                "n_tested": n_tested_post_mtz,
+                "n_normal": n_normal_post_mtz,
+                "n_intermediate": n_intermediate_post_mtz,
+                "n_bv": n_bv_post_mtz,
             },
             "nugent_1m": {
                 "n_tested": n_tested_1m,
@@ -519,10 +633,19 @@ def create_main_scenarios():
 # ============================================================================
 
 
-def run_main_analysis(force=False):
-    """Run main LBP valuation RCT analysis."""
-    if not force and os.path.exists(RESULTS_FILE):
-        print(f"Main analysis results already exist at {RESULTS_FILE}")
+def run_main_analysis(
+    results_file, nugent_tpm=None, responder_mode="dynamic", force=False
+):
+    """Run main LBP valuation RCT analysis.
+
+    Args:
+        results_file: Path to save results
+        nugent_tpm: Optional custom Nugent TPM
+        responder_mode: Responder mode for MTZ treatment ('static' or 'dynamic', default: 'dynamic')
+        force: Force rerun even if results exist
+    """
+    if not force and os.path.exists(results_file):
+        print(f"Main analysis results already exist at {results_file}")
         print("Use --force to rerun.")
         return
 
@@ -541,6 +664,8 @@ def run_main_analysis(force=False):
         n_agents=50e3,
         target_group="bv_women",
         seed_list=SEED_LIST,
+        nugent_tpm=nugent_tpm,
+        responder_mode=responder_mode,
     )
 
     print(f"Created {len(sims)} total simulations")
@@ -574,8 +699,8 @@ def run_main_analysis(force=False):
 
     extracted_results = extract_full_results(sims)
 
-    sc.saveobj(RESULTS_FILE, extracted_results)
-    print(f"Results saved to {RESULTS_FILE}")
+    sc.saveobj(results_file, extracted_results)
+    print(f"Results saved to {results_file}")
     print("=" * 80 + "\n")
 
 
@@ -613,6 +738,11 @@ Examples:
         default=None,
         help=f"Override batch size for parallel processing (default: auto-detect, currently {BATCH_SIZE})",
     )
+    parser.add_argument(
+        "--nugent-sensitivity",
+        action="store_true",
+        help="Run with improved Nugent TPM sensitivity (CST IV: 78%% BV detection vs baseline 58%%)",
+    )
 
     args = parser.parse_args()
 
@@ -621,16 +751,54 @@ Examples:
         BATCH_SIZE = args.batch_size
         print(f"Batch size overridden to: {BATCH_SIZE}")
 
+    # Always use dynamic responder mode (default)
+    RESPONDER_MODE = "dynamic"
+
+    # Set up Nugent TPM based on sensitivity flag
+    if args.nugent_sensitivity:
+        # Improved TPM with better sensitivity for CST IV
+        NUGENT_TPM = dict(
+            cst1=ss.choice(
+                a=[NugentScore.NORMAL, NugentScore.INTERMEDIATE, NugentScore.BV],
+                p=[0.95, 0.04, 0.01],
+            ),
+            cst3=ss.choice(
+                a=[NugentScore.NORMAL, NugentScore.INTERMEDIATE, NugentScore.BV],
+                p=[0.30, 0.68, 0.02],
+            ),
+            cst4=ss.choice(
+                a=[NugentScore.NORMAL, NugentScore.INTERMEDIATE, NugentScore.BV],
+                p=[0.05, 0.17, 0.78],  # 78% BV detection vs baseline 58%
+            ),
+        )
+        nugent_suffix = "_nugent_sensitivity"
+    else:
+        # Use default TPM from calib_pars
+        NUGENT_TPM = None  # Will use default from nugent intervention
+        nugent_suffix = ""
+
+    # Set results file path with appropriate suffix
+    RESULTS_FILE = (
+        OUTPUT_DIR / f"lbp_rct_valuation_results_uncertainty{nugent_suffix}.obj"
+    )
+
     print("\n" + "=" * 80)
     print("LBP VALUATION RCT SIMULATIONS")
     print("=" * 80)
     print(f"Number of seeds per scenario: {N_SEEDS}")
     print(f"Output directory: {OUTPUT_DIR.absolute()}")
     print(f"Results file: {RESULTS_FILE.name}")
+    if args.nugent_sensitivity:
+        print(f"Nugent TPM: IMPROVED SENSITIVITY (CST IV BV detection: 78%)")
+    else:
+        print(f"Nugent TPM: BASELINE (CST IV BV detection: 58%)")
+    print(f"Responder mode: DYNAMIC (default)")
     print("=" * 80)
 
     # Run the analysis
-    run_main_analysis(force=args.force)
+    run_main_analysis(
+        results_file=RESULTS_FILE, nugent_tpm=NUGENT_TPM, force=args.force
+    )
 
     print("\n" + "=" * 80)
     print("ANALYSIS COMPLETE")
