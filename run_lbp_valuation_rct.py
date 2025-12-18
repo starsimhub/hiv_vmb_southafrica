@@ -61,7 +61,7 @@ print(f"Detected {CPU_COUNT} CPUs, using batch size: {BATCH_SIZE}")
 calib_pars = sc.loadobj("results/calib_pars_oct6.obj")
 
 # Uncertainty quantification parameters
-N_SEEDS = 25  # Number of random seeds for uncertainty quantification
+N_SEEDS = 1  # Number of random seeds for uncertainty quantification (SET TO 1 FOR TESTING)
 SEED_LIST = list(range(N_SEEDS))  # Seeds 0-24
 
 # Define the parameter space for LBP valuation scenarios
@@ -117,15 +117,16 @@ class BaselineCohortCapture(ss.Analyzer):
         self.captured = False
 
     def step(self):
-        # Capture the CST4 cohort in December 2024 (right before treatment in 2025)
-        # Since this is a monthly model and analyzers run at end of timestep,
-        # we capture when year is between 2024.9 and 2025 (i.e., December 2024)
+        # Capture the CST4 cohort in November 2024
+        # Capture earlier than December to ensure it's available when other analyzers/interventions need it
+        # In a monthly model starting 1990: ti=419 is Nov 2024 (year ~2024.83)
         current_year = self.sim.t.yearvec[self.ti]
         if not self.captured:
             print(
                 f"[DEBUG] BaselineCohortCapture checking at year {current_year:.2f}, ti={self.ti}"
             )
-        if not self.captured and 2024.9 <= current_year < 2025:
+        # Capture at ti=419 (November 2024, approximately 2024.83)
+        if not self.captured and self.ti == 419:
             # Get women aged 18-40 with CST4 at baseline
             bv = self.sim.diseases.bv
             cst4_uids = (bv.cst == 4).uids
