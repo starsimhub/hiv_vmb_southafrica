@@ -168,16 +168,24 @@ def create_lbp_valuation_sims(
                 # Since this is a monthly model and analyzers run at end of timestep,
                 # we capture when year is between 2024.9 and 2025 (i.e., December 2024)
                 current_year = self.sim.t.yearvec[self.ti]
+                if not self.captured:
+                    print(
+                        f"[DEBUG] BaselineCohortCapture checking at year {current_year:.2f}, ti={self.ti}"
+                    )
                 if not self.captured and 2024.9 <= current_year < 2025:
                     # Get women aged 18-40 with CST4 at baseline
                     bv = self.sim.diseases.bv
                     cst4_uids = (bv.cst == 4).uids
+                    print(f"[DEBUG] Found {len(cst4_uids)} CST4 women total")
 
                     # Filter by age range
                     age_mask = (self.sim.people.age >= age_range[0]) & (
                         self.sim.people.age < age_range[1]
                     )
                     age_uids = age_mask.uids
+                    print(
+                        f"[DEBUG] Found {len(age_uids)} women aged {age_range[0]}-{age_range[1]}"
+                    )
 
                     # Store the intersection - these are our baseline cohort
                     self.baseline_cohort_uids = ss.uids(
@@ -185,7 +193,7 @@ def create_lbp_valuation_sims(
                     )
                     self.captured = True
                     print(
-                        f"Captured baseline cohort at year {current_year:.2f}: {len(self.baseline_cohort_uids)} CST4 women aged 18-40"
+                        f"[COHORT CAPTURED] Baseline cohort at year {current_year:.2f}: {len(self.baseline_cohort_uids)} CST4 women aged 18-40"
                     )
 
         # Add the baseline cohort capture analyzer
@@ -196,15 +204,22 @@ def create_lbp_valuation_sims(
 
         def get_captured_baseline_cohort(sim):
             """Get the captured baseline CST4 cohort (same UIDs throughout simulation)"""
-            # Find the baseline cohort capture analyzer by name
+            # Find the baseline cohort capture analyzer by checking if it's an instance of our class
             for analyzer in sim.analyzers:
-                if (
-                    hasattr(analyzer, "name")
-                    and analyzer.name == "baseline_cohort_capture"
-                ):
+                if isinstance(analyzer, BaselineCohortCapture):
                     if analyzer.baseline_cohort_uids is not None:
+                        print(
+                            f"[DEBUG] Returning captured cohort with {len(analyzer.baseline_cohort_uids)} UIDs at ti={sim.ti}"
+                        )
                         return analyzer.baseline_cohort_uids
+                    else:
+                        print(
+                            f"[DEBUG] Found BaselineCohortCapture but baseline_cohort_uids is None at ti={sim.ti}"
+                        )
             # Fallback if called before capture (shouldn't happen)
+            print(
+                f"[DEBUG] WARNING: get_captured_baseline_cohort returning empty uids at ti={sim.ti}"
+            )
             return ss.uids()
 
         # Add cohort tracker analyzer that tracks the CAPTURED baseline cohort
@@ -322,16 +337,24 @@ def create_lbp_valuation_sims(
                     # Since this is a monthly model and analyzers run at end of timestep,
                     # we capture when year is between 2024.9 and 2025 (i.e., December 2024)
                     current_year = self.sim.t.yearvec[self.ti]
+                    if not self.captured:
+                        print(
+                            f"[DEBUG] BaselineCohortCapture checking at year {current_year:.2f}, ti={self.ti}"
+                        )
                     if not self.captured and 2024.9 <= current_year < 2025:
                         # Get women aged 18-40 with CST4 at baseline
                         bv = self.sim.diseases.bv
                         cst4_uids = (bv.cst == 4).uids
+                        print(f"[DEBUG] Found {len(cst4_uids)} CST4 women total")
 
                         # Filter by age range
                         age_mask = (self.sim.people.age >= age_range[0]) & (
                             self.sim.people.age < age_range[1]
                         )
                         age_uids = age_mask.uids
+                        print(
+                            f"[DEBUG] Found {len(age_uids)} women aged {age_range[0]}-{age_range[1]}"
+                        )
 
                         # Store the intersection - these are our baseline cohort
                         self.baseline_cohort_uids = ss.uids(
@@ -339,7 +362,7 @@ def create_lbp_valuation_sims(
                         )
                         self.captured = True
                         print(
-                            f"Captured baseline cohort at year {current_year:.2f}: {len(self.baseline_cohort_uids)} CST4 women aged 18-40"
+                            f"[COHORT CAPTURED] Baseline cohort at year {current_year:.2f}: {len(self.baseline_cohort_uids)} CST4 women aged 18-40"
                         )
 
             # Add the baseline cohort capture analyzer
@@ -350,15 +373,22 @@ def create_lbp_valuation_sims(
 
             def get_captured_baseline_cohort(sim):
                 """Get the captured baseline CST4 cohort (same UIDs throughout simulation)"""
-                # Find the baseline cohort capture analyzer by name
+                # Find the baseline cohort capture analyzer by checking if it's an instance of our class
                 for analyzer in sim.analyzers:
-                    if (
-                        hasattr(analyzer, "name")
-                        and analyzer.name == "baseline_cohort_capture"
-                    ):
+                    if isinstance(analyzer, BaselineCohortCapture):
                         if analyzer.baseline_cohort_uids is not None:
+                            print(
+                                f"[DEBUG] Returning captured cohort with {len(analyzer.baseline_cohort_uids)} UIDs at ti={sim.ti}"
+                            )
                             return analyzer.baseline_cohort_uids
+                        else:
+                            print(
+                                f"[DEBUG] Found BaselineCohortCapture but baseline_cohort_uids is None at ti={sim.ti}"
+                            )
                 # Fallback if called before capture (shouldn't happen)
+                print(
+                    f"[DEBUG] WARNING: get_captured_baseline_cohort returning empty uids at ti={sim.ti}"
+                )
                 return ss.uids()
 
             # Add cohort tracker analyzer that tracks the CAPTURED baseline cohort
