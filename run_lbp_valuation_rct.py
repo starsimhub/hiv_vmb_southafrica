@@ -123,10 +123,7 @@ class BaselineCohortCapture(ss.Analyzer):
         # Capture earlier than December to ensure it's available when other analyzers/interventions need it
         # In a monthly model starting 1990: ti=419 is Nov 2024 (year ~2024.83)
         current_year = self.sim.t.yearvec[self.ti]
-        if not self.captured:
-            print(
-                f"[DEBUG] BaselineCohortCapture checking at year {current_year:.2f}, ti={self.ti}"
-            )
+
         # Capture at ti=419 (November 2024, approximately 2024.83)
         if not self.captured and self.ti == 419:
             # Get women aged 18-40 with CST4 at baseline
@@ -153,46 +150,21 @@ class BaselineCohortCapture(ss.Analyzer):
 
 def get_captured_baseline_cohort(sim):
     """Get the captured baseline CST4 cohort (same UIDs throughout simulation)"""
-    # Find the baseline cohort capture analyzer by checking for the unique name attribute
-    # Using name instead of isinstance() to avoid issues with multiprocessing/pickling
+    # The BaselineCohortCapture analyzer is at index 1
+    # (index 0 is calibresults() added by make_sim_components)
+    analyzer = sim.analyzers[1]
 
-    # Debug: print all analyzers
-    print(
-        f"[DEBUG] get_captured_baseline_cohort called at ti={sim.ti}, found {len(sim.analyzers)} analyzers"
-    )
-    for i, analyzer in enumerate(sim.analyzers):
-        analyzer_name = getattr(
-            analyzer, "name", f"<no name attr, type={type(analyzer).__name__}>"
-        )
-        print(f"[DEBUG]   Analyzer {i}: name={analyzer_name}")
-
-    found_it = False
-    for analyzer in sim.analyzers:
-        if hasattr(analyzer, "name") and analyzer.name == "baseline_cohort_capture":
-            found_it = True
-            if (
-                hasattr(analyzer, "baseline_cohort_uids")
-                and analyzer.baseline_cohort_uids is not None
-            ):
-                print(
-                    f"[DEBUG] Returning captured cohort with {len(analyzer.baseline_cohort_uids)} UIDs at ti={sim.ti}"
-                )
-                return analyzer.baseline_cohort_uids
-            else:
-                captured = getattr(analyzer, "captured", False)
-                uids_val = getattr(analyzer, "baseline_cohort_uids", "MISSING")
-                print(
-                    f"[DEBUG] Found analyzer with name='baseline_cohort_capture' but baseline_cohort_uids={uids_val}, captured={captured} at ti={sim.ti}"
-                )
-                break
-    # Fallback if called before capture (shouldn't happen)
-    if not found_it:
+    if (
+        hasattr(analyzer, "baseline_cohort_uids")
+        and analyzer.baseline_cohort_uids is not None
+    ):
         print(
-            f"[DEBUG] WARNING: Could not find analyzer with name='baseline_cohort_capture' at ti={sim.ti}"
+            f"[DEBUG] Returning captured cohort with {len(analyzer.baseline_cohort_uids)} UIDs at ti={sim.ti}"
         )
+        return analyzer.baseline_cohort_uids
     else:
-        print(f"[DEBUG] WARNING: Found analyzer but cohort not ready at ti={sim.ti}")
-    return ss.uids()
+        print(f"[DEBUG] WARNING: Cohort not yet captured at ti={sim.ti}")
+        return ss.uids()
 
 
 def create_lbp_valuation_sims(
