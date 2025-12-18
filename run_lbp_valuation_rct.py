@@ -371,9 +371,11 @@ def create_lbp_valuation_sims(
 
 
 def extract_full_results(sims):
-    """Extract Nugent test results from RCT simulations."""
+    """Extract Nugent test results AND cohort tracker data from RCT simulations."""
     extracted_results = []
     for sim in sims:
+        year_idx = sc.findfirst(sim.t.yearvec, 2025)
+
         # Extract Nugent results from baseline (2024)
         nugent_baseline = sim.interventions["nugent"]
         n_tested_baseline = int(nugent_baseline.results["new_tests"][:].sum())
@@ -405,6 +407,18 @@ def extract_full_results(sims):
                 "duration": sim.meta.duration,
                 "stability": sim.meta.stability,
                 "seed": sim.meta.seed,
+            },
+            "year_idx_intervention": year_idx,
+            "yearvec": sim.t.yearvec,
+            "timevec": sim.results.timevec,
+            "cohort_tracker": {
+                "cst1_prevalence": sim.results.cohort_tracker["cst1_prevalence"],
+                "cst3_prevalence": sim.results.cohort_tracker["cst3_prevalence"],
+                "cst4_prevalence": sim.results.cohort_tracker["cst4_prevalence"],
+                "ptbs": sim.results.cohort_tracker["ptbs"],
+                "deliveries": sim.results.cohort_tracker["deliveries"],
+                "new_hiv_infections": sim.results.cohort_tracker["new_hiv_infections"],
+                "n_treated": sim.results.cohort_tracker["n_treated"],
             },
             "nugent_baseline": {
                 "n_tested": n_tested_baseline,
