@@ -155,6 +155,17 @@ def get_captured_baseline_cohort(sim):
     """Get the captured baseline CST4 cohort (same UIDs throughout simulation)"""
     # Find the baseline cohort capture analyzer by checking for the unique name attribute
     # Using name instead of isinstance() to avoid issues with multiprocessing/pickling
+
+    # Debug: print all analyzers
+    print(
+        f"[DEBUG] get_captured_baseline_cohort called at ti={sim.ti}, found {len(sim.analyzers)} analyzers"
+    )
+    for i, analyzer in enumerate(sim.analyzers):
+        analyzer_name = getattr(
+            analyzer, "name", f"<no name attr, type={type(analyzer).__name__}>"
+        )
+        print(f"[DEBUG]   Analyzer {i}: name={analyzer_name}")
+
     found_it = False
     for analyzer in sim.analyzers:
         if hasattr(analyzer, "name") and analyzer.name == "baseline_cohort_capture":
