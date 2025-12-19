@@ -689,7 +689,7 @@ def run_main_analysis(force=False):
         )
 
         batch_start_time = time.time()
-        ss.parallel(batch, die=False)  # Don't die on buffer errors, just warn
+        ss.parallel(batch)
         batch_elapsed = time.time() - batch_start_time
 
         print(
@@ -774,7 +774,7 @@ def run_sensitivity_analysis(
         )
 
         batch_start_time = time.time()
-        ss.parallel(batch, die=False)  # Don't die on buffer errors, just warn
+        ss.parallel(batch)
         batch_elapsed = time.time() - batch_start_time
 
         print(
