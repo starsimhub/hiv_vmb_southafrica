@@ -10,13 +10,14 @@ The script automatically detects CPU count and sets batch size:
 - Can be overridden with --batch-size flag
 
 Usage:
-    python run_lbp_valuation_rct.py [--force] [--batch-size N] [--nugent-sensitivity]
+    python run_lbp_valuation_rct.py [--force] [--batch-size N] [--nugent-sensitivity] [--run-all]
 
 Examples:
     python run_lbp_valuation_rct.py
     python run_lbp_valuation_rct.py --batch-size 60
     python run_lbp_valuation_rct.py --force
     python run_lbp_valuation_rct.py --nugent-sensitivity
+    python run_lbp_valuation_rct.py --run-all
 
 Note:
     MTZ responder mode is set to 'dynamic' (responder status re-sampled each timestep)
@@ -52,7 +53,7 @@ time_units = dict(dt=ss.months(1))
 try:
     CPU_COUNT = multiprocessing.cpu_count()
     if CPU_COUNT >= 60:
-        BATCH_SIZE = 60
+        BATCH_SIZE = 30
     else:
         BATCH_SIZE = max(10, CPU_COUNT // 2)
 except:
@@ -65,8 +66,24 @@ print(f"Detected {CPU_COUNT} CPUs, using batch size: {BATCH_SIZE}")
 calib_pars = sc.loadobj("results/calib_pars_oct6.obj")
 
 # Uncertainty quantification parameters
-N_SEEDS = 5  # Number of random seeds for uncertainty quantification
+N_SEEDS = 25  # Number of random seeds for uncertainty quantification
 SEED_LIST = list(range(N_SEEDS))  # Seeds 0-24
+
+# Improved Nugent TPM with better sensitivity for CST IV (78% vs baseline 58%)
+NUGENT_TPM_SENSITIVITY = dict(
+    cst1=ss.choice(
+        a=[NugentScore.NORMAL, NugentScore.INTERMEDIATE, NugentScore.BV],
+        p=[0.95, 0.04, 0.01],
+    ),
+    cst3=ss.choice(
+        a=[NugentScore.NORMAL, NugentScore.INTERMEDIATE, NugentScore.BV],
+        p=[0.30, 0.68, 0.02],
+    ),
+    cst4=ss.choice(
+        a=[NugentScore.NORMAL, NugentScore.INTERMEDIATE, NugentScore.BV],
+        p=[0.05, 0.17, 0.78],  # 78% BV detection vs baseline 58%
+    ),
+)
 
 # Define the parameter space for LBP valuation scenarios
 scenario_params = sc.objdict()
@@ -718,8 +735,14 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  # Run the analysis
+  # Run baseline analysis
   python run_lbp_valuation_rct.py
+
+  # Run sensitivity analysis
+  python run_lbp_valuation_rct.py --nugent-sensitivity
+
+  # Run both baseline and sensitivity analyses
+  python run_lbp_valuation_rct.py --run-all
 
   # Force rerun even if results exist
   python run_lbp_valuation_rct.py --force
@@ -743,6 +766,11 @@ Examples:
         action="store_true",
         help="Run with improved Nugent TPM sensitivity (CST IV: 78%% BV detection vs baseline 58%%)",
     )
+    parser.add_argument(
+        "--run-all",
+        action="store_true",
+        help="Run both baseline and sensitivity analyses",
+    )
 
     args = parser.parse_args()
 
@@ -754,59 +782,95 @@ Examples:
     # Always use dynamic responder mode (default)
     RESPONDER_MODE = "dynamic"
 
-    # Set up Nugent TPM based on sensitivity flag
-    if args.nugent_sensitivity:
-        # Improved TPM with better sensitivity for CST IV
-        NUGENT_TPM = dict(
-            cst1=ss.choice(
-                a=[NugentScore.NORMAL, NugentScore.INTERMEDIATE, NugentScore.BV],
-                p=[0.95, 0.04, 0.01],
-            ),
-            cst3=ss.choice(
-                a=[NugentScore.NORMAL, NugentScore.INTERMEDIATE, NugentScore.BV],
-                p=[0.30, 0.68, 0.02],
-            ),
-            cst4=ss.choice(
-                a=[NugentScore.NORMAL, NugentScore.INTERMEDIATE, NugentScore.BV],
-                p=[0.05, 0.17, 0.78],  # 78% BV detection vs baseline 58%
-            ),
+    # Check for conflicting arguments
+    if args.run_all and args.nugent_sensitivity:
+        print(
+            "WARNING: --run-all flag will run both baseline and sensitivity analyses."
         )
-        nugent_suffix = "_nugent_sensitivity"
-    else:
-        # Use default TPM from calib_pars
-        NUGENT_TPM = None  # Will use default from nugent intervention
-        nugent_suffix = ""
+        print("         --nugent-sensitivity flag will be ignored.")
+        print()
 
-    # Set results file path with appropriate suffix
-    RESULTS_FILE = (
-        OUTPUT_DIR / f"lbp_rct_valuation_results_uncertainty{nugent_suffix}.obj"
-    )
+    # Determine which analyses to run
+    if args.run_all:
+        analyses_to_run = [
+            {
+                "name": "BASELINE",
+                "nugent_tpm": None,
+                "suffix": "",
+                "description": "BASELINE (CST IV BV detection: 58%)",
+            },
+            {
+                "name": "SENSITIVITY",
+                "nugent_tpm": NUGENT_TPM_SENSITIVITY,
+                "suffix": "_nugent_sensitivity",
+                "description": "IMPROVED SENSITIVITY (CST IV BV detection: 78%)",
+            },
+        ]
+    else:
+        # Single analysis based on nugent_sensitivity flag
+        if args.nugent_sensitivity:
+            nugent_tpm = NUGENT_TPM_SENSITIVITY
+            suffix = "_nugent_sensitivity"
+            description = "IMPROVED SENSITIVITY (CST IV BV detection: 78%)"
+            name = "SENSITIVITY"
+        else:
+            nugent_tpm = None
+            suffix = ""
+            description = "BASELINE (CST IV BV detection: 58%)"
+            name = "BASELINE"
+
+        analyses_to_run = [
+            {
+                "name": name,
+                "nugent_tpm": nugent_tpm,
+                "suffix": suffix,
+                "description": description,
+            }
+        ]
+
+    # Run each analysis
+    for i, analysis in enumerate(analyses_to_run):
+        results_file = (
+            OUTPUT_DIR
+            / f"lbp_rct_valuation_results_uncertainty{analysis['suffix']}.obj"
+        )
+
+        print("\n" + "=" * 80)
+        print(f"LBP VALUATION RCT SIMULATIONS - {analysis['name']}")
+        if args.run_all:
+            print(f"Analysis {i+1} of {len(analyses_to_run)}")
+        print("=" * 80)
+        print(f"Number of seeds per scenario: {N_SEEDS}")
+        print(f"Output directory: {OUTPUT_DIR.absolute()}")
+        print(f"Results file: {results_file.name}")
+        print(f"Nugent TPM: {analysis['description']}")
+        print(f"Responder mode: DYNAMIC (default)")
+        print("=" * 80)
+
+        # Run the analysis
+        run_main_analysis(
+            results_file=results_file,
+            nugent_tpm=analysis["nugent_tpm"],
+            force=args.force,
+        )
 
     print("\n" + "=" * 80)
-    print("LBP VALUATION RCT SIMULATIONS")
-    print("=" * 80)
-    print(f"Number of seeds per scenario: {N_SEEDS}")
-    print(f"Output directory: {OUTPUT_DIR.absolute()}")
-    print(f"Results file: {RESULTS_FILE.name}")
-    if args.nugent_sensitivity:
-        print(f"Nugent TPM: IMPROVED SENSITIVITY (CST IV BV detection: 78%)")
-    else:
-        print(f"Nugent TPM: BASELINE (CST IV BV detection: 58%)")
-    print(f"Responder mode: DYNAMIC (default)")
-    print("=" * 80)
-
-    # Run the analysis
-    run_main_analysis(
-        results_file=RESULTS_FILE, nugent_tpm=NUGENT_TPM, force=args.force
-    )
-
-    print("\n" + "=" * 80)
-    print("ANALYSIS COMPLETE")
+    print("ALL ANALYSES COMPLETE")
     print("=" * 80)
     print(f"\nResults saved to: {OUTPUT_DIR.absolute()}")
-    print(f"Results file: {RESULTS_FILE.name}")
+    if args.run_all:
+        print(f"\nBaseline results: lbp_rct_valuation_results_uncertainty.obj")
+        print(
+            f"Sensitivity results: lbp_rct_valuation_results_uncertainty_nugent_sensitivity.obj"
+        )
+    else:
+        print(
+            f"Results file: {analyses_to_run[0]['suffix'] and 'lbp_rct_valuation_results_uncertainty_nugent_sensitivity.obj' or 'lbp_rct_valuation_results_uncertainty.obj'}"
+        )
     print(f"\nResults can be loaded in analysis notebooks with:")
-    print(f"  results = sc.loadobj('{RESULTS_FILE}')")
+    print(
+        f"  results = sc.loadobj('results/lbp_rct_valuation_results_uncertainty.obj')"
+    )
     print("\n")
 
 
