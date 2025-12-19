@@ -689,7 +689,7 @@ def run_main_analysis(force=False):
         )
 
         batch_start_time = time.time()
-        ss.parallel(batch)
+        ss.parallel(batch, die=False)  # Don't die on buffer errors, just warn
         batch_elapsed = time.time() - batch_start_time
 
         print(
@@ -701,7 +701,7 @@ def run_main_analysis(force=False):
         f"Parallel execution complete in {total_elapsed:.1f}s ({total_elapsed/60:.1f} minutes). Extracting results..."
     )
 
-    extracted_results = extract_full_results(sims)
+    extracted_results = extract_full_results(sims, use_parallel=False)
 
     sc.saveobj(RESULTS_FILE, extracted_results)
     print(f"Results saved to {RESULTS_FILE}")
@@ -774,7 +774,7 @@ def run_sensitivity_analysis(
         )
 
         batch_start_time = time.time()
-        ss.parallel(batch)
+        ss.parallel(batch, die=False)  # Don't die on buffer errors, just warn
         batch_elapsed = time.time() - batch_start_time
 
         print(
@@ -798,7 +798,11 @@ def run_sensitivity_analysis(
 def run_stability_sensitivity(force=False):
     """Run stability sensitivity analysis."""
     run_sensitivity_analysis(
-        "Stability", STABILITY_RESULTS_FILE, create_stability_scenarios, force=force
+        "Stability",
+        STABILITY_RESULTS_FILE,
+        create_stability_scenarios,
+        use_parallel_extraction=False,
+        force=force,
     )
 
 
@@ -808,6 +812,7 @@ def run_intro_year_sensitivity(force=False):
         "Introduction Year",
         INTRO_YEAR_RESULTS_FILE,
         create_intro_year_scenarios,
+        use_parallel_extraction=False,
         force=force,
     )
 
@@ -819,6 +824,7 @@ def run_prenatal_lbp_sensitivity(force=False):
         PRENATAL_LBP_RESULTS_FILE,
         create_prenatal_lbp_scenarios,
         bv_required=False,
+        use_parallel_extraction=False,
         force=force,
     )
 
