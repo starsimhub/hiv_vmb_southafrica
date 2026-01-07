@@ -69,7 +69,7 @@ print(f"Detected {CPU_COUNT} CPUs, using batch size: {BATCH_SIZE}")
 calib_pars = sc.loadobj("results/calib_pars_oct6.obj")
 
 # Uncertainty quantification parameters
-N_SEEDS = 10  # Number of random seeds for uncertainty quantification
+N_SEEDS = 25  # Number of random seeds for uncertainty quantification
 SEED_LIST = list(range(N_SEEDS))  # Seeds 0-49 for full analysis
 
 # Define the parameter space for LBP valuation scenarios
