@@ -124,6 +124,9 @@ PRENATAL_LBP_RESULTS_FILE = (
 IMPROVED_MTZ_RESULTS_FILE = (
     OUTPUT_DIR / "lbp_improved_mtz_sensitivity_results_uncertainty.obj"
 )
+CST4_RESPONDER_RESULTS_FILE = (
+    OUTPUT_DIR / "lbp_cst4_responder_sensitivity_results_uncertainty.obj"
+)
 
 # ============================================================================
 # SIMULATION CREATION FUNCTIONS
@@ -137,6 +140,7 @@ def create_lbp_valuation_sims(
     bv_required=True,
     responder_mode="dynamic",
     improved_mtz_responder_cst3=None,
+    lbp_responder_cst4=None,
     seed_list=None,
 ):
     """Create LBP valuation simulations with CarePathway framework.
@@ -150,6 +154,7 @@ def create_lbp_valuation_sims(
                      at intro_year and gives LBP to INTERMEDIATE/NORMAL Nugent results.
         responder_mode: 'static' or 'dynamic' (default: 'dynamic') - controls how responder status is updated
         improved_mtz_responder_cst3: If provided, overrides the MTZ responder rate for durable_cst3 agents
+        lbp_responder_cst4: If provided, sets the LBP responder rate for CST4 agents (default: 0.0)
         seed_list: List of random seeds to run (default: SEED_LIST global variable)
     """
     if seed_list is None:
@@ -300,20 +305,30 @@ def create_lbp_valuation_sims(
                     )
                 return just_treated
 
-            lbp = lbp_treatment(
-                pars=sc.objdict(
-                    start_year=intro_year,
-                    p_seek_care=ss.bernoulli(p=1.0),
-                    tx_effectiveness={
-                        "durable_cst1": 1.0,  # Keep default for CST1
-                        "durable_cst3": efficacy,  # Variable efficacy for CST3
-                    },
-                    duration_threshold=ss.months(duration_threshold),
-                    baseline_dur_durable_cst_change=ss.lognorm_ex(
-                        mean=duration, std=duration_std, unit="months", strict=False
-                    ),
-                    rr_durable_cst1=stability,
+            lbp_pars = sc.objdict(
+                start_year=intro_year,
+                p_seek_care=ss.bernoulli(p=1.0),
+                tx_effectiveness={
+                    "durable_cst1": 1.0,  # Keep default for CST1
+                    "durable_cst3": efficacy,  # Variable efficacy for CST3
+                },
+                duration_threshold=ss.months(duration_threshold),
+                baseline_dur_durable_cst_change=ss.lognorm_ex(
+                    mean=duration, std=duration_std, unit="months", strict=False
                 ),
+                rr_durable_cst1=stability,
+            )
+
+            # Set LBP responder rates if custom CST4 rate provided
+            if lbp_responder_cst4 is not None:
+                lbp_pars.responders = {
+                    "cst1": 1.0,
+                    "cst3": 1.0,
+                    "cst4": lbp_responder_cst4,
+                }
+
+            lbp = lbp_treatment(
+                pars=lbp_pars,
                 eligibility=lbp_post_mtz_eligibility,
                 name="lbp",
             )
@@ -339,20 +354,30 @@ def create_lbp_valuation_sims(
 
                     return intermediate.union(normal)
 
-                lbp_prenatal_no_bv = lbp_treatment(
-                    pars=sc.objdict(
-                        start_year=intro_year,
-                        p_seek_care=ss.bernoulli(p=1.0),
-                        tx_effectiveness={
-                            "durable_cst1": 1.0,  # Keep default for CST1
-                            "durable_cst3": efficacy,  # Variable efficacy for CST3
-                        },
-                        duration_threshold=ss.months(duration_threshold),
-                        baseline_dur_durable_cst_change=ss.lognorm_ex(
-                            mean=duration, std=duration_std, unit="months", strict=False
-                        ),
-                        rr_durable_cst1=stability,
+                lbp_prenatal_pars = sc.objdict(
+                    start_year=intro_year,
+                    p_seek_care=ss.bernoulli(p=1.0),
+                    tx_effectiveness={
+                        "durable_cst1": 1.0,  # Keep default for CST1
+                        "durable_cst3": efficacy,  # Variable efficacy for CST3
+                    },
+                    duration_threshold=ss.months(duration_threshold),
+                    baseline_dur_durable_cst_change=ss.lognorm_ex(
+                        mean=duration, std=duration_std, unit="months", strict=False
                     ),
+                    rr_durable_cst1=stability,
+                )
+
+                # Set LBP responder rates if custom CST4 rate provided
+                if lbp_responder_cst4 is not None:
+                    lbp_prenatal_pars.responders = {
+                        "cst1": 1.0,
+                        "cst3": 1.0,
+                        "cst4": lbp_responder_cst4,
+                    }
+
+                lbp_prenatal_no_bv = lbp_treatment(
+                    pars=lbp_prenatal_pars,
                     eligibility=lbp_prenatal_non_bv_eligibility,
                     name="lbp_prenatal_no_bv",
                 )
@@ -647,6 +672,16 @@ def create_improved_mtz_scenarios():
     return [create_sensitivity_scenario()]
 
 
+def create_cst4_responder_scenarios():
+    """Create CST4 responder sensitivity scenarios (80% efficacy, 12-month duration, varying CST4 responder rates)."""
+    # Test CST4 responder rates of 0.25, 0.5, and 1.0 (default is 0.0)
+    return [
+        create_sensitivity_scenario(),  # One scenario for each CST4 rate
+        create_sensitivity_scenario(),
+        create_sensitivity_scenario(),
+    ]
+
+
 # ============================================================================
 # MAIN EXECUTION FUNCTIONS
 # ============================================================================
@@ -841,6 +876,95 @@ def run_improved_mtz_sensitivity(force=False):
     )
 
 
+def run_cst4_responder_sensitivity(force=False):
+    """Run CST4 responder sensitivity analysis (varying CST4 responder rates: 0.25, 0.5, 1.0)."""
+    if not force and os.path.exists(CST4_RESPONDER_RESULTS_FILE):
+        print(f"CST4 responder results already exist at {CST4_RESPONDER_RESULTS_FILE}")
+        print("Use --force to rerun.")
+        return
+
+    print("\n" + "=" * 80)
+    print("RUNNING CST4 RESPONDER SENSITIVITY ANALYSIS")
+    print("=" * 80)
+
+    # CST4 responder rates to test
+    cst4_rates = [0.25, 0.5, 1.0]
+
+    print(f"\nTesting CST4 responder rates: {cst4_rates}")
+    print(
+        f"Creating {len(cst4_rates)} scenarios × {N_SEEDS} seeds = {len(cst4_rates)*N_SEEDS + N_SEEDS} simulations"
+    )
+
+    all_sims = sc.autolist()
+
+    # Create baseline sims (CST4 rate = 0.0, default)
+    baseline_scenarios = [create_sensitivity_scenario()]
+    baseline_sims = create_lbp_valuation_sims(
+        calib_pars,
+        baseline_scenarios,
+        n_agents=100e3,
+        lbp_responder_cst4=None,  # Use default (0.0)
+        seed_list=SEED_LIST,
+    )
+    all_sims.extend(baseline_sims)
+
+    # Create sims for each CST4 rate
+    for cst4_rate in cst4_rates:
+        scenarios = [create_sensitivity_scenario()]
+        sims = create_lbp_valuation_sims(
+            calib_pars,
+            scenarios,
+            n_agents=100e3,
+            lbp_responder_cst4=cst4_rate,
+            seed_list=SEED_LIST,
+        )
+        # Update sim labels to indicate CST4 rate
+        for sim in sims:
+            if sim.label != "No LBP":
+                sim.label = f"{sim.label}, CST4 Resp={int(cst4_rate*100)}%"
+            sim.meta.cst4_responder_rate = cst4_rate
+        all_sims.extend(sims)
+
+    print(f"Created {len(all_sims)} total simulations")
+    print(f"Running all simulations in parallel...")
+
+    # Run in batches
+    total_batches = (len(all_sims) - 1) // BATCH_SIZE + 1
+    total_start_time = time.time()
+
+    for i in range(0, len(all_sims), BATCH_SIZE):
+        batch = all_sims[i : i + BATCH_SIZE]
+        batch_num = i // BATCH_SIZE + 1
+        print(
+            f"  Processing batch {batch_num}/{total_batches} ({len(batch)} simulations)...",
+            end=" ",
+            flush=True,
+        )
+
+        batch_start_time = time.time()
+        ss.parallel(batch)
+        batch_elapsed = time.time() - batch_start_time
+
+        print(
+            f"completed in {batch_elapsed:.1f}s ({batch_elapsed/len(batch):.1f}s per sim)"
+        )
+
+    total_elapsed = time.time() - total_start_time
+    print(
+        f"Parallel execution complete in {total_elapsed:.1f}s ({total_elapsed/60:.1f} minutes). Extracting results..."
+    )
+
+    # Extract results
+    extracted_results = extract_sensitivity_results(all_sims, use_parallel=False)
+
+    # Save results
+    print(f"Saving results to {CST4_RESPONDER_RESULTS_FILE}...")
+    sc.saveobj(CST4_RESPONDER_RESULTS_FILE, extracted_results)
+
+    print(f"CST4 responder sensitivity analysis complete!")
+    print(f"Results saved to: {CST4_RESPONDER_RESULTS_FILE}")
+
+
 # ============================================================================
 # COMMAND LINE INTERFACE
 # ============================================================================
@@ -898,6 +1022,11 @@ Examples:
         help="Run improved MTZ sensitivity analysis",
     )
     parser.add_argument(
+        "--run-cst4-responder",
+        action="store_true",
+        help="Run CST4 responder sensitivity analysis",
+    )
+    parser.add_argument(
         "--force", action="store_true", help="Force rerun even if results exist"
     )
     parser.add_argument(
@@ -922,6 +1051,7 @@ Examples:
         or args.run_intro_year
         or args.run_prenatal_lbp
         or args.run_improved_mtz
+        or args.run_cst4_responder
     ):
         parser.print_help()
         return
@@ -951,6 +1081,9 @@ Examples:
 
     if args.run_all or args.run_improved_mtz:
         run_improved_mtz_sensitivity(force=args.force)
+
+    if args.run_all or args.run_cst4_responder:
+        run_cst4_responder_sensitivity(force=args.force)
 
     print("\n" + "=" * 80)
     print("ALL REQUESTED ANALYSES COMPLETE")
