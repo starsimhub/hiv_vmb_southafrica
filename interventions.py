@@ -124,7 +124,11 @@ def make_intvs(
         # NEW ARCHITECTURE: Care pathway-based screening
         # Allows different coverage rates for different populations
 
+        # =====================================================================
+        # SYMPTOMATIC CARE SEEKING (NON-PREGNANT)
+        # =====================================================================
         # Symptomatic screening pathway (7.5% seek care)
+        # These women get IMMEDIATE treatment (no nugent test)
         symptomatic_pathway = CarePathway(
             name="symptomatic_screening",
             pars=dict(
@@ -135,68 +139,108 @@ def make_intvs(
             **time_units,
         )
 
+        # =====================================================================
+        # PRENATAL CARE SEEKING (3RD MONTH OF PREGNANCY)
+        # =====================================================================
         # Pregnancy screening pathway (72% seek care at 3rd month of pregnancy)
-        # By default: symptomatic only
-        # If routine_prenatal_start_year set: switches to ALL pregnant women at that year
+        # Split into two sub-pathways:
+        #   1. Symptomatic pregnant → immediate treatment (no nugent)
+        #   2. Asymptomatic pregnant → nugent test first
+
+        # Calculate routine screening start time if specified
         if routine_prenatal_start_year is not None:
-            # Calculate the timestep when routine screening starts
             routine_start_ti = int(
                 (routine_prenatal_start_year - 1990) * 12
             )  # Assumes monthly timesteps starting 1990
-
-            def pregnancy_eligibility_time_varying(sim):
-                """Symptomatic before routine_start_ti, all pregnant after"""
-                pregnant_month3 = (
-                    sim.demographics.pregnancy.ti_pregnant == sim.ti - 3
-                ).uids
-
-                if sim.ti < routine_start_ti:
-                    # Before routine screening: symptomatic only
-                    symptomatic = (sim.diseases.bv.symptomatic == True).uids
-                    return ss.uids(np.intersect1d(pregnant_month3, symptomatic))
-                else:
-                    # After routine screening: all pregnant women
-                    return ss.uids(pregnant_month3)
-
-            pregnancy_eligibility = pregnancy_eligibility_time_varying
         else:
-            # Default: symptomatic only (always)
-            pregnancy_eligibility = lambda sim: ss.uids(
-                np.intersect1d(
-                    (sim.demographics.pregnancy.ti_pregnant == sim.ti - 3).uids,
-                    (sim.diseases.bv.symptomatic == True).uids,
-                )
-            )
+            routine_start_ti = None
 
-        pregnancy_pathway = CarePathway(
-            name="pregnancy_screening",
+        # Pathway for SYMPTOMATIC pregnant women (immediate treatment, no nugent)
+        def pregnancy_symptomatic_eligibility(sim):
+            """3rd month pregnant AND symptomatic → immediate treatment"""
+            pregnant_month3 = (
+                sim.demographics.pregnancy.ti_pregnant == sim.ti - 3
+            ).uids
+            symptomatic = (sim.diseases.bv.symptomatic == True).uids
+            return ss.uids(np.intersect1d(pregnant_month3, symptomatic))
+
+        pregnancy_symptomatic_pathway = CarePathway(
+            name="pregnancy_symptomatic_screening",
             pars=dict(
                 p_seek_care=ss.bernoulli(p=0.72),
                 start_year=0,
             ),
-            eligibility=pregnancy_eligibility,
+            eligibility=pregnancy_symptomatic_eligibility,
             **time_units,
         )
 
-        # Nugent testing draws agents from care pathways
+        # Pathway for ASYMPTOMATIC pregnant women (nugent test first)
+        def pregnancy_asymptomatic_eligibility(sim):
+            """3rd month pregnant AND asymptomatic → nugent test"""
+            pregnant_month3 = (
+                sim.demographics.pregnancy.ti_pregnant == sim.ti - 3
+            ).uids
+            symptomatic = (sim.diseases.bv.symptomatic == True).uids
+
+            if routine_start_ti is not None and sim.ti >= routine_start_ti:
+                # After routine screening starts: asymptomatic pregnant women only
+                # Return pregnant women who are NOT symptomatic
+                return ss.uids(np.setdiff1d(pregnant_month3, symptomatic))
+            else:
+                # Before routine screening: no asymptomatic screening
+                return ss.uids([])
+
+        pregnancy_asymptomatic_pathway = CarePathway(
+            name="pregnancy_asymptomatic_screening",
+            pars=dict(
+                p_seek_care=ss.bernoulli(p=0.72),
+                start_year=0,
+            ),
+            eligibility=pregnancy_asymptomatic_eligibility,
+            **time_units,
+        )
+
+        # =====================================================================
+        # NUGENT TESTING (only for asymptomatic pregnant women)
+        # =====================================================================
         nugent_intv = nugent(
             name="nugent",
             pars=nugent_pars,
-            pathways=["symptomatic_screening", "pregnancy_screening"],
+            pathways=["pregnancy_asymptomatic_screening"],
             **time_units,
         )
 
-        # Single treatment intervention serves all pathways
-        # Treats BV+ women from any pathway
-        mtz = treat_BV(
+        # =====================================================================
+        # MTZ TREATMENT
+        # =====================================================================
+        # Treatment #1: Symptomatic women (immediate, no nugent needed)
+        # This includes both non-pregnant symptomatic AND pregnant symptomatic
+        mtz_symptomatic = treat_BV(
             name="mtz",
             pars=mtz_pars,
-            pathways=["symptomatic_screening", "pregnancy_screening"],
+            pathways=["symptomatic_screening", "pregnancy_symptomatic_screening"],
+            require_nugent=False,  # Immediate treatment without nugent test
+            **time_units,
+        )
+
+        # Treatment #2: BV+ from nugent test (asymptomatic prenatal)
+        mtz_prenatal_bv = treat_BV(
+            name="mtz_prenatal_bv",
+            pars=mtz_pars,
+            pathways=["pregnancy_asymptomatic_screening"],
+            require_nugent=True,  # Only treat if nugent test shows BV+
             **time_units,
         )
 
         # Order matters: pathways → nugent → treatment
-        interventions = hiv + [symptomatic_pathway, pregnancy_pathway, nugent_intv, mtz]
+        interventions = hiv + [
+            symptomatic_pathway,
+            pregnancy_symptomatic_pathway,
+            pregnancy_asymptomatic_pathway,
+            nugent_intv,
+            mtz_symptomatic,
+            mtz_prenatal_bv,
+        ]
 
     else:
         # LEGACY ARCHITECTURE: Direct eligibility (backward compatible)
@@ -535,7 +579,15 @@ class treat_BV(ss.Intervention):
         self.responder[f_uids] = self.p_responder.rvs(f_uids)
         return
 
-    def __init__(self, *args, pars=None, eligibility=None, pathways=None, **kwargs):
+    def __init__(
+        self,
+        *args,
+        pars=None,
+        eligibility=None,
+        pathways=None,
+        require_nugent=True,
+        **kwargs,
+    ):
         super().__init__(*args)
 
         self.define_pars(
@@ -550,7 +602,7 @@ class treat_BV(ss.Intervention):
                 durable_cst1=1,  # Proportion of agents with stable CST 1 who respond to treatment
                 durable_cst3=0.75,  # Proportion of agents with stable CST 3 who respond to treatment
             ),
-            responder_mode="static",  # 'static' (fixed at birth) or 'dynamic' (re-sampled each timestep)
+            responder_mode="dynamic",  # 'static' (fixed at birth) or 'dynamic' (re-sampled each timestep)
             tx_effectiveness=0.95,  # Effectiveness of treatment
             HGT_decay=0,  # Half-life of treatment effect decay (in number of n_courses), by default no decay
             rr_douching=0.5,  # Relative risk of stably transitioning to CST 1 due to douching
@@ -560,6 +612,8 @@ class treat_BV(ss.Intervention):
         self.eligibility = eligibility
         # List of CarePathway intervention names to draw agents from
         self.pathway_names = pathways if pathways is not None else []
+        # Whether to require nugent BV+ result for pathway-based treatment
+        self.require_nugent = require_nugent
 
         self.define_states(
             ss.BoolArr("responder"),  # Flag for agents who respond to treatment
@@ -613,57 +667,77 @@ class treat_BV(ss.Intervention):
 
         Priority order:
         1. If self.eligibility is defined, use that custom eligibility function
-        2. If pathways specified, treat agents from those pathways who tested BV+ via nugent
-           (allows single treat_BV to serve multiple care pathways)
+        2. If pathways specified:
+           a. If require_nugent=False: treat ALL agents from those pathways (immediate treatment)
+           b. If require_nugent=True: treat agents from pathways who tested BV+ via nugent
         3. If nugent exists (legacy mode), treat all BV+ agents
         4. Otherwise, fall back to symptomatic agents
 
         Example with multiple pathways:
-            - Symptomatic pathway (7% coverage) → nugent → if BV+ → treat_BV
-            - Prenatal pathway (75% coverage) → nugent → if BV+ → treat_BV
-            Single treat_BV with pathways=['symptomatic_screening', 'pregnancy_screening']
-            treats BV+ women from EITHER pathway.
+            - Symptomatic pathway → treat_BV(require_nugent=False) → immediate treatment
+            - Prenatal pathway → nugent → treat_BV(require_nugent=True) → treat if BV+
         """
         if self.eligibility is not None:
             # Custom eligibility function
             return self.eligibility(self.sim)
 
-        # Find nugent intervention for BV+ outcomes
-        nugent_intv = None
-        for intv_name in self.sim.interventions:
-            if isinstance(self.sim.interventions[intv_name], nugent):
-                nugent_intv = self.sim.interventions[intv_name]
-                break
-
         if len(self.pathway_names) > 0:
-            # PATHWAY MODE: Treat BV+ agents from specified care pathways
-            if nugent_intv is None:
-                # No nugent intervention - can't determine BV+
-                return ss.uids()
+            # PATHWAY MODE
+            if not self.require_nugent:
+                # IMMEDIATE TREATMENT MODE: Treat all agents from specified pathways
+                # (no nugent test required - for symptomatic women)
+                pathway_agents = ss.uids()
+                for intv_name in self.sim.interventions:
+                    if (
+                        isinstance(self.sim.interventions[intv_name], CarePathway)
+                        and intv_name in self.pathway_names
+                    ):
+                        intv = self.sim.interventions[intv_name]
+                        pathway_agents = pathway_agents.union(intv.seeking_care)
+                return pathway_agents
+            else:
+                # NUGENT-DEPENDENT MODE: Treat BV+ agents from specified care pathways
+                # Find nugent intervention for BV+ outcomes
+                nugent_intv = None
+                for intv_name in self.sim.interventions:
+                    if isinstance(self.sim.interventions[intv_name], nugent):
+                        nugent_intv = self.sim.interventions[intv_name]
+                        break
 
-            # Get all agents from specified pathways who tested BV+
-            pathway_bv_positive = ss.uids()
-            for intv_name in self.sim.interventions:
-                if (
-                    isinstance(self.sim.interventions[intv_name], CarePathway)
-                    and intv_name in self.pathway_names
-                ):
-                    intv = self.sim.interventions[intv_name]
-                    # Get agents from this pathway who are also BV+ from nugent
-                    pathway_agents = intv.seeking_care.intersect(
-                        nugent_intv.outcomes[NugentScore.BV]
-                    )
-                    pathway_bv_positive = pathway_bv_positive.union(pathway_agents)
+                if nugent_intv is None:
+                    # No nugent intervention - can't determine BV+
+                    return ss.uids()
 
-            return pathway_bv_positive
+                # Get all agents from specified pathways who tested BV+
+                pathway_bv_positive = ss.uids()
+                for intv_name in self.sim.interventions:
+                    if (
+                        isinstance(self.sim.interventions[intv_name], CarePathway)
+                        and intv_name in self.pathway_names
+                    ):
+                        intv = self.sim.interventions[intv_name]
+                        # Get agents from this pathway who are also BV+ from nugent
+                        pathway_agents = intv.seeking_care.intersect(
+                            nugent_intv.outcomes[NugentScore.BV]
+                        )
+                        pathway_bv_positive = pathway_bv_positive.union(pathway_agents)
 
-        elif nugent_intv is not None:
-            # LEGACY MODE: Treat all BV+ agents (no pathway filtering)
-            return nugent_intv.outcomes[NugentScore.BV]
+                return pathway_bv_positive
 
         else:
-            # FALLBACK: Symptomatic agents
-            return (self.sim.diseases.bv.symptomatic == True).uids
+            # Find nugent intervention for BV+ outcomes
+            nugent_intv = None
+            for intv_name in self.sim.interventions:
+                if isinstance(self.sim.interventions[intv_name], nugent):
+                    nugent_intv = self.sim.interventions[intv_name]
+                    break
+
+            if nugent_intv is not None:
+                # LEGACY MODE: Treat all BV+ agents (no pathway filtering)
+                return nugent_intv.outcomes[NugentScore.BV]
+            else:
+                # FALLBACK: Symptomatic agents
+                return (self.sim.diseases.bv.symptomatic == True).uids
 
     def step(self):
 

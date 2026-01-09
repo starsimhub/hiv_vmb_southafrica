@@ -297,12 +297,16 @@ def create_lbp_valuation_sims(
             # ================================================================
             def lbp_post_mtz_eligibility(sim):
                 """Women who just completed MTZ treatment (standard or improved)"""
-                just_treated = sim.interventions["mtz"].just_treated
-                # Also check improved MTZ if it exists
+                just_treated = ss.uids()
+
+                # Check all MTZ treatment interventions
+                if "mtz" in sim.interventions:
+                    just_treated = just_treated.union(sim.interventions["mtz"].just_treated)
+                if "mtz_prenatal_bv" in sim.interventions:
+                    just_treated = just_treated.union(sim.interventions["mtz_prenatal_bv"].just_treated)
                 if "mtz_improved" in sim.interventions:
-                    just_treated = just_treated.union(
-                        sim.interventions["mtz_improved"].just_treated
-                    )
+                    just_treated = just_treated.union(sim.interventions["mtz_improved"].just_treated)
+
                 return just_treated
 
             lbp_pars = sc.objdict(
@@ -341,18 +345,20 @@ def create_lbp_valuation_sims(
             if not bv_required:
 
                 def lbp_prenatal_non_bv_eligibility(sim):
-                    """Pregnant women with INTERMEDIATE or NORMAL from pregnancy screening"""
-                    nugent_intv = sim.interventions["nugent"]
-                    pregnancy_pathway = sim.interventions["pregnancy_screening"]
+                    """Pregnant women with INTERMEDIATE from asymptomatic pregnancy screening
 
-                    intermediate = pregnancy_pathway.seeking_care.intersect(
+                    Note: We only give LBP to INTERMEDIATE results. NORMAL results don't need treatment.
+                    BV+ results already get MTZ+LBP via the mtz_prenatal_bv pathway.
+                    """
+                    nugent_intv = sim.interventions["nugent"]
+                    pregnancy_asymptomatic_pathway = sim.interventions["pregnancy_asymptomatic_screening"]
+
+                    # Only INTERMEDIATE results get LBP without MTZ
+                    intermediate = pregnancy_asymptomatic_pathway.seeking_care.intersect(
                         nugent_intv.outcomes[NugentScore.INTERMEDIATE]
                     )
-                    normal = pregnancy_pathway.seeking_care.intersect(
-                        nugent_intv.outcomes[NugentScore.NORMAL]
-                    )
 
-                    return intermediate.union(normal)
+                    return intermediate
 
                 lbp_prenatal_pars = sc.objdict(
                     start_year=intro_year,
