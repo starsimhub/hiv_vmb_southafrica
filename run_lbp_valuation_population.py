@@ -192,15 +192,12 @@ def create_lbp_valuation_sims(
         # Improved MTZ (if specified): Replace standard MTZ starting at intro_year
         # ================================================================
         if improved_mtz_responder_cst3 is not None:
-            # Stop standard MTZ at intro_year
-            mtz_standard = sim_args_baseline["interventions"][
-                [
-                    i
-                    for i, intv in enumerate(sim_args_baseline["interventions"])
-                    if intv.name == "mtz"
-                ][0]
-            ]
-            mtz_standard.pars.stop_year = intro_year
+            # Stop standard MTZ interventions at intro_year
+            for intv in sim_args_baseline["interventions"]:
+                if intv.name == "mtz":
+                    intv.pars.stop_year = intro_year
+                elif intv.name == "mtz_prenatal_bv":
+                    intv.pars.stop_year = intro_year
 
             # Create improved MTZ with higher responder rate
             from interventions import treat_BV
@@ -210,14 +207,27 @@ def create_lbp_valuation_sims(
                 "durable_cst3"
             ] = improved_mtz_responder_cst3
 
-            improved_mtz = treat_BV(
+            # Improved MTZ for symptomatic (immediate treatment)
+            improved_mtz_symptomatic = treat_BV(
                 name="mtz_improved",
                 pars=improved_mtz_pars,
-                pathways=["symptomatic_screening", "pregnancy_screening"],
+                pathways=["symptomatic_screening", "pregnancy_symptomatic_screening"],
+                require_nugent=False,  # Immediate treatment without nugent test
                 **dict(dt=ss.months(1)),
             )
-            improved_mtz.pars.start_year = intro_year
-            sim_args_baseline["interventions"].append(improved_mtz)
+            improved_mtz_symptomatic.pars.start_year = intro_year
+            sim_args_baseline["interventions"].append(improved_mtz_symptomatic)
+
+            # Improved MTZ for asymptomatic prenatal (requires nugent BV+)
+            improved_mtz_prenatal = treat_BV(
+                name="mtz_improved_prenatal_bv",
+                pars=improved_mtz_pars,
+                pathways=["pregnancy_asymptomatic_screening"],
+                require_nugent=True,  # Only treat if nugent test shows BV+
+                **dict(dt=ss.months(1)),
+            )
+            improved_mtz_prenatal.pars.start_year = intro_year
+            sim_args_baseline["interventions"].append(improved_mtz_prenatal)
 
         sim = ss.Sim(**sim_args_baseline)
         sim.pars.rand_seed = seed
@@ -265,15 +275,12 @@ def create_lbp_valuation_sims(
             # Improved MTZ (if specified): Replace standard MTZ starting at intro_year
             # ================================================================
             if improved_mtz_responder_cst3 is not None:
-                # Stop standard MTZ at intro_year
-                mtz_standard = sim_args["interventions"][
-                    [
-                        i
-                        for i, intv in enumerate(sim_args["interventions"])
-                        if intv.name == "mtz"
-                    ][0]
-                ]
-                mtz_standard.pars.stop_year = intro_year
+                # Stop standard MTZ interventions at intro_year
+                for intv in sim_args["interventions"]:
+                    if intv.name == "mtz":
+                        intv.pars.stop_year = intro_year
+                    elif intv.name == "mtz_prenatal_bv":
+                        intv.pars.stop_year = intro_year
 
                 # Create improved MTZ with higher responder rate
                 from interventions import treat_BV
@@ -283,14 +290,27 @@ def create_lbp_valuation_sims(
                     "durable_cst3"
                 ] = improved_mtz_responder_cst3
 
-                improved_mtz = treat_BV(
+                # Improved MTZ for symptomatic (immediate treatment)
+                improved_mtz_symptomatic = treat_BV(
                     name="mtz_improved",
                     pars=improved_mtz_pars,
-                    pathways=["symptomatic_screening", "pregnancy_screening"],
+                    pathways=["symptomatic_screening", "pregnancy_symptomatic_screening"],
+                    require_nugent=False,  # Immediate treatment without nugent test
                     **dict(dt=ss.months(1)),
                 )
-                improved_mtz.pars.start_year = intro_year
-                sim_args["interventions"].append(improved_mtz)
+                improved_mtz_symptomatic.pars.start_year = intro_year
+                sim_args["interventions"].append(improved_mtz_symptomatic)
+
+                # Improved MTZ for asymptomatic prenatal (requires nugent BV+)
+                improved_mtz_prenatal = treat_BV(
+                    name="mtz_improved_prenatal_bv",
+                    pars=improved_mtz_pars,
+                    pathways=["pregnancy_asymptomatic_screening"],
+                    require_nugent=True,  # Only treat if nugent test shows BV+
+                    **dict(dt=ss.months(1)),
+                )
+                improved_mtz_prenatal.pars.start_year = intro_year
+                sim_args["interventions"].append(improved_mtz_prenatal)
 
             # ================================================================
             # LBP Route 1: After MTZ treatment (always included)
@@ -311,6 +331,10 @@ def create_lbp_valuation_sims(
                 if "mtz_improved" in sim.interventions:
                     just_treated = just_treated.union(
                         sim.interventions["mtz_improved"].just_treated
+                    )
+                if "mtz_improved_prenatal_bv" in sim.interventions:
+                    just_treated = just_treated.union(
+                        sim.interventions["mtz_improved_prenatal_bv"].just_treated
                     )
 
                 return just_treated
