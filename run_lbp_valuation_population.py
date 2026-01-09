@@ -69,7 +69,7 @@ print(f"Detected {CPU_COUNT} CPUs, using batch size: {BATCH_SIZE}")
 calib_pars = sc.loadobj("results/calib_pars_oct6.obj")
 
 # Uncertainty quantification parameters
-N_SEEDS = 25  # Number of random seeds for uncertainty quantification
+N_SEEDS = 10  # Number of random seeds for uncertainty quantification
 SEED_LIST = list(range(N_SEEDS))  # Seeds 0-49 for full analysis
 
 # Define the parameter space for LBP valuation scenarios
@@ -301,11 +301,17 @@ def create_lbp_valuation_sims(
 
                 # Check all MTZ treatment interventions
                 if "mtz" in sim.interventions:
-                    just_treated = just_treated.union(sim.interventions["mtz"].just_treated)
+                    just_treated = just_treated.union(
+                        sim.interventions["mtz"].just_treated
+                    )
                 if "mtz_prenatal_bv" in sim.interventions:
-                    just_treated = just_treated.union(sim.interventions["mtz_prenatal_bv"].just_treated)
+                    just_treated = just_treated.union(
+                        sim.interventions["mtz_prenatal_bv"].just_treated
+                    )
                 if "mtz_improved" in sim.interventions:
-                    just_treated = just_treated.union(sim.interventions["mtz_improved"].just_treated)
+                    just_treated = just_treated.union(
+                        sim.interventions["mtz_improved"].just_treated
+                    )
 
                 return just_treated
 
@@ -351,11 +357,15 @@ def create_lbp_valuation_sims(
                     BV+ results already get MTZ+LBP via the mtz_prenatal_bv pathway.
                     """
                     nugent_intv = sim.interventions["nugent"]
-                    pregnancy_asymptomatic_pathway = sim.interventions["pregnancy_asymptomatic_screening"]
+                    pregnancy_asymptomatic_pathway = sim.interventions[
+                        "pregnancy_asymptomatic_screening"
+                    ]
 
                     # Only INTERMEDIATE results get LBP without MTZ
-                    intermediate = pregnancy_asymptomatic_pathway.seeking_care.intersect(
-                        nugent_intv.outcomes[NugentScore.INTERMEDIATE]
+                    intermediate = (
+                        pregnancy_asymptomatic_pathway.seeking_care.intersect(
+                            nugent_intv.outcomes[NugentScore.INTERMEDIATE]
+                        )
                     )
 
                     return intermediate
