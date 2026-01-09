@@ -919,6 +919,48 @@ def run_improved_mtz_sensitivity(force=False):
     )
 
 
+def _convert_full_result_to_sensitivity(full_result):
+    """Convert a full result dict to sensitivity result format.
+
+    This extracts only the minimal fields needed for sensitivity analysis.
+    """
+    n_years = len(full_result["yearvec"])
+
+    # Handle LBP treatments (might be None for baseline)
+    lbp_treatments = full_result.get("lbp_treatments")
+    if lbp_treatments is None:
+        lbp_treatments = np.zeros(n_years)
+
+    # Handle prenatal LBP treatments
+    lbp_prenatal_no_bv_treatments = full_result.get("lbp_prenatal_no_bv_treatments")
+    if lbp_prenatal_no_bv_treatments is None:
+        lbp_prenatal_no_bv_treatments = np.zeros(n_years)
+
+    # Handle improved MTZ treatments
+    mtz_improved_treatments = full_result.get("mtz_improved_treatments")
+    if mtz_improved_treatments is None:
+        mtz_improved_treatments = np.zeros(n_years)
+
+    return {
+        "label": full_result["label"],
+        "metadata": {
+            "efficacy": full_result["metadata"]["efficacy"],
+            "duration": full_result["metadata"]["duration"],
+            "stability": full_result["metadata"]["stability"],
+            "intro_year": full_result["metadata"]["intro_year"],
+            "seed": full_result["metadata"]["seed"],
+        },
+        "year_idx_intervention": full_result["year_idx_intervention"],
+        "yearvec": full_result["yearvec"],
+        "new_hiv_infections": full_result["new_hiv_infections"],
+        "new_ptbs": full_result["new_ptbs"],
+        "mtz_treatments": full_result["mtz_treatments"],
+        "lbp_treatments": lbp_treatments,
+        "lbp_prenatal_no_bv_treatments": lbp_prenatal_no_bv_treatments,
+        "mtz_improved_treatments": mtz_improved_treatments,
+    }
+
+
 def run_cst4_responder_sensitivity(force=False):
     """Run CST4 responder sensitivity analysis (varying CST4 responder rates: 0.25, 0.5, 1.0).
 
@@ -946,26 +988,35 @@ def run_cst4_responder_sensitivity(force=False):
     main_results = sc.loadobj(RESULTS_FILE)
 
     # Extract baseline (No LBP) and the 80% efficacy, 12m scenario
-    baseline_results = [r for r in main_results if r["metadata"]["efficacy"] == 0]
-    lbp_80_12_results = [
+    baseline_results_full = [r for r in main_results if r["metadata"]["efficacy"] == 0]
+    lbp_80_12_results_full = [
         r
         for r in main_results
         if r["metadata"]["efficacy"] == 0.8 and r["metadata"]["duration"] == 12
     ]
 
-    print(f"Found {len(baseline_results)} baseline simulations (No LBP)")
+    print(f"Found {len(baseline_results_full)} baseline simulations (No LBP)")
     print(
-        f"Found {len(lbp_80_12_results)} LBP simulations (80% efficacy, 12m duration)"
+        f"Found {len(lbp_80_12_results_full)} LBP simulations (80% efficacy, 12m duration)"
     )
 
-    if len(baseline_results) != N_SEEDS:
+    if len(baseline_results_full) != N_SEEDS:
         print(
-            f"WARNING: Expected {N_SEEDS} baseline simulations, found {len(baseline_results)}"
+            f"WARNING: Expected {N_SEEDS} baseline simulations, found {len(baseline_results_full)}"
         )
-    if len(lbp_80_12_results) != N_SEEDS:
+    if len(lbp_80_12_results_full) != N_SEEDS:
         print(
-            f"WARNING: Expected {N_SEEDS} LBP simulations, found {len(lbp_80_12_results)}"
+            f"WARNING: Expected {N_SEEDS} LBP simulations, found {len(lbp_80_12_results_full)}"
         )
+
+    # Convert full results to sensitivity format
+    print("Converting full results to sensitivity format...")
+    baseline_results = [
+        _convert_full_result_to_sensitivity(r) for r in baseline_results_full
+    ]
+    lbp_80_12_results = [
+        _convert_full_result_to_sensitivity(r) for r in lbp_80_12_results_full
+    ]
 
     # CST4 responder rates to test
     cst4_rates = [0.25, 0.5, 1.0]
