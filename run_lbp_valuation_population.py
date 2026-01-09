@@ -294,7 +294,10 @@ def create_lbp_valuation_sims(
                 improved_mtz_symptomatic = treat_BV(
                     name="mtz_improved",
                     pars=improved_mtz_pars,
-                    pathways=["symptomatic_screening", "pregnancy_symptomatic_screening"],
+                    pathways=[
+                        "symptomatic_screening",
+                        "pregnancy_symptomatic_screening",
+                    ],
                     require_nugent=False,  # Immediate treatment without nugent test
                     **dict(dt=ss.months(1)),
                 )
@@ -917,7 +920,10 @@ def run_improved_mtz_sensitivity(force=False):
 
 
 def run_cst4_responder_sensitivity(force=False):
-    """Run CST4 responder sensitivity analysis (varying CST4 responder rates: 0.25, 0.5, 1.0)."""
+    """Run CST4 responder sensitivity analysis (varying CST4 responder rates: 0.25, 0.5, 1.0).
+
+    Note: This analysis reuses the baseline from the main analysis to ensure consistency.
+    """
     if not force and os.path.exists(CST4_RESPONDER_RESULTS_FILE):
         print(f"CST4 responder results already exist at {CST4_RESPONDER_RESULTS_FILE}")
         print("Use --force to rerun.")
@@ -927,28 +933,53 @@ def run_cst4_responder_sensitivity(force=False):
     print("RUNNING CST4 RESPONDER SENSITIVITY ANALYSIS")
     print("=" * 80)
 
+    # Check if main analysis results exist (we need the baseline)
+    if not os.path.exists(RESULTS_FILE):
+        print(f"\nERROR: Main analysis results not found at {RESULTS_FILE}")
+        print(
+            "Please run the main analysis first: python run_lbp_valuation_population.py --run-main"
+        )
+        return
+
+    # Load baseline and 80% efficacy, 12m scenario from main analysis
+    print(f"\nLoading baseline from main analysis: {RESULTS_FILE}")
+    main_results = sc.loadobj(RESULTS_FILE)
+
+    # Extract baseline (No LBP) and the 80% efficacy, 12m scenario
+    baseline_results = [r for r in main_results if r["metadata"]["efficacy"] == 0]
+    lbp_80_12_results = [
+        r
+        for r in main_results
+        if r["metadata"]["efficacy"] == 0.8 and r["metadata"]["duration"] == 12
+    ]
+
+    print(f"Found {len(baseline_results)} baseline simulations (No LBP)")
+    print(
+        f"Found {len(lbp_80_12_results)} LBP simulations (80% efficacy, 12m duration)"
+    )
+
+    if len(baseline_results) != N_SEEDS:
+        print(
+            f"WARNING: Expected {N_SEEDS} baseline simulations, found {len(baseline_results)}"
+        )
+    if len(lbp_80_12_results) != N_SEEDS:
+        print(
+            f"WARNING: Expected {N_SEEDS} LBP simulations, found {len(lbp_80_12_results)}"
+        )
+
     # CST4 responder rates to test
     cst4_rates = [0.25, 0.5, 1.0]
 
     print(f"\nTesting CST4 responder rates: {cst4_rates}")
     print(
-        f"Creating {len(cst4_rates)} scenarios × {N_SEEDS} seeds = {len(cst4_rates)*N_SEEDS + N_SEEDS} simulations"
+        f"Creating {len(cst4_rates)} scenarios × {N_SEEDS} seeds = {len(cst4_rates)*N_SEEDS} NEW simulations"
+    )
+    print(
+        f"Plus reusing {len(baseline_results) + len(lbp_80_12_results)} simulations from main analysis"
     )
 
-    all_sims = sc.autolist()
-
-    # Create baseline sims (CST4 rate = 0.0, default)
-    baseline_scenarios = [create_sensitivity_scenario()]
-    baseline_sims = create_lbp_valuation_sims(
-        calib_pars,
-        baseline_scenarios,
-        n_agents=100e3,
-        lbp_responder_cst4=None,  # Use default (0.0)
-        seed_list=SEED_LIST,
-    )
-    all_sims.extend(baseline_sims)
-
-    # Create sims for each CST4 rate
+    # Create sims only for CST4 rates > 0 (25%, 50%, 100%)
+    new_sims = sc.autolist()
     for cst4_rate in cst4_rates:
         scenarios = [create_sensitivity_scenario()]
         sims = create_lbp_valuation_sims(
@@ -963,17 +994,17 @@ def run_cst4_responder_sensitivity(force=False):
             if sim.label != "No LBP":
                 sim.label = f"{sim.label}, CST4 Resp={int(cst4_rate*100)}%"
             sim.meta.cst4_responder_rate = cst4_rate
-        all_sims.extend(sims)
+        new_sims.extend(sims)
 
-    print(f"Created {len(all_sims)} total simulations")
-    print(f"Running all simulations in parallel...")
+    print(f"\nCreated {len(new_sims)} new simulations for CST4 rates > 0")
+    print(f"Running new simulations in parallel...")
 
     # Run in batches
-    total_batches = (len(all_sims) - 1) // BATCH_SIZE + 1
+    total_batches = (len(new_sims) - 1) // BATCH_SIZE + 1
     total_start_time = time.time()
 
-    for i in range(0, len(all_sims), BATCH_SIZE):
-        batch = all_sims[i : i + BATCH_SIZE]
+    for i in range(0, len(new_sims), BATCH_SIZE):
+        batch = new_sims[i : i + BATCH_SIZE]
         batch_num = i // BATCH_SIZE + 1
         print(
             f"  Processing batch {batch_num}/{total_batches} ({len(batch)} simulations)...",
@@ -991,15 +1022,20 @@ def run_cst4_responder_sensitivity(force=False):
 
     total_elapsed = time.time() - total_start_time
     print(
-        f"Parallel execution complete in {total_elapsed:.1f}s ({total_elapsed/60:.1f} minutes). Extracting results..."
+        f"Parallel execution complete in {total_elapsed:.1f}s ({total_elapsed/60:.1f} minutes)."
     )
 
-    # Extract results
-    extracted_results = extract_sensitivity_results(all_sims, use_parallel=False)
+    # Extract results from new simulations
+    print("Extracting results from new simulations...")
+    new_extracted_results = extract_sensitivity_results(new_sims, use_parallel=False)
 
-    # Save results
-    print(f"Saving results to {CST4_RESPONDER_RESULTS_FILE}...")
-    sc.saveobj(CST4_RESPONDER_RESULTS_FILE, extracted_results)
+    # Combine with baseline and 0% CST4 results from main analysis
+    print("Combining with baseline and 0% CST4 results from main analysis...")
+    all_extracted_results = baseline_results + lbp_80_12_results + new_extracted_results
+
+    # Save combined results
+    print(f"Saving combined results to {CST4_RESPONDER_RESULTS_FILE}...")
+    sc.saveobj(CST4_RESPONDER_RESULTS_FILE, all_extracted_results)
 
     print(f"CST4 responder sensitivity analysis complete!")
     print(f"Results saved to: {CST4_RESPONDER_RESULTS_FILE}")
