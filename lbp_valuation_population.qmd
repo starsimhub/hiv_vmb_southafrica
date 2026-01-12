@@ -110,10 +110,17 @@ plt.style.use('default')
 sns.set_palette("husl")
 
 # ============================================================================
-# OUTPUT FOLDER CONFIGURATION
+# DIRECTORY CONFIGURATION
 # ============================================================================
-# Set this to add a custom suffix to the output folder name
-# Example: "final_results" will create "results/20251215_final_results/"
+
+# RESULTS_DIR: Where to read input simulation results from
+# Set to a specific dated folder to analyze existing results
+# Example: "results/20251218" to read from that date's results
+RESULTS_DIR_NAME = "20260109"  # Leave empty to use OUTPUT_DIR, or specify like "20251218"
+
+# OUTPUT_DIR: Where to save new figures and analyses
+# Set a custom suffix to differentiate analysis runs
+# Example: "final" will create "results/20260107_final/"
 OUTPUT_FOLDER_SUFFIX = ""  # Leave empty for just date, or add custom text
 
 # Create output folder with date stamp
@@ -126,8 +133,17 @@ else:
 OUTPUT_DIR = Path("results") / output_folder_name
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-print(f"Output folder: {OUTPUT_DIR}")
-print(f"All figures and results will be saved to: {OUTPUT_DIR.absolute()}")
+# Set results directory (either same as OUTPUT_DIR or a specific dated folder)
+if RESULTS_DIR_NAME:
+    RESULTS_DIR = Path("results") / RESULTS_DIR_NAME
+    if not RESULTS_DIR.exists():
+        raise FileNotFoundError(f"Specified RESULTS_DIR does not exist: {RESULTS_DIR}")
+    print(f"Results directory (input): {RESULTS_DIR.absolute()}")
+else:
+    RESULTS_DIR = OUTPUT_DIR
+    print(f"Results directory (input): {RESULTS_DIR.absolute()} (same as output)")
+
+print(f"Output directory (figures/analysis): {OUTPUT_DIR.absolute()}")
 
 # ============================================================================
 
@@ -146,6 +162,61 @@ scenario_params.duration_std = 4
 scenario_params.duration_threshold = 12
 scenario_params.stability = 0.1
 scenario_params.intro_year = 2033
+```
+
+## Model Parameters
+
+This section documents the key calibrated parameters used in the simulation model.
+
+```{python}
+#| label: display-model-parameters
+#| echo: true
+#| code-fold: true
+#| code-summary: "Show code to display model parameters"
+
+# Import necessary modules for creating a test simulation
+import starsim as ss
+from model import make_sim_components
+
+# Create a test simulation with calibrated parameters to inspect parameters
+print("=" * 80)
+print("CALIBRATED MODEL PARAMETERS")
+print("=" * 80)
+
+# Create simulation components
+test_sim_args = make_sim_components(
+    n_agents=1000,  # Small number just for parameter inspection
+    start=1990,
+    stop=2050,  # Must be at least 2020 for HIV testing scaleup
+    verbose=0,
+    seed=0,
+    use_pathways=True,  # Use new pathway architecture
+    **calib_pars
+)
+
+# Create simulation and initialize (but don't run it)
+test_sim = ss.Sim(**test_sim_args)
+test_sim.init()  # Initialize to populate diseases, interventions, connectors
+
+print("\n### DISEASES ###")
+for name, disease in test_sim.diseases.items():
+    print(f"\n{name}:")
+    print(disease.pars)
+
+print("\n### CONNECTORS ###")
+# Connectors list contains connector objects
+for i, conn in enumerate(test_sim.connectors):
+    print(f"\nConnector {i} ({type(conn).__name__}):")
+    if hasattr(conn, 'pars'):
+        print(conn.pars)
+    else:
+        # Print the connector object directly
+        print(conn)
+
+print("\n### INTERVENTIONS ###")
+for name, intv in test_sim.interventions.items():
+    print(f"\n{name}:")
+    print(intv.pars)
 ```
 
 ```{python}
@@ -372,7 +443,7 @@ def extract_range(range_str):
 #| echo: false
 
 # Load pre-computed results from run_lbp_valuation_population.py
-RESULTS_FILE = OUTPUT_DIR / "lbp_population_valuation_results_uncertainty.obj"
+RESULTS_FILE = RESULTS_DIR / "lbp_population_valuation_results_uncertainty.obj"
 extracted_results = sc.loadobj(RESULTS_FILE)
 print(f"Loaded results from {RESULTS_FILE}")
 
@@ -450,7 +521,7 @@ print(f"Created {len(aggregated_sims)} aggregated scenarios from {len(sims)} ind
 #| echo: false
 
 # Load RCT (individual-level) results for BV recurrence analysis
-RCT_RESULTS_FILE = OUTPUT_DIR / "lbp_rct_valuation_results_uncertainty.obj"
+RCT_RESULTS_FILE = RESULTS_DIR / "lbp_rct_valuation_results_uncertainty.obj"
 extracted_results_rct = sc.loadobj(RCT_RESULTS_FILE)
 print(f"\nLoaded RCT results from {RCT_RESULTS_FILE}")
 
@@ -1252,7 +1323,7 @@ The baseline Nugent test positivity matrix (TPM) has 58% sensitivity for detecti
 #| echo: false
 
 # Load Nugent sensitivity RCT results
-RCT_SENSITIVITY_FILE = OUTPUT_DIR / "lbp_rct_valuation_results_uncertainty_nugent_sensitivity.obj"
+RCT_SENSITIVITY_FILE = RESULTS_DIR / "lbp_rct_valuation_results_uncertainty_nugent_sensitivity.obj"
 
 # Check if sensitivity results exist
 import os
@@ -3011,20 +3082,125 @@ else:
 
 ### HIV and PTB Reduction
 
+#### HIV Infections Averted and Reduction
+
 ```{python}
-#| label: fig-hiv-ptb-heatmap
-#| fig-cap: "HIV and PTB reduction across efficacy and duration combinations"
+#| label: fig-hiv-heatmap
+#| fig-cap: "HIV infections averted (absolute and %) across efficacy and duration combinations"
 #| fig-width: 16
 #| fig-height: 6
 
 # Prepare data for heatmap - only LBP scenarios (exclude baseline where Efficacy = 0)
 lbp_df = outcomes_df[outcomes_df['Efficacy (%)'] > 0].copy()
 
-# Create pivot tables for median values
+# Get baseline for calculating absolute numbers averted
+baseline = outcomes_df[outcomes_df['Efficacy (%)'] == 0].iloc[0]
+baseline_hiv_median = float(baseline['Total HIV Infections'].split(' ')[0].replace(',', ''))
+
+# Calculate HIV averted (baseline - LBP scenario)
+lbp_df['HIV Averted'] = lbp_df['Total HIV Infections'].apply(
+    lambda x: baseline_hiv_median - float(x.split(' ')[0].replace(',', ''))
+)
+
+# Create pivot tables
+hiv_averted_pivot = lbp_df.pivot(
+    index='Mean Duration (months)',
+    columns='Efficacy (%)',
+    values='HIV Averted'
+)
+
 hiv_reduction_pivot = lbp_df.pivot(
     index='Mean Duration (months)',
     columns='Efficacy (%)',
     values='HIV Reduction (%)'
+)
+
+# Create annotations for absolute numbers
+hiv_averted_annot = []
+for dur_idx, duration in enumerate(hiv_averted_pivot.index):
+    row_annot = []
+    for eff_idx, efficacy in enumerate(hiv_averted_pivot.columns):
+        row = lbp_df[(lbp_df['Mean Duration (months)'] == duration) &
+                     (lbp_df['Efficacy (%)'] == efficacy)].iloc[0]
+        median_val = row['HIV Averted']
+        # Extract range from Total HIV Infections string
+        total_hiv_str = row['Total HIV Infections']
+        if '(' in total_hiv_str:
+            range_str = total_hiv_str.split('(')[1].rstrip(')')
+            p5_str, p95_str = range_str.split(' - ')
+            baseline_p5 = baseline_hiv_median  # Using baseline median as approximation
+            baseline_p95 = baseline_hiv_median
+            averted_p5 = baseline_hiv_median - float(p95_str.replace(',', ''))
+            averted_p95 = baseline_hiv_median - float(p5_str.replace(',', ''))
+            annot_text = f"{int(median_val):,}\n({int(averted_p5):,}-{int(averted_p95):,})"
+        else:
+            annot_text = f"{int(median_val):,}"
+        row_annot.append(annot_text)
+    hiv_averted_annot.append(row_annot)
+
+# Create annotations for % reduction
+hiv_reduction_annot = []
+for dur_idx, duration in enumerate(hiv_reduction_pivot.index):
+    row_annot = []
+    for eff_idx, efficacy in enumerate(hiv_reduction_pivot.columns):
+        row = lbp_df[(lbp_df['Mean Duration (months)'] == duration) &
+                     (lbp_df['Efficacy (%)'] == efficacy)].iloc[0]
+        median_val = row['HIV Reduction (%)']
+        p5, p95 = extract_range(row['HIV Reduction [5th-95th]'])
+        if p5 is not None:
+            annot_text = f"{median_val:.1f}%\n({p5:.1f}-{p95:.1f})"
+        else:
+            annot_text = f"{median_val:.1f}%"
+        row_annot.append(annot_text)
+    hiv_reduction_annot.append(row_annot)
+
+# Create figure with two side-by-side heatmaps
+fig, axes = plt.subplots(1, 2, figsize=(16, 6))
+
+# HIV Averted (absolute numbers) heatmap
+ax = axes[0]
+sns.heatmap(hiv_averted_pivot, annot=hiv_averted_annot, fmt='', cmap='Blues', ax=ax,
+            cbar_kws={'label': 'HIV Infections Averted (absolute)', 'format': plt.matplotlib.ticker.FuncFormatter(lambda x, p: f'{int(x):,}')},
+            annot_kws={'fontsize': 9, 'fontweight': 'bold', 'color': 'black'})
+ax.set_title('HIV Infections Averted (2033-2050)\n[median (5th-95th)]', fontsize=14, fontweight='bold')
+ax.set_xlabel('LBP Efficacy (%)', fontsize=12, fontweight='bold')
+ax.set_ylabel('Mean Duration (months)', fontsize=12, fontweight='bold')
+
+# HIV Reduction (%) heatmap
+ax = axes[1]
+sns.heatmap(hiv_reduction_pivot, annot=hiv_reduction_annot, fmt='', cmap='RdYlGn', ax=ax,
+            cbar_kws={'label': '% Reduction in HIV Infections'},
+            annot_kws={'fontsize': 9, 'fontweight': 'bold', 'color': 'black'})
+ax.set_title('HIV Reduction (%)\n[median (5th-95th)]', fontsize=14, fontweight='bold')
+ax.set_xlabel('LBP Efficacy (%)', fontsize=12, fontweight='bold')
+ax.set_ylabel('Mean Duration (months)', fontsize=12, fontweight='bold')
+
+plt.tight_layout()
+plt.savefig(OUTPUT_DIR / 'lbp_population_valuation_hiv_heatmap.png', dpi=150, bbox_inches='tight')
+plt.show()
+```
+
+#### Preterm Births Averted and Reduction
+
+```{python}
+#| label: fig-ptb-heatmap
+#| fig-cap: "PTBs averted (absolute and %) across efficacy and duration combinations"
+#| fig-width: 16
+#| fig-height: 6
+
+# Get baseline PTB
+baseline_ptb_median = float(baseline['Total PTBs'].split(' ')[0].replace(',', ''))
+
+# Calculate PTB averted (baseline - LBP scenario)
+lbp_df['PTB Averted'] = lbp_df['Total PTBs'].apply(
+    lambda x: baseline_ptb_median - float(x.split(' ')[0].replace(',', ''))
+)
+
+# Create pivot tables
+ptb_averted_pivot = lbp_df.pivot(
+    index='Mean Duration (months)',
+    columns='Efficacy (%)',
+    values='PTB Averted'
 )
 
 ptb_reduction_pivot = lbp_df.pivot(
@@ -3033,65 +3209,66 @@ ptb_reduction_pivot = lbp_df.pivot(
     values='PTB Reduction (%)'
 )
 
-# Extract uncertainty ranges for annotations
-# Create annotation matrices with median (p25-p75) format
-hiv_annot = []
-for dur_idx, duration in enumerate(hiv_reduction_pivot.index):
+# Create annotations for absolute numbers
+ptb_averted_annot = []
+for dur_idx, duration in enumerate(ptb_averted_pivot.index):
     row_annot = []
-    for eff_idx, efficacy in enumerate(hiv_reduction_pivot.columns):
-        # Get the row from lbp_df
+    for eff_idx, efficacy in enumerate(ptb_averted_pivot.columns):
         row = lbp_df[(lbp_df['Mean Duration (months)'] == duration) &
                      (lbp_df['Efficacy (%)'] == efficacy)].iloc[0]
-        median_val = row['HIV Reduction (%)']
-        p25, p75 = extract_range(row['HIV Reduction [5th-95th]'])
-        if p25 is not None:
-            annot_text = f"{median_val:.1f}\n({p25:.1f}-{p75:.1f})"
+        median_val = row['PTB Averted']
+        # Extract range from Total PTBs string
+        total_ptb_str = row['Total PTBs']
+        if '(' in total_ptb_str:
+            range_str = total_ptb_str.split('(')[1].rstrip(')')
+            p5_str, p95_str = range_str.split(' - ')
+            averted_p5 = baseline_ptb_median - float(p95_str.replace(',', ''))
+            averted_p95 = baseline_ptb_median - float(p5_str.replace(',', ''))
+            annot_text = f"{int(median_val):,}\n({int(averted_p5):,}-{int(averted_p95):,})"
         else:
-            annot_text = f"{median_val:.1f}"
+            annot_text = f"{int(median_val):,}"
         row_annot.append(annot_text)
-    hiv_annot.append(row_annot)
+    ptb_averted_annot.append(row_annot)
 
-ptb_annot = []
+# Create annotations for % reduction
+ptb_reduction_annot = []
 for dur_idx, duration in enumerate(ptb_reduction_pivot.index):
     row_annot = []
     for eff_idx, efficacy in enumerate(ptb_reduction_pivot.columns):
-        # Get the row from lbp_df
         row = lbp_df[(lbp_df['Mean Duration (months)'] == duration) &
                      (lbp_df['Efficacy (%)'] == efficacy)].iloc[0]
         median_val = row['PTB Reduction (%)']
-        p25, p75 = extract_range(row['PTB Reduction [5th-95th]'])
-        if p25 is not None:
-            annot_text = f"{median_val:.1f}\n({p25:.1f}-{p75:.1f})"
+        p5, p95 = extract_range(row['PTB Reduction [5th-95th]'])
+        if p5 is not None:
+            annot_text = f"{median_val:.1f}%\n({p5:.1f}-{p95:.1f})"
         else:
-            annot_text = f"{median_val:.1f}"
+            annot_text = f"{median_val:.1f}%"
         row_annot.append(annot_text)
-    ptb_annot.append(row_annot)
+    ptb_reduction_annot.append(row_annot)
 
 # Create figure with two side-by-side heatmaps
 fig, axes = plt.subplots(1, 2, figsize=(16, 6))
 
-# HIV Reduction heatmap
+# PTB Averted (absolute numbers) heatmap
 ax = axes[0]
-sns.heatmap(hiv_reduction_pivot, annot=hiv_annot, fmt='', cmap='RdYlGn', ax=ax,
-            vmin=0, vmax=25,
-            cbar_kws={'label': 'HIV Reduction (%)'},
+sns.heatmap(ptb_averted_pivot, annot=ptb_averted_annot, fmt='', cmap='Blues', ax=ax,
+            cbar_kws={'label': 'PTBs Averted (absolute)', 'format': plt.matplotlib.ticker.FuncFormatter(lambda x, p: f'{int(x):,}')},
             annot_kws={'fontsize': 9, 'fontweight': 'bold', 'color': 'black'})
-ax.set_title('HIV Reduction (%) [median (5th-95th)]', fontsize=14, fontweight='bold')
+ax.set_title('Preterm Births Averted (2033-2050)\n[median (5th-95th)]', fontsize=14, fontweight='bold')
 ax.set_xlabel('LBP Efficacy (%)', fontsize=12, fontweight='bold')
 ax.set_ylabel('Mean Duration (months)', fontsize=12, fontweight='bold')
 
-# PTB Reduction heatmap
+# PTB Reduction (%) heatmap
 ax = axes[1]
-sns.heatmap(ptb_reduction_pivot, annot=ptb_annot, fmt='', cmap='RdYlGn', ax=ax,
-            vmin=0, vmax=25,
-            cbar_kws={'label': 'PTB Reduction (%)'},
+sns.heatmap(ptb_reduction_pivot, annot=ptb_reduction_annot, fmt='', cmap='RdYlGn', ax=ax,
+            cbar_kws={'label': '% Reduction in Preterm Births'},
             annot_kws={'fontsize': 9, 'fontweight': 'bold', 'color': 'black'})
-ax.set_title('PTB Reduction (%) [median (5th-95th)]', fontsize=14, fontweight='bold')
+ax.set_title('PTB Reduction (%)\n[median (5th-95th)]', fontsize=14, fontweight='bold')
 ax.set_xlabel('LBP Efficacy (%)', fontsize=12, fontweight='bold')
 ax.set_ylabel('Mean Duration (months)', fontsize=12, fontweight='bold')
 
 plt.tight_layout()
-plt.savefig(OUTPUT_DIR / 'lbp_population_valuation_hiv_ptb_heatmap.png', dpi=150, bbox_inches='tight')
+plt.savefig(OUTPUT_DIR / 'lbp_population_valuation_ptb_heatmap.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -4121,8 +4298,8 @@ display(nnt_display_df)
 #| fig-width: 14
 #| fig-height: 6
 
-# Create grouped bar chart with error bars
-fig, axes = plt.subplots(1, 2, figsize=(14, 6))
+# Create grouped bar chart with error bars (shared y-axes)
+fig, axes = plt.subplots(1, 2, figsize=(14, 6), sharey=True)
 
 # Color map for efficacy levels
 color_map = {50: '#d62728', 65: '#2ca02c', 80: '#1f77b4'}
@@ -4163,9 +4340,10 @@ ax.set_xticks(x_pos)
 ax.set_xticklabels(x_labels, rotation=0, ha='center', fontsize=9)
 ax.grid(axis='y', alpha=0.3)
 
-# # Add value labels on bars (median value)
-# for i, (x, v) in enumerate(zip(x_pos, values)):
-#     ax.text(x, v, f'{v:,.0f}', ha='center', va='bottom', fontsize=8)
+# Add value labels above error bars (median value)
+for i, (x, v, err_upper) in enumerate(zip(x_pos, values, errors_upper)):
+    ax.text(x, v + err_upper + max(values) * 0.02, f'{v:,.0f}',
+            ha='center', va='bottom', fontsize=8, fontweight='bold')
 
 # NNT for PTB
 ax = axes[1]
@@ -4194,9 +4372,10 @@ ax.set_xticks(x_pos)
 ax.set_xticklabels(x_labels, rotation=0, ha='center', fontsize=9)
 ax.grid(axis='y', alpha=0.3)
 
-# # Add value labels on bars (median value)
-# for i, (x, v) in enumerate(zip(x_pos, values)):
-#     ax.text(x, v, f'{v:,.0f}', ha='center', va='bottom', fontsize=8)
+# Add value labels above error bars (median value)
+for i, (x, v, err_upper) in enumerate(zip(x_pos, values, errors_upper)):
+    ax.text(x, v + err_upper + max(values) * 0.02, f'{v:,.0f}',
+            ha='center', va='bottom', fontsize=8, fontweight='bold')
 
 # Add efficacy legend
 from matplotlib.patches import Patch
@@ -4350,7 +4529,7 @@ This analysis examines how changing the relative stability of LBP-induced CST I 
 #| echo: false
 
 # Load pre-computed stability sensitivity results
-STABILITY_RESULTS_FILE = OUTPUT_DIR / "lbp_stability_sensitivity_results_uncertainty.obj"
+STABILITY_RESULTS_FILE = RESULTS_DIR / "lbp_stability_sensitivity_results_uncertainty.obj"
 stability_extracted_results = sc.loadobj(STABILITY_RESULTS_FILE)
 
 stability_sims = [SensitivitySimResult(r) for r in stability_extracted_results]
@@ -4576,7 +4755,7 @@ This analysis examines how delaying LBP introduction from 2033 (baseline) to 204
 #| echo: false
 
 # Load pre-computed intro year sensitivity results
-INTRO_YEAR_RESULTS_FILE = OUTPUT_DIR / "lbp_intro_year_sensitivity_results_uncertainty.obj"
+INTRO_YEAR_RESULTS_FILE = RESULTS_DIR / "lbp_intro_year_sensitivity_results_uncertainty.obj"
 print(f"\nLoading introduction year sensitivity results from: {INTRO_YEAR_RESULTS_FILE}")
 intro_year_extracted_results = sc.loadobj(INTRO_YEAR_RESULTS_FILE)
 print(f"Note: If tornado plot shows wrong direction for intro year, regenerate with:")
@@ -4688,7 +4867,7 @@ This analysis examines the impact of routine prenatal screening (all pregnant wo
 #| echo: false
 
 # Load pre-computed prenatal LBP sensitivity results
-PRENATAL_LBP_RESULTS_FILE = OUTPUT_DIR / "lbp_prenatal_no_bv_sensitivity_results_uncertainty.obj"
+PRENATAL_LBP_RESULTS_FILE = RESULTS_DIR / "lbp_prenatal_no_bv_sensitivity_results_uncertainty.obj"
 prenatal_lbp_extracted_results = sc.loadobj(PRENATAL_LBP_RESULTS_FILE)
 
 # Note: Prenatal LBP results use sensitivity extraction format (no detailed CST/symptomatic data)
@@ -4967,8 +5146,8 @@ The Number Needed to Treat (NNT) represents how many total treatments (MTZ + LBP
 #| fig-width: 14
 #| fig-height: 6
 
-# Create combined figure with 2 subplots for NNT
-fig, axes = plt.subplots(1, 2, figsize=(14, 6))
+# Create combined figure with 2 subplots for NNT (shared y-axes)
+fig, axes = plt.subplots(1, 2, figsize=(14, 6), sharey=True)
 
 # Create x-axis positions for grouped bars
 x = np.arange(len(comparison_df))
@@ -5009,13 +5188,13 @@ ax1.grid(True, alpha=0.3, axis='y')
 ax1.set_axisbelow(True)
 sc.SIticks(ax1)
 
-# # Add value labels on bars
-# for bars in [bars1, bars2]:
-#     for bar in bars:
-#         height = bar.get_height()
-#         ax1.text(bar.get_x() + bar.get_width()/2., height,
-#                  f'{int(height):,}',
-#                  ha='center', va='bottom', fontsize=7)
+# Add value labels above error bars
+for i, (bars, err_upper) in enumerate([(bars1, standard_nnt_hiv_err_upper), (bars2, prenatal_nnt_hiv_err_upper)]):
+    for j, bar in enumerate(bars):
+        height = bar.get_height()
+        ax1.text(bar.get_x() + bar.get_width()/2., height + err_upper.iloc[j],
+                 f'{int(height):,}',
+                 ha='center', va='bottom', fontsize=8, fontweight='bold')
 
 # Subplot 2: NNT for PTB
 ax2 = axes[1]
@@ -5038,13 +5217,13 @@ ax2.grid(True, alpha=0.3, axis='y')
 ax2.set_axisbelow(True)
 sc.SIticks(ax2)
 
-# # Add value labels on bars
-# for bars in [bars3, bars4]:
-#     for bar in bars:
-#         height = bar.get_height()
-#         ax2.text(bar.get_x() + bar.get_width()/2., height,
-#                  f'{int(height):,}',
-#                  ha='center', va='bottom', fontsize=7)
+# Add value labels above error bars
+for i, (bars, err_upper) in enumerate([(bars3, standard_nnt_ptb_err_upper), (bars4, prenatal_nnt_ptb_err_upper)]):
+    for j, bar in enumerate(bars):
+        height = bar.get_height()
+        ax2.text(bar.get_x() + bar.get_width()/2., height + err_upper.iloc[j],
+                 f'{int(height):,}',
+                 ha='center', va='bottom', fontsize=8, fontweight='bold')
 
 plt.suptitle('Number Needed to Treat: Standard vs Prenatal LBP (Lower is Better)',
              fontsize=13, fontweight='bold', y=1.02)
@@ -5105,7 +5284,7 @@ We compare four scenarios:
 #| echo: false
 
 # Load pre-computed improved MTZ sensitivity results
-IMPROVED_MTZ_RESULTS_FILE = OUTPUT_DIR / "lbp_improved_mtz_sensitivity_results_uncertainty.obj"
+IMPROVED_MTZ_RESULTS_FILE = RESULTS_DIR / "lbp_improved_mtz_sensitivity_results_uncertainty.obj"
 improved_mtz_extracted_results = sc.loadobj(IMPROVED_MTZ_RESULTS_FILE)
 
 # Reconstruct sims-like structure
@@ -5294,6 +5473,196 @@ for scenario in scenario_order[1:]:  # Skip first (baseline)
 
 ---
 
+## CST4 Responder Sensitivity Analysis
+
+This analysis explores how LBP efficacy changes when women with dysbiotic CST IV can respond to LBP treatment. In the baseline model, CST IV women have 0% probability of responding to LBP (establishing L. crispatus colonization). This sensitivity analysis tests CST IV responder rates of 25%, 50%, and 100%, while keeping CST I and CST III responder rates at 100%.
+
+**Rationale**: If LBP can establish L. crispatus even in women with dysbiotic vaginal microbiomes (CST IV), the intervention could have broader impact by helping women who don't fully respond to MTZ pre-treatment.
+
+```{python}
+#| label: load-cst4-responder-results
+#| echo: false
+
+# Load pre-computed CST4 responder sensitivity results
+CST4_RESPONDER_RESULTS_FILE = RESULTS_DIR / "lbp_cst4_responder_sensitivity_results_uncertainty.obj"
+
+try:
+    cst4_extracted_results = sc.loadobj(CST4_RESPONDER_RESULTS_FILE)
+    cst4_responder_sims = [SensitivitySimResult(r) for r in cst4_extracted_results]
+    has_cst4_results = True
+    print(f"Loaded {len(cst4_responder_sims)} CST4 responder sensitivity simulations")
+    print(f"Testing CST4 responder rates: 0% (baseline), 25%, 50%, 100%")
+except FileNotFoundError:
+    print(f"CST4 responder results not found at {CST4_RESPONDER_RESULTS_FILE}")
+    print("Run: python run_lbp_valuation_population.py --run-cst4-responder")
+    has_cst4_results = False
+```
+
+### HIV Infections and PTBs Averted: Impact of CST4 Responder Rate
+
+These plots show how the number of HIV infections and PTBs averted changes as we increase the probability that women with CST IV can respond to LBP treatment.
+
+```{python}
+#| label: fig-cst4-responder-impact
+#| echo: false
+#| fig-width: 14
+#| fig-height: 6
+
+if has_cst4_results:
+    # Define CST4 rates and their labels
+    cst4_rates = [0.0, 0.25, 0.5, 1.0]
+    cst4_labels = ['0% (Baseline)', '25%', '50%', '100%']
+
+    # Get baseline (No LBP) results
+    baseline_no_lbp = [s for s in cst4_responder_sims if s.label == "No LBP"]
+    print(f"Found {len(baseline_no_lbp)} baseline (No LBP) scenarios")
+
+    # Get LBP results for each CST4 rate based on label string
+    cst4_scenarios = {}
+    for rate, label in zip(cst4_rates, cst4_labels):
+        if rate == 0.0:
+            # Baseline CST4=0 scenarios: label is "Eff=80%, Mean Dur=12m" (no CST4 mention)
+            cst4_scenarios[label] = [s for s in cst4_responder_sims
+                                      if s.label == "Eff=80%, Mean Dur=12m"]
+        else:
+            # Other CST4 rates: label includes "CST4 Resp=XX%"
+            rate_pct = int(rate * 100)
+            target_label = f"Eff=80%, Mean Dur=12m, CST4 Resp={rate_pct}%"
+            cst4_scenarios[label] = [s for s in cst4_responder_sims
+                                      if s.label == target_label]
+        print(f"CST4 rate {label}: found {len(cst4_scenarios[label])} scenarios")
+
+    # Calculate cumulative outcomes from 2033-2050
+    year_idx = baseline_no_lbp[0].year_idx_intervention
+
+    # Get baseline values
+    baseline_hiv = [np.sum(s.new_hiv_infections[year_idx:]) for s in baseline_no_lbp]
+    baseline_ptb = [np.sum(s.new_ptbs[year_idx:]) for s in baseline_no_lbp]
+    baseline_hiv_median = np.median(baseline_hiv)
+    baseline_ptb_median = np.median(baseline_ptb)
+
+    # Calculate averted for each CST4 rate
+    data_list = []
+    for label in cst4_labels:
+        scenario_sims = cst4_scenarios[label]
+        for sim in scenario_sims:
+            hiv_total = np.sum(sim.new_hiv_infections[year_idx:])
+            ptb_total = np.sum(sim.new_ptbs[year_idx:])
+            seed = sim.meta.seed
+
+            # Get corresponding baseline for this seed
+            baseline_hiv_seed = baseline_hiv[seed]
+            baseline_ptb_seed = baseline_ptb[seed]
+
+            data_list.append({
+                'CST4 Responder Rate': label,
+                'HIV Averted': baseline_hiv_seed - hiv_total,
+                'PTBs Averted': baseline_ptb_seed - ptb_total,
+                'Seed': seed
+            })
+
+    df_cst4 = pd.DataFrame(data_list)
+
+    # Create figure
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
+
+    # Plot HIV averted
+    hiv_summary = df_cst4.groupby('CST4 Responder Rate')['HIV Averted'].agg([
+        ('median', 'median'),
+        ('p5', lambda x: np.percentile(x, 5)),
+        ('p95', lambda x: np.percentile(x, 95))
+    ]).reindex(cst4_labels)
+
+    x_pos = np.arange(len(cst4_labels))
+    ax1.bar(x_pos, hiv_summary['median'], color='#4472C4', alpha=0.7, label='Median')
+    ax1.errorbar(x_pos, hiv_summary['median'],
+                 yerr=[hiv_summary['median'] - hiv_summary['p5'],
+                       hiv_summary['p95'] - hiv_summary['median']],
+                 fmt='none', ecolor='black', capsize=5, capthick=2, alpha=0.7)
+
+    # Add value labels
+    for i, val in enumerate(hiv_summary['median']):
+        ax1.text(i, val + (hiv_summary['p95'].iloc[i] - hiv_summary['median'].iloc[i]) + 50,
+                 f'{int(val):,}', ha='center', va='bottom', fontsize=9, fontweight='bold')
+
+    ax1.set_xlabel('Percent of MTZ non-responders who respond to LBP', fontsize=11, fontweight='bold')
+    ax1.set_ylabel('HIV Infections Averted (2033-2050)', fontsize=11, fontweight='bold')
+    ax1.set_title('Impact of LBP response in MTZ Non-Responders on HIV Prevention', fontsize=12, fontweight='bold')
+    ax1.set_xticks(x_pos)
+    ax1.set_xticklabels(cst4_labels, fontsize=10)
+    ax1.yaxis.set_major_formatter(plt.matplotlib.ticker.FuncFormatter(lambda x, p: f'{int(x):,}'))
+    ax1.grid(axis='y', alpha=0.3)
+    ax1.axhline(y=0, color='black', linestyle='-', linewidth=0.8)
+
+    # Plot PTBs averted
+    ptb_summary = df_cst4.groupby('CST4 Responder Rate')['PTBs Averted'].agg([
+        ('median', 'median'),
+        ('p5', lambda x: np.percentile(x, 5)),
+        ('p95', lambda x: np.percentile(x, 95))
+    ]).reindex(cst4_labels)
+
+    ax2.bar(x_pos, ptb_summary['median'], color='#70AD47', alpha=0.7, label='Median')
+    ax2.errorbar(x_pos, ptb_summary['median'],
+                 yerr=[ptb_summary['median'] - ptb_summary['p5'],
+                       ptb_summary['p95'] - ptb_summary['median']],
+                 fmt='none', ecolor='black', capsize=5, capthick=2, alpha=0.7)
+
+    # Add value labels
+    for i, val in enumerate(ptb_summary['median']):
+        ax2.text(i, val + (ptb_summary['p95'].iloc[i] - ptb_summary['median'].iloc[i]) + 20,
+                 f'{int(val):,}', ha='center', va='bottom', fontsize=9, fontweight='bold')
+
+    ax2.set_xlabel('Percent of MTZ non-responders who respond to LBP', fontsize=11, fontweight='bold')
+    ax2.set_ylabel('PTBs Averted (2033-2050)', fontsize=11, fontweight='bold')
+    ax2.set_title('Impact of LBP response in MTZ Non-Responders on PTB Prevention', fontsize=12, fontweight='bold')
+    ax2.set_xticks(x_pos)
+    ax2.set_xticklabels(cst4_labels, fontsize=10)
+    ax2.yaxis.set_major_formatter(plt.matplotlib.ticker.FuncFormatter(lambda x, p: f'{int(x):,}'))
+    ax2.grid(axis='y', alpha=0.3)
+    ax2.axhline(y=0, color='black', linestyle='-', linewidth=0.8)
+
+    plt.tight_layout()
+    plt.savefig(OUTPUT_DIR / 'lbp_cst4_responder_impact.png', dpi=150, bbox_inches='tight')
+    plt.show()
+
+    # Print summary statistics
+    print("\n" + "="*80)
+    print("CST4 RESPONDER RATE SENSITIVITY SUMMARY")
+    print("="*80)
+    print("\nCumulative outcomes (2033-2050) compared to No LBP baseline:\n")
+
+    for label in cst4_labels:
+        subset = df_cst4[df_cst4['CST4 Responder Rate'] == label]
+        hiv_med = subset['HIV Averted'].median()
+        hiv_p5 = subset['HIV Averted'].quantile(0.05)
+        hiv_p95 = subset['HIV Averted'].quantile(0.95)
+        ptb_med = subset['PTBs Averted'].median()
+        ptb_p5 = subset['PTBs Averted'].quantile(0.05)
+        ptb_p95 = subset['PTBs Averted'].quantile(0.95)
+
+        print(f"{label}:")
+        print(f"  HIV averted: {int(hiv_med):>7,} ({int(hiv_p5):>7,} - {int(hiv_p95):>7,})")
+        print(f"  PTBs averted: {int(ptb_med):>6,} ({int(ptb_p5):>6,} - {int(ptb_p95):>6,})")
+
+else:
+    print("CST4 responder results not available. Skipping visualization.")
+```
+
+### Interpretation
+
+The CST4 responder sensitivity analysis reveals:
+
+1. **Baseline (0% CST IV response)**: Even without CST IV women responding, LBP shows substantial impact by helping CST I/III women maintain L. crispatus after MTZ treatment.
+
+2. **Increasing CST IV response**: As more women with dysbiotic microbiomes can establish L. crispatus, the intervention's impact grows. This suggests that:
+   - Developing LBP formulations that work in dysbiotic environments could significantly enhance efficacy
+   - Even modest improvements in CST IV response rates (25-50%) could provide meaningful additional benefit
+   - Maximum potential impact is achieved if LBP can work universally across all CST types
+
+3. **Clinical implications**: Current LBP candidates primarily target women with CST I/III profiles. R&D efforts to develop products effective in dysbiotic (CST IV) environments could expand the target population and increase public health impact.
+
+---
+
 ## Tornado Diagram: Combined Sensitivity Analysis
 
 This tornado diagram summarizes the impact of all sensitivity analyses. Each bar shows the change in health outcomes when varying a single parameter while keeping all others at their baseline values. The comparison is made between the sensitivity scenario and its matched baseline (same efficacy/duration).
@@ -5304,6 +5673,13 @@ This tornado diagram summarizes the impact of all sensitivity analyses. Each bar
 
 # Collect sensitivity data - each compared to its own matched baseline
 tornado_data = []
+
+# Debug: Check what's in sims
+print(f"\nDEBUG: Checking sims labels...")
+unique_sim_labels = set(s.label for s in sims)
+print(f"Unique labels in sims: {sorted(unique_sim_labels)}")
+no_lbp_count = len([s for s in sims if s.label == "No LBP"])
+print(f"Number of 'No LBP' scenarios in sims: {no_lbp_count}")
 
 # 1. Stability Sensitivity (1.0 vs 0.1 baseline)
 stability_efficacy_levels = [0.8]
@@ -5325,7 +5701,10 @@ for eff in stability_efficacy_levels:
             baseline_ptb_seeds = []
             stability_ptb_seeds = []
 
-            for i in range(min(len(baseline_matching), len(stability_matching), len(no_lbp))):
+            n_iterations = min(len(baseline_matching), len(stability_matching), len(no_lbp))
+            print(f"  Stability sensitivity: baseline={len(baseline_matching)}, stability={len(stability_matching)}, no_lbp={len(no_lbp)}, iterations={n_iterations}")
+
+            for i in range(n_iterations):
                 year_idx = baseline_matching[i].year_idx_intervention
                 year_idx_stab = stability_matching[i].year_idx_intervention
 
@@ -5341,6 +5720,11 @@ for eff in stability_efficacy_levels:
                 stability_hiv_seeds.append(no_lbp_hiv - stab_hiv)
                 baseline_ptb_seeds.append(no_lbp_ptb - baseline_ptb)
                 stability_ptb_seeds.append(no_lbp_ptb - stab_ptb)
+
+            # Only proceed if we actually collected data
+            if len(baseline_hiv_seeds) == 0:
+                print(f"  WARNING: No data collected for stability sensitivity, skipping...")
+                continue
 
             baseline_hiv_averted = np.percentile(baseline_hiv_seeds, 50)
             stability_hiv_averted = np.percentile(stability_hiv_seeds, 50)
@@ -6006,7 +6390,7 @@ if len(improved_mtz_scenario_raw) > 0 and len(improved_mtz_no_lbp_raw) > 0:
 nnt_consolidated_df = pd.DataFrame(nnt_consolidated_data)
 
 # Create figure with 2 subplots
-fig, axes = plt.subplots(1, 2, figsize=(14, 8))
+fig, axes = plt.subplots(1, 2, figsize=(14, 8), sharey=True)
 
 # Prepare data for plotting
 x_pos = np.arange(len(nnt_consolidated_df))
@@ -6034,7 +6418,7 @@ ax.set_axisbelow(True)
 # Add value labels on bars
 for i, (bar, val) in enumerate(zip(bars, hiv_medians)):
     ax.text(bar.get_x() + bar.get_width()/2, val + hiv_err_upper[i] + 5,
-            f'{val:.0f}',
+            f'{int(val):,}',
             ha='center', va='bottom', fontsize=10, fontweight='bold')
 
 # Format y-axis with commas
@@ -6062,7 +6446,7 @@ ax.set_axisbelow(True)
 # Add value labels on bars
 for i, (bar, val) in enumerate(zip(bars, ptb_medians)):
     ax.text(bar.get_x() + bar.get_width()/2, val + ptb_err_upper[i] + 2,
-            f'{val:.0f}',
+            f'{int(val):,}',
             ha='center', va='bottom', fontsize=10, fontweight='bold')
 
 # Format y-axis with commas
