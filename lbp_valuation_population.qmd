@@ -507,6 +507,8 @@ class SensitivitySimResult:
         self.yearvec = result_dict['yearvec']
         self.new_hiv_infections = result_dict['new_hiv_infections']
         self.new_ptbs = result_dict['new_ptbs']
+        self.lbp_treatments = result_dict.get('lbp_treatments', None)
+        self.mtz_treatments = result_dict.get('mtz_treatments', None)
 
 sims = [SimResult(r) for r in extracted_results]
 
@@ -5648,6 +5650,135 @@ else:
     print("CST4 responder results not available. Skipping visualization.")
 ```
 
+### Number Needed to Treat: CST4 Responder Rate Sensitivity
+
+This figure shows how the number needed to treat (NNT) changes across different CST4 responder rates.
+
+```{python}
+#| label: fig-cst4-responder-nnt
+#| echo: false
+#| fig-width: 14
+#| fig-height: 6
+
+if has_cst4_results:
+    # Calculate NNT for each CST4 rate
+    nnt_data_list = []
+
+    for label in cst4_labels:
+        scenario_sims = cst4_scenarios[label]
+        for sim in scenario_sims:
+            hiv_total = np.sum(sim.new_hiv_infections[year_idx:])
+            ptb_total = np.sum(sim.new_ptbs[year_idx:])
+
+            # Get treatments delivered (MTZ + LBP to match main analysis)
+            lbp_tx = np.sum(sim.lbp_treatments[year_idx:]) if sim.lbp_treatments is not None else 0
+            mtz_tx = np.sum(sim.mtz_treatments[year_idx:]) if sim.mtz_treatments is not None else 0
+            total_treatments = mtz_tx + lbp_tx
+
+            seed = sim.meta.seed
+
+            # Get corresponding baseline for this seed
+            baseline_hiv_seed = baseline_hiv[seed]
+            baseline_ptb_seed = baseline_ptb[seed]
+
+            hiv_averted = baseline_hiv_seed - hiv_total
+            ptb_averted = baseline_ptb_seed - ptb_total
+
+            # Calculate NNT (using total treatments to match main analysis)
+            nnt_hiv = total_treatments / hiv_averted if hiv_averted > 0 else np.nan
+            nnt_ptb = total_treatments / ptb_averted if ptb_averted > 0 else np.nan
+
+            nnt_data_list.append({
+                'CST4 Responder Rate': label,
+                'NNT HIV': nnt_hiv,
+                'NNT PTB': nnt_ptb,
+                'Seed': seed
+            })
+
+    df_nnt_cst4 = pd.DataFrame(nnt_data_list)
+
+    # Create figure
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
+
+    # Plot NNT for HIV
+    nnt_hiv_summary = df_nnt_cst4.groupby('CST4 Responder Rate')['NNT HIV'].agg([
+        ('median', 'median'),
+        ('p5', lambda x: np.percentile(x, 5)),
+        ('p95', lambda x: np.percentile(x, 95))
+    ]).reindex(cst4_labels)
+
+    x_pos = np.arange(len(cst4_labels))
+    ax1.bar(x_pos, nnt_hiv_summary['median'], color='#4472C4', alpha=0.7)
+    ax1.errorbar(x_pos, nnt_hiv_summary['median'],
+                 yerr=[nnt_hiv_summary['median'] - nnt_hiv_summary['p5'],
+                       nnt_hiv_summary['p95'] - nnt_hiv_summary['median']],
+                 fmt='none', ecolor='black', capsize=5, capthick=2, alpha=0.7)
+
+    # Add value labels
+    for i, val in enumerate(nnt_hiv_summary['median']):
+        ax1.text(i, val + (nnt_hiv_summary['p95'].iloc[i] - nnt_hiv_summary['median'].iloc[i]) + 3,
+                 f'{int(val):,}', ha='center', va='bottom', fontsize=9, fontweight='bold')
+
+    ax1.set_xlabel('Percent of MTZ non-responders who respond to LBP', fontsize=11, fontweight='bold')
+    ax1.set_ylabel('Number Needed to Treat', fontsize=11, fontweight='bold')
+    ax1.set_title('NNT to Prevent One HIV Infection', fontsize=12, fontweight='bold')
+    ax1.set_xticks(x_pos)
+    ax1.set_xticklabels(cst4_labels, fontsize=10)
+    ax1.yaxis.set_major_formatter(plt.matplotlib.ticker.FuncFormatter(lambda x, p: f'{int(x):,}'))
+    ax1.grid(axis='y', alpha=0.3)
+
+    # Plot NNT for PTB
+    nnt_ptb_summary = df_nnt_cst4.groupby('CST4 Responder Rate')['NNT PTB'].agg([
+        ('median', 'median'),
+        ('p5', lambda x: np.percentile(x, 5)),
+        ('p95', lambda x: np.percentile(x, 95))
+    ]).reindex(cst4_labels)
+
+    ax2.bar(x_pos, nnt_ptb_summary['median'], color='#70AD47', alpha=0.7)
+    ax2.errorbar(x_pos, nnt_ptb_summary['median'],
+                 yerr=[nnt_ptb_summary['median'] - nnt_ptb_summary['p5'],
+                       nnt_ptb_summary['p95'] - nnt_ptb_summary['median']],
+                 fmt='none', ecolor='black', capsize=5, capthick=2, alpha=0.7)
+
+    # Add value labels
+    for i, val in enumerate(nnt_ptb_summary['median']):
+        ax2.text(i, val + (nnt_ptb_summary['p95'].iloc[i] - nnt_ptb_summary['median'].iloc[i]) + 2,
+                 f'{int(val):,}', ha='center', va='bottom', fontsize=9, fontweight='bold')
+
+    ax2.set_xlabel('Percent of MTZ non-responders who respond to LBP', fontsize=11, fontweight='bold')
+    ax2.set_ylabel('Number Needed to Treat', fontsize=11, fontweight='bold')
+    ax2.set_title('NNT to Prevent One Preterm Birth', fontsize=12, fontweight='bold')
+    ax2.set_xticks(x_pos)
+    ax2.set_xticklabels(cst4_labels, fontsize=10)
+    ax2.yaxis.set_major_formatter(plt.matplotlib.ticker.FuncFormatter(lambda x, p: f'{int(x):,}'))
+    ax2.grid(axis='y', alpha=0.3)
+
+    plt.tight_layout()
+    plt.savefig(OUTPUT_DIR / 'lbp_cst4_responder_nnt.png', dpi=150, bbox_inches='tight')
+    plt.show()
+
+    # Print NNT summary
+    print("\n" + "="*80)
+    print("NNT BY CST4 RESPONDER RATE")
+    print("="*80)
+    print("\nNumber needed to treat (lower is better):\n")
+
+    for label in cst4_labels:
+        nnt_hiv_med = nnt_hiv_summary.loc[label, 'median']
+        nnt_hiv_p5 = nnt_hiv_summary.loc[label, 'p5']
+        nnt_hiv_p95 = nnt_hiv_summary.loc[label, 'p95']
+        nnt_ptb_med = nnt_ptb_summary.loc[label, 'median']
+        nnt_ptb_p5 = nnt_ptb_summary.loc[label, 'p5']
+        nnt_ptb_p95 = nnt_ptb_summary.loc[label, 'p95']
+
+        print(f"{label}:")
+        print(f"  NNT HIV: {int(nnt_hiv_med):>4,} ({int(nnt_hiv_p5):>4,} - {int(nnt_hiv_p95):>4,})")
+        print(f"  NNT PTB: {int(nnt_ptb_med):>4,} ({int(nnt_ptb_p5):>4,} - {int(nnt_ptb_p95):>4,})")
+
+else:
+    print("CST4 responder results not available. Skipping NNT visualization.")
+```
+
 ### Interpretation
 
 The CST4 responder sensitivity analysis reveals:
@@ -5985,6 +6116,88 @@ for eff, dur in improved_mtz_scenarios:
             'PTB_Impact_P95': ptb_impact_p95,
         })
 
+# 5. CST4 Responder Sensitivity (25%, 50%, 100% vs 0% baseline)
+if has_cst4_results:
+    cst4_rates = [0.0, 0.25, 0.5, 1.0]
+    cst4_labels = ['0%', '25%', '50%', '100%']
+    cst4_scenarios = {}
+
+    for rate, label in zip(cst4_rates, cst4_labels):
+        if rate == 0.0:
+            # Baseline CST4=0 scenarios: label is "Eff=80%, Mean Dur=12m" (no CST4 mention)
+            cst4_scenarios[label] = [s for s in cst4_responder_sims
+                                      if s.label == "Eff=80%, Mean Dur=12m"]
+        else:
+            # Other CST4 rates: label includes "CST4 Resp=XX%"
+            rate_pct = int(rate * 100)
+            target_label = f"Eff=80%, Mean Dur=12m, CST4 Resp={rate_pct}%"
+            cst4_scenarios[label] = [s for s in cst4_responder_sims
+                                      if s.label == target_label]
+
+    # Compare each CST4 rate against the 0% baseline
+    baseline_cst4 = cst4_scenarios['0%']
+
+    for label in ['25%', '50%', '100%']:
+        sensitivity_cst4 = cst4_scenarios[label]
+
+        if len(baseline_cst4) > 0 and len(sensitivity_cst4) > 0:
+            no_lbp = [r for r in sims if r.label == "No LBP"]
+            baseline_hiv_seeds = []
+            sensitivity_hiv_seeds = []
+            baseline_ptb_seeds = []
+            sensitivity_ptb_seeds = []
+
+            n_iterations = min(len(baseline_cst4), len(sensitivity_cst4), len(no_lbp))
+
+            for i in range(n_iterations):
+                year_idx = baseline_cst4[i].year_idx_intervention
+
+                no_lbp_hiv = np.sum(no_lbp[i].results.new_hiv_infections[year_idx:])
+                baseline_hiv = np.sum(baseline_cst4[i].new_hiv_infections[year_idx:])
+                sensitivity_hiv = np.sum(sensitivity_cst4[i].new_hiv_infections[year_idx:])
+
+                no_lbp_ptb = np.sum(no_lbp[i].results.new_ptbs[year_idx:])
+                baseline_ptb = np.sum(baseline_cst4[i].new_ptbs[year_idx:])
+                sensitivity_ptb = np.sum(sensitivity_cst4[i].new_ptbs[year_idx:])
+
+                baseline_hiv_seeds.append(no_lbp_hiv - baseline_hiv)
+                sensitivity_hiv_seeds.append(no_lbp_hiv - sensitivity_hiv)
+                baseline_ptb_seeds.append(no_lbp_ptb - baseline_ptb)
+                sensitivity_ptb_seeds.append(no_lbp_ptb - sensitivity_ptb)
+
+            if len(baseline_hiv_seeds) > 0:
+                baseline_hiv_averted = np.percentile(baseline_hiv_seeds, 50)
+                sensitivity_hiv_averted = np.percentile(sensitivity_hiv_seeds, 50)
+                baseline_ptb_averted = np.percentile(baseline_ptb_seeds, 50)
+                sensitivity_ptb_averted = np.percentile(sensitivity_ptb_seeds, 50)
+
+                # Calculate impact for each seed to get uncertainty
+                hiv_impact_seeds = np.array(sensitivity_hiv_seeds) - np.array(baseline_hiv_seeds)
+                ptb_impact_seeds = np.array(sensitivity_ptb_seeds) - np.array(baseline_ptb_seeds)
+
+                # Get 5th and 95th percentiles for error bars
+                hiv_impact_p5 = np.percentile(hiv_impact_seeds, 5)
+                hiv_impact_p95 = np.percentile(hiv_impact_seeds, 95)
+                ptb_impact_p5 = np.percentile(ptb_impact_seeds, 5)
+                ptb_impact_p95 = np.percentile(ptb_impact_seeds, 95)
+
+                tornado_data.append({
+                    'Parameter': 'CST4 Responder Rate',
+                    'Scenario': '80% eff, 12m dur',
+                    'Baseline_Value': '0%',
+                    'Sensitivity_Value': f'{label}',
+                    'HIV_Baseline': baseline_hiv_averted,
+                    'HIV_Sensitivity': sensitivity_hiv_averted,
+                    'HIV_Impact': sensitivity_hiv_averted - baseline_hiv_averted,
+                    'HIV_Impact_P5': hiv_impact_p5,
+                    'HIV_Impact_P95': hiv_impact_p95,
+                    'PTB_Baseline': baseline_ptb_averted,
+                    'PTB_Sensitivity': sensitivity_ptb_averted,
+                    'PTB_Impact': sensitivity_ptb_averted - baseline_ptb_averted,
+                    'PTB_Impact_P5': ptb_impact_p5,
+                    'PTB_Impact_P95': ptb_impact_p95,
+                })
+
 tornado_df = pd.DataFrame(tornado_data)
 ```
 
@@ -6000,7 +6213,8 @@ param_order = {
     'Stability': 1,
     'Prenatal LBP Access': 2,
     'Introduction Year': 3,
-    'Improved MTZ': 4
+    'Improved MTZ': 4,
+    'CST4 Responder Rate': 5
 }
 
 # Add sort key based on parameter type and scenario
@@ -6385,6 +6599,66 @@ if len(improved_mtz_scenario_raw) > 0 and len(improved_mtz_no_lbp_raw) > 0:
             'NNT_PTB_P5': np.percentile(nnt_ptb_seeds, 5),
             'NNT_PTB_P95': np.percentile(nnt_ptb_seeds, 95),
         })
+
+# 6. CST4 Responder Sensitivity (25%, 50%, 100%)
+if has_cst4_results:
+    cst4_rates = [0.0, 0.25, 0.5, 1.0]
+    cst4_labels = ['0%', '25%', '50%', '100%']
+    cst4_scenarios = {}
+
+    for rate, label in zip(cst4_rates, cst4_labels):
+        if rate == 0.0:
+            # Baseline CST4=0 scenarios: label is "Eff=80%, Mean Dur=12m" (no CST4 mention)
+            cst4_scenarios[label] = [s for s in cst4_responder_sims
+                                      if s.label == "Eff=80%, Mean Dur=12m"]
+        else:
+            # Other CST4 rates: label includes "CST4 Resp=XX%"
+            rate_pct = int(rate * 100)
+            target_label = f"Eff=80%, Mean Dur=12m, CST4 Resp={rate_pct}%"
+            cst4_scenarios[label] = [s for s in cst4_responder_sims
+                                      if s.label == target_label]
+
+    # Add 25%, 50%, and 100% to consolidated NNT (skip 0% as it's the baseline)
+    for label in ['25%', '50%', '100%']:
+        scenario_sims = cst4_scenarios[label]
+        if len(scenario_sims) > 0 and len(baseline_results_raw) > 0:
+            nnt_hiv_seeds = []
+            nnt_ptb_seeds = []
+
+            for seed in range(N_SEEDS):
+                cst4_seed = [s for s in scenario_sims if s.meta.seed == seed]
+                no_lbp_seed = [r for r in baseline_results_raw if r['metadata']['seed'] == seed]
+
+                if len(cst4_seed) > 0 and len(no_lbp_seed) > 0:
+                    cst4_sim = cst4_seed[0]
+                    no_lbp_r = no_lbp_seed[0]
+
+                    # Calculate averted outcomes
+                    hiv_averted = (np.sum(no_lbp_r['new_hiv_infections'][year_2033_idx:year_2050_idx+1]) -
+                                  np.sum(cst4_sim.new_hiv_infections[year_2033_idx:year_2050_idx+1]))
+                    ptb_averted = (np.sum(no_lbp_r['new_ptbs'][year_2033_idx:year_2050_idx+1]) -
+                                  np.sum(cst4_sim.new_ptbs[year_2033_idx:year_2050_idx+1]))
+
+                    # Total treatments (MTZ + LBP)
+                    lbp_tx = np.sum(cst4_sim.lbp_treatments[year_2033_idx:year_2050_idx+1]) if cst4_sim.lbp_treatments is not None else 0
+                    mtz_tx = np.sum(cst4_sim.mtz_treatments[year_2033_idx:year_2050_idx+1]) if cst4_sim.mtz_treatments is not None else 0
+                    total_treatments = mtz_tx + lbp_tx
+
+                    if hiv_averted > 0:
+                        nnt_hiv_seeds.append(total_treatments / hiv_averted)
+                    if ptb_averted > 0:
+                        nnt_ptb_seeds.append(total_treatments / ptb_averted)
+
+            if len(nnt_hiv_seeds) > 0:
+                nnt_consolidated_data.append({
+                    'Scenario': f'CST4 Response {label}\n(MTZ non-responders)',
+                    'NNT_HIV_Median': np.percentile(nnt_hiv_seeds, 50),
+                    'NNT_HIV_P5': np.percentile(nnt_hiv_seeds, 5),
+                    'NNT_HIV_P95': np.percentile(nnt_hiv_seeds, 95),
+                    'NNT_PTB_Median': np.percentile(nnt_ptb_seeds, 50),
+                    'NNT_PTB_P5': np.percentile(nnt_ptb_seeds, 5),
+                    'NNT_PTB_P95': np.percentile(nnt_ptb_seeds, 95),
+                })
 
 # Create DataFrame
 nnt_consolidated_df = pd.DataFrame(nnt_consolidated_data)
