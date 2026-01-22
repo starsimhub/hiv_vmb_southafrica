@@ -344,7 +344,10 @@ def create_lbp_valuation_sims(
 
             lbp_pars = sc.objdict(
                 start_year=intro_year,
-                p_seek_care=ss.bernoulli(p=1.0),
+                p_seek_care=ss.bernoulli(p=0.0),  # Initialize at 0, will scale up over 3 years
+                scaleup_duration=3,  # 3-year linear scale-up
+                scaleup_start_year=intro_year,  # Start scale-up at intro year
+                scaleup_max_coverage=1.0,  # Maximum coverage after scale-up
                 tx_effectiveness={
                     "durable_cst1": 1.0,  # Keep default for CST1
                     "durable_cst3": efficacy,  # Variable efficacy for CST3
@@ -399,7 +402,10 @@ def create_lbp_valuation_sims(
 
                 lbp_prenatal_pars = sc.objdict(
                     start_year=intro_year,
-                    p_seek_care=ss.bernoulli(p=1.0),
+                    p_seek_care=ss.bernoulli(p=0.0),  # Initialize at 0, will scale up over 3 years
+                    scaleup_duration=3,  # 3-year linear scale-up
+                    scaleup_start_year=intro_year,  # Start scale-up at intro year
+                    scaleup_max_coverage=1.0,  # Maximum coverage after scale-up
                     tx_effectiveness={
                         "durable_cst1": 1.0,  # Keep default for CST1
                         "durable_cst3": efficacy,  # Variable efficacy for CST3
