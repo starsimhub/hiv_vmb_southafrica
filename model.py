@@ -79,6 +79,7 @@ def make_sim_components(
     connector_pars=None,
     use_pathways=False,
     routine_prenatal_start_year=None,
+    p_non_bv_vds=0.2,
 ):
 
     total_pop = {
@@ -147,6 +148,7 @@ def make_sim_components(
         year_end=stop,
         use_pathways=use_pathways,
         routine_prenatal_start_year=routine_prenatal_start_year,
+        p_non_bv_vds=p_non_bv_vds,
     )
 
     analyzers = [calibresults()]

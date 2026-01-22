@@ -79,7 +79,7 @@ scenario_params.duration_levels = [6, 12, 18]
 scenario_params.duration_std = 4
 scenario_params.duration_threshold = 12
 scenario_params.stability = 0.1
-scenario_params.intro_year = 2033
+scenario_params.intro_year = 2035
 
 # Sensitivity analysis parameters
 sensitivity_params = sc.objdict()
@@ -127,6 +127,9 @@ IMPROVED_MTZ_RESULTS_FILE = (
 CST4_RESPONDER_RESULTS_FILE = (
     OUTPUT_DIR / "lbp_cst4_responder_sensitivity_results_uncertainty.obj"
 )
+NON_BV_VDS_RESULTS_FILE = (
+    OUTPUT_DIR / "lbp_non_bv_vds_sensitivity_results_uncertainty.obj"
+)
 
 # ============================================================================
 # SIMULATION CREATION FUNCTIONS
@@ -141,6 +144,7 @@ def create_lbp_valuation_sims(
     responder_mode="dynamic",
     improved_mtz_responder_cst3=None,
     lbp_responder_cst4=None,
+    p_non_bv_vds=0.2,
     seed_list=None,
 ):
     """Create LBP valuation simulations with CarePathway framework.
@@ -155,6 +159,7 @@ def create_lbp_valuation_sims(
         responder_mode: 'static' or 'dynamic' (default: 'dynamic') - controls how responder status is updated
         improved_mtz_responder_cst3: If provided, overrides the MTZ responder rate for durable_cst3 agents
         lbp_responder_cst4: If provided, sets the LBP responder rate for CST4 agents (default: 0.0)
+        p_non_bv_vds: Prevalence of non-BV vaginal discharge symptoms (default: 0.2 = 20%)
         seed_list: List of random seeds to run (default: SEED_LIST global variable)
     """
     if seed_list is None:
@@ -185,6 +190,7 @@ def create_lbp_valuation_sims(
             stop=2050,
             use_pathways=True,  # Use CarePathway framework
             routine_prenatal_start_year=routine_prenatal_start,
+            p_non_bv_vds=p_non_bv_vds,
             **calib_pars_seed,
         )
 
@@ -268,6 +274,7 @@ def create_lbp_valuation_sims(
                 stop=2050,
                 use_pathways=True,
                 routine_prenatal_start_year=routine_prenatal_start,
+                p_non_bv_vds=p_non_bv_vds,
                 **calib_pars_seed,
             )
 
@@ -344,8 +351,8 @@ def create_lbp_valuation_sims(
 
             lbp_pars = sc.objdict(
                 start_year=intro_year,
-                p_seek_care=ss.bernoulli(p=0.0),  # Initialize at 0, will scale up over 3 years
-                scaleup_duration=3,  # 3-year linear scale-up
+                p_seek_care=ss.bernoulli(p=0.0),  # Initialize at 0, will scale up over 5 years
+                scaleup_duration=5,  # 5-year linear scale-up
                 scaleup_start_year=intro_year,  # Start scale-up at intro year
                 scaleup_max_coverage=1.0,  # Maximum coverage after scale-up
                 tx_effectiveness={
@@ -402,8 +409,8 @@ def create_lbp_valuation_sims(
 
                 lbp_prenatal_pars = sc.objdict(
                     start_year=intro_year,
-                    p_seek_care=ss.bernoulli(p=0.0),  # Initialize at 0, will scale up over 3 years
-                    scaleup_duration=3,  # 3-year linear scale-up
+                    p_seek_care=ss.bernoulli(p=0.0),  # Initialize at 0, will scale up over 5 years
+                    scaleup_duration=5,  # 5-year linear scale-up
                     scaleup_start_year=intro_year,  # Start scale-up at intro year
                     scaleup_max_coverage=1.0,  # Maximum coverage after scale-up
                     tx_effectiveness={
@@ -706,7 +713,7 @@ def create_stability_scenarios():
 def create_intro_year_scenarios():
     """Create introduction year sensitivity scenarios (80% efficacy, 12-month duration)."""
     return [
-        create_sensitivity_scenario(intro_year=2033),
+        create_sensitivity_scenario(intro_year=2035),
         create_sensitivity_scenario(intro_year=2040),
     ]
 
@@ -729,6 +736,12 @@ def create_cst4_responder_scenarios():
         create_sensitivity_scenario(),
         create_sensitivity_scenario(),
     ]
+
+
+def create_non_bv_vds_scenarios():
+    """Create non-BV VDS sensitivity scenarios (80% efficacy, 12-month duration, varying VDS prevalence)."""
+    # Test VDS prevalence of 10%, 20%, 30% (default is 20%)
+    return [create_sensitivity_scenario()]
 
 
 # ============================================================================
@@ -1098,6 +1111,140 @@ def run_cst4_responder_sensitivity(force=False):
     print(f"Results saved to: {CST4_RESPONDER_RESULTS_FILE}")
 
 
+def run_non_bv_vds_sensitivity(force=False):
+    """Run non-BV VDS sensitivity analysis (varying VDS prevalence: 10%, 20%, 30%).
+
+    Note: This analysis reuses the baseline from the main analysis to ensure consistency.
+    The 20% VDS prevalence scenario is also reused from the main analysis.
+    """
+    if not force and os.path.exists(NON_BV_VDS_RESULTS_FILE):
+        print(f"Non-BV VDS results already exist at {NON_BV_VDS_RESULTS_FILE}")
+        print("Use --force to rerun.")
+        return
+
+    print("\n" + "=" * 80)
+    print("RUNNING NON-BV VDS SENSITIVITY ANALYSIS")
+    print("=" * 80)
+
+    # Check if main analysis results exist (we need the baseline and 20% VDS)
+    if not os.path.exists(RESULTS_FILE):
+        print(f"\nERROR: Main analysis results not found at {RESULTS_FILE}")
+        print(
+            "Please run the main analysis first: python run_lbp_valuation_population.py --run-main"
+        )
+        return
+
+    # Load baseline and 80% efficacy, 12m scenario from main analysis
+    print(f"\nLoading baseline and 20% VDS from main analysis: {RESULTS_FILE}")
+    main_results = sc.loadobj(RESULTS_FILE)
+
+    # Extract baseline (No LBP) and the 80% efficacy, 12m scenario (which has 20% VDS)
+    baseline_results_full = [r for r in main_results if r["metadata"]["efficacy"] == 0]
+    lbp_80_12_results_full = [
+        r
+        for r in main_results
+        if r["metadata"]["efficacy"] == 0.8 and r["metadata"]["duration"] == 12
+    ]
+
+    print(f"Found {len(baseline_results_full)} baseline simulations (No LBP)")
+    print(
+        f"Found {len(lbp_80_12_results_full)} LBP simulations (80% efficacy, 12m duration, 20% VDS)"
+    )
+
+    if len(baseline_results_full) != N_SEEDS:
+        print(
+            f"WARNING: Expected {N_SEEDS} baseline simulations, found {len(baseline_results_full)}"
+        )
+    if len(lbp_80_12_results_full) != N_SEEDS:
+        print(
+            f"WARNING: Expected {N_SEEDS} LBP simulations, found {len(lbp_80_12_results_full)}"
+        )
+
+    # Convert full results to sensitivity format
+    print("Converting full results to sensitivity format...")
+    baseline_results = [
+        _convert_full_result_to_sensitivity(r) for r in baseline_results_full
+    ]
+    lbp_20pct_vds_results = [
+        _convert_full_result_to_sensitivity(r) for r in lbp_80_12_results_full
+    ]
+
+    # VDS prevalence rates to test (10% and 30% - we already have 20% from main)
+    vds_rates = [0.10, 0.30]
+
+    print(f"\nTesting VDS prevalence rates: {vds_rates}")
+    print(
+        f"Creating {len(vds_rates)} scenarios × {N_SEEDS} seeds = {len(vds_rates)*N_SEEDS} NEW simulations"
+    )
+    print(
+        f"Plus reusing {len(baseline_results) + len(lbp_20pct_vds_results)} simulations from main analysis"
+    )
+
+    # Create sims for 10% and 30% VDS
+    new_sims = sc.autolist()
+    for vds_rate in vds_rates:
+        scenarios = [create_sensitivity_scenario()]
+        sims = create_lbp_valuation_sims(
+            calib_pars,
+            scenarios,
+            n_agents=100e3,
+            p_non_bv_vds=vds_rate,
+            seed_list=SEED_LIST,
+        )
+        # Update sim labels to indicate VDS rate
+        for sim in sims:
+            if sim.label != "No LBP":
+                sim.label = f"{sim.label}, VDS={int(vds_rate*100)}%"
+            sim.meta.p_non_bv_vds = vds_rate
+        new_sims.extend(sims)
+
+    print(f"\nCreated {len(new_sims)} new simulations for VDS rates 10% and 30%")
+    print(f"Running new simulations in parallel...")
+
+    # Run in batches
+    total_batches = (len(new_sims) - 1) // BATCH_SIZE + 1
+    total_start_time = time.time()
+
+    for i in range(0, len(new_sims), BATCH_SIZE):
+        batch = new_sims[i : i + BATCH_SIZE]
+        batch_num = i // BATCH_SIZE + 1
+        print(
+            f"  Processing batch {batch_num}/{total_batches} ({len(batch)} simulations)...",
+            end=" ",
+            flush=True,
+        )
+
+        batch_start_time = time.time()
+        ss.parallel(batch)
+        batch_elapsed = time.time() - batch_start_time
+
+        print(
+            f"completed in {batch_elapsed:.1f}s ({batch_elapsed/len(batch):.1f}s per sim)"
+        )
+
+    total_elapsed = time.time() - total_start_time
+    print(
+        f"Parallel execution complete in {total_elapsed:.1f}s ({total_elapsed/60:.1f} minutes)."
+    )
+
+    # Extract results from new simulations
+    print("Extracting results from new simulations...")
+    new_extracted_results = extract_sensitivity_results(new_sims, use_parallel=False)
+
+    # Combine with baseline and 20% VDS results from main analysis
+    print("Combining with baseline and 20% VDS results from main analysis...")
+    all_extracted_results = (
+        baseline_results + lbp_20pct_vds_results + new_extracted_results
+    )
+
+    # Save combined results
+    print(f"Saving combined results to {NON_BV_VDS_RESULTS_FILE}...")
+    sc.saveobj(NON_BV_VDS_RESULTS_FILE, all_extracted_results)
+
+    print(f"Non-BV VDS sensitivity analysis complete!")
+    print(f"Results saved to: {NON_BV_VDS_RESULTS_FILE}")
+
+
 # ============================================================================
 # COMMAND LINE INTERFACE
 # ============================================================================
@@ -1160,6 +1307,11 @@ Examples:
         help="Run CST4 responder sensitivity analysis",
     )
     parser.add_argument(
+        "--run-non-bv-vds",
+        action="store_true",
+        help="Run non-BV VDS sensitivity analysis",
+    )
+    parser.add_argument(
         "--force", action="store_true", help="Force rerun even if results exist"
     )
     parser.add_argument(
@@ -1185,6 +1337,7 @@ Examples:
         or args.run_prenatal_lbp
         or args.run_improved_mtz
         or args.run_cst4_responder
+        or args.run_non_bv_vds
     ):
         parser.print_help()
         return
@@ -1217,6 +1370,9 @@ Examples:
 
     if args.run_all or args.run_cst4_responder:
         run_cst4_responder_sensitivity(force=args.force)
+
+    if args.run_all or args.run_non_bv_vds:
+        run_non_bv_vds_sensitivity(force=args.force)
 
     print("\n" + "=" * 80)
     print("ALL REQUESTED ANALYSES COMPLETE")

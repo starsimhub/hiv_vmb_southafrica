@@ -108,6 +108,7 @@ def make_intvs(
     year_end=2050,
     use_pathways=False,
     routine_prenatal_start_year=None,
+    p_non_bv_vds=0.2,
 ):
     """
     Create interventions for the simulation.
@@ -117,6 +118,8 @@ def make_intvs(
                      If False, use legacy direct eligibility (backward compatible).
         routine_prenatal_start_year: If set, pregnancy_screening switches from symptomatic-only
                                      to routine (all pregnant) screening starting this year.
+        p_non_bv_vds: Prevalence of non-BV vaginal discharge symptoms in women 15-49.
+                     These women will also be eligible for symptomatic screening.
     """
     hiv = hiv_intvs(time_units=time_units, year_end=year_end)
 
@@ -129,11 +132,13 @@ def make_intvs(
         # =====================================================================
         # Symptomatic screening pathway (7.5% seek care)
         # These women get IMMEDIATE treatment (no nugent test)
+        # Includes both BV symptomatic women AND women with non-BV VDS
         symptomatic_pathway = CarePathway(
             name="symptomatic_screening",
             pars=dict(
                 p_seek_care=ss.bernoulli(p=0.075),
                 start_year=0,
+                p_non_bv_vds=p_non_bv_vds,  # Add non-BV VDS prevalence
             ),
             eligibility=lambda sim: (sim.diseases.bv.symptomatic == True).uids,
             **time_units,
@@ -301,6 +306,9 @@ class CarePathway(ss.Intervention):
             start_year=0,
             stop_year=None,
             p_seek_care=ss.bernoulli(p=0.075),  # Probability of seeking care
+            p_non_bv_vds=0.0,  # Prevalence of non-BV vaginal discharge symptoms (VDS) in women 15-49
+            non_bv_vds_min_age=15,  # Minimum age for non-BV VDS eligibility
+            non_bv_vds_max_age=50,  # Maximum age for non-BV VDS eligibility (exclusive)
         )
         self.update_pars(pars, **kwargs)
 
@@ -309,6 +317,9 @@ class CarePathway(ss.Intervention):
 
         # Track which agents sought care at this timestep
         self.seeking_care = ss.uids()  # Reset each timestep
+
+        # Create distribution for non-BV VDS sampling
+        self.p_non_bv_vds_dist = ss.bernoulli(p=self.pars.p_non_bv_vds)
 
     def init_results(self):
         super().init_results()
@@ -336,9 +347,26 @@ class CarePathway(ss.Intervention):
         """Determine which agents are eligible for this care pathway"""
         if self.eligibility is None:
             # Default: symptomatic BV
-            return (self.sim.diseases.bv.symptomatic == True).uids
+            eligible = (self.sim.diseases.bv.symptomatic == True).uids
         else:
-            return self.eligibility(self.sim)
+            eligible = self.eligibility(self.sim)
+
+        # Add non-BV VDS if enabled
+        if self.pars.p_non_bv_vds > 0:
+            # Get reproductive age women
+            female = self.sim.people.female.uids
+            age = self.sim.people.age[female]
+            reproductive_age = female[
+                (age >= self.pars.non_bv_vds_min_age) & (age < self.pars.non_bv_vds_max_age)
+            ]
+
+            # Sample from reproductive age women to represent non-BV VDS
+            non_bv_vds = self.p_non_bv_vds_dist.filter(reproductive_age)
+
+            # Combine BV symptomatic and non-BV VDS
+            eligible = eligible.union(non_bv_vds)
+
+        return eligible
 
     def step(self):
         """Identify agents seeking care through this pathway"""
