@@ -69,7 +69,7 @@ print(f"Detected {CPU_COUNT} CPUs, using batch size: {BATCH_SIZE}")
 calib_pars = sc.loadobj("results/calib_pars_oct6.obj")
 
 # Uncertainty quantification parameters
-N_SEEDS = 10  # Number of random seeds for uncertainty quantification
+N_SEEDS = 25  # Number of random seeds for uncertainty quantification
 SEED_LIST = list(range(N_SEEDS))  # Seeds 0-49 for full analysis
 
 # Define the parameter space for LBP valuation scenarios
@@ -351,7 +351,9 @@ def create_lbp_valuation_sims(
 
             lbp_pars = sc.objdict(
                 start_year=intro_year,
-                p_seek_care=ss.bernoulli(p=0.0),  # Initialize at 0, will scale up over 5 years
+                p_seek_care=ss.bernoulli(
+                    p=0.0
+                ),  # Initialize at 0, will scale up over 5 years
                 scaleup_duration=5,  # 5-year linear scale-up
                 scaleup_start_year=intro_year,  # Start scale-up at intro year
                 scaleup_max_coverage=1.0,  # Maximum coverage after scale-up
@@ -409,7 +411,9 @@ def create_lbp_valuation_sims(
 
                 lbp_prenatal_pars = sc.objdict(
                     start_year=intro_year,
-                    p_seek_care=ss.bernoulli(p=0.0),  # Initialize at 0, will scale up over 5 years
+                    p_seek_care=ss.bernoulli(
+                        p=0.0
+                    ),  # Initialize at 0, will scale up over 5 years
                     scaleup_duration=5,  # 5-year linear scale-up
                     scaleup_start_year=intro_year,  # Start scale-up at intro year
                     scaleup_max_coverage=1.0,  # Maximum coverage after scale-up
