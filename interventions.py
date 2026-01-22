@@ -843,6 +843,9 @@ class lbp_treatment(ss.Intervention):
             p_seek_care=ss.bernoulli(
                 p=0.9
             ),  # Percentage of eligible women (just got MTZ) who get LBP
+            scaleup_duration=0,  # Duration of linear scale-up in years (0 = no scale-up)
+            scaleup_start_year=None,  # Year to start scale-up (None = use start_year)
+            scaleup_max_coverage=None,  # Maximum coverage after scale-up (None = use p_seek_care initial p)
             tx_doses=14,  # Number of doses of treatment administered (2x/day for 7 days)
             responders=dict(
                 cst1=1,  # Proportion of agents with CST 1 who respond to treatment
@@ -911,6 +914,16 @@ class lbp_treatment(ss.Intervention):
         if self.pars.start_year:
             ti = sc.findfirst(sim.t.yearvec, self.pars.start_year)
             self.pars.start_year = ti
+
+        # Set scale-up start year if not specified
+        if self.pars.scaleup_start_year is None:
+            self.pars.scaleup_start_year = self.pars.start_year
+
+        # Set scale-up max coverage if not specified
+        if self.pars.scaleup_max_coverage is None:
+            # Get initial p value from the bernoulli distribution
+            self.pars.scaleup_max_coverage = self.pars.p_seek_care.pars.p
+
         super().init_pre(sim)
         return
 
@@ -952,6 +965,24 @@ class lbp_treatment(ss.Intervention):
         self.just_treated = ss.uids()
         bv = self.sim.diseases.bv
         if self.pars.stop_year >= self.ti >= self.pars.start_year:
+            # Update p_seek_care based on scale-up if enabled
+            if self.pars.scaleup_duration > 0:
+                current_year = self.sim.t.year
+                years_since_start = current_year - self.pars.scaleup_start_year
+
+                if years_since_start < 0:
+                    # Before scale-up starts
+                    current_coverage = 0.0
+                elif years_since_start >= self.pars.scaleup_duration:
+                    # After scale-up completes
+                    current_coverage = self.pars.scaleup_max_coverage
+                else:
+                    # During scale-up: linear interpolation
+                    current_coverage = (years_since_start / self.pars.scaleup_duration) * self.pars.scaleup_max_coverage
+
+                # Update the bernoulli distribution parameter
+                self.pars.p_seek_care.set(p=current_coverage)
+
             self.set_responders()  # Set responders at each step (in case of new agents or cst has changed)
             # Identify eligible agents for treatment
             eligible_inds = self.check_eligibility()
