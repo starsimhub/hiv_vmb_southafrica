@@ -1,214 +1,207 @@
-# hiv_vmb_southafrica
-Repository to calibrate VMB model parameters to HIV and BV data, and compare intervention impact on HIV incidence
+# HIV-VMB South Africa Model
 
-## Recent Python Scripts (December 2025)
+Agent-based model integrating HIV transmission, bacterial vaginosis (BV) dynamics, and pregnancy outcomes for South Africa, with evaluation of lactobacillus-based probiotic (LBP) interventions.
 
-This section documents Python scripts created or significantly modified in the past week, organized by purpose.
+## Project Overview
 
-### Debugging and Diagnostics
+This repository contains an epidemiological model that simulates HIV acquisition and progression, BV infection characterized by community state types (CSTs), and pregnancy events including preterm birth risk. The model is calibrated to South African demographic and epidemiological data from 1990-2020.
 
-#### [debug_hiv_incidence.py](debug_hiv_incidence.py)
-**Purpose:** Debug unexpected HIV incidence patterns showing a sharp drop around 2030 followed by an increase.
+The primary use case is evaluating the health impact of lactobacillus-based probiotics (LBP) as an intervention to prevent BV-associated adverse pregnancy outcomes. LBP treatment is modeled to stabilize CST composition and reduce preterm birth risk through responder dynamics that account for heterogeneous treatment response.
 
-**What it does:**
-- Recreates baseline simulation from `run_lbp_valuation_population.py` (without LBP)
-- Runs simulation to 2050
-- Plots:
-  - New HIV infections over time (total and by age)
-  - ART coverage over time
-  - HIV diagnoses over time
+## License
 
-**Usage:**
-```bash
-python debug_hiv_incidence.py              # Load existing results if available
-python debug_hiv_incidence.py --run        # Force run new simulation
+This project is licensed under the Apache License 2.0. See the [LICENSE](LICENSE) file for details.
+
+## Repository Organization
+
+```
+hiv_vmb_southafrica/
+├── run_lbp_valuation_population.py  # Population-level LBP valuation
+├── run_lbp_valuation_rct.py         # RCT-based LBP valuation
+├── lbp_valuation_population.qmd     # Quarto analysis document
+├── model.py                          # Simulation component factory
+├── bv.py                             # Bacterial vaginosis model
+├── pregnancy.py                      # Pregnancy demographics model
+├── connectors.py                     # HIV-BV disease connector
+├── interventions.py                  # Intervention definitions
+├── analyzers.py                      # Custom result analyzers
+├── data/                             # Input data files
+│   ├── age_dist_*.csv               # Age distributions (1990-2020)
+│   ├── asfr.csv                     # Age-specific fertility rates
+│   ├── deaths.csv                   # Mortality data
+│   ├── init_prev_hiv.csv            # Initial HIV prevalence
+│   ├── condom_use.csv               # Condom usage data
+│   ├── p_art.csv                    # ART coverage
+│   ├── n_vmmc.csv                   # VMMC data
+│   └── southafrica_calib_data.csv   # Calibration targets
+├── results/                          # Calibration and simulation results
+│   ├── calib_pars_oct6.obj          # Calibrated model parameters
+│   ├── lbp_population_valuation_results_uncertainty.obj
+│   ├── lbp_rct_valuation_results_uncertainty.obj
+│   └── [7 additional sensitivity analysis .obj files]
+├── .venv/                            # Python virtual environment
+├── requirements.txt                  # Python dependencies
+├── LICENSE                           # Apache 2.0 license
+└── README.md                         # This file
 ```
 
-**Output:** `results/debug_hiv_incidence_results.obj`
+## Installation & Setup
 
-#### [debug_responder_mode.py](debug_responder_mode.py)
-**Purpose:** Debug why `responder_mode_df` DataFrame was empty during analysis.
+### Prerequisites
 
-**What it does:**
-- Loads main simulation results (static responder mode)
-- Loads responder mode sensitivity results (dynamic responder mode)
-- Compares efficacy/duration combinations between datasets
-- Identifies mismatches preventing data processing
+- Python 3.10 or higher
+- (Optional) Quarto for rendering analysis documents: https://quarto.org/docs/get-started/
 
-**Key insight:** Identifies whether the scenario parameters being searched for actually exist in both result files, which is necessary for comparative analysis.
+### Installation Steps
 
-#### [inspect_data_structure.py](inspect_data_structure.py)
-**Purpose:** Quick diagnostic to inspect simulation result data structures.
+```bash
+# Clone the repository
+git clone https://github.com/[username]/hiv_vmb_southafrica.git
+cd hiv_vmb_southafrica
 
-**What it does:**
-- Loads responder mode sensitivity results (dynamic mode)
-- Loads main population valuation results (static mode)
-- Shows unique efficacy/duration/label combinations
-- Counts seeds per scenario
-- Checks for specific target scenarios: (0.5, 6), (0.5, 18), (0.8, 6), (0.8, 18)
-- Validates that both static and dynamic versions exist for comparison
+# Activate the included virtual environment
+source .venv/bin/activate  # On Windows: .venv\Scripts\activate
 
-**Output:** Console printout of data structure summary
+# OR create your own virtual environment
+python -m venv .venv
+source .venv/bin/activate  # On Windows: .venv\Scripts\activate
 
----
+# Install dependencies
+pip install -r requirements.txt
+```
 
-### Analysis Scripts
+## Dependencies
 
-#### [analyze_art_discontinuation.py](analyze_art_discontinuation.py)
-**Purpose:** Analyze ART (antiretroviral therapy) discontinuation patterns and their impact on HIV incidence rebound.
+The model requires the following Python packages:
 
-**What it analyzes:**
-1. Current `dur_on_art` distribution (duration on ART before discontinuation)
-2. ART discontinuation patterns over time from simulation results
-3. Impact of people cycling on/off ART on incidence rebound
-4. Proposes time-varying `dur_on_art` to reflect improving adherence over time
+- **starsim** - Epidemiological simulation framework
+- **stisim** - STI simulation module (part of starsim)
+- **sciris** - Scientific computing utilities
+- **numpy** - Numerical computing
+- **pandas** - Data manipulation
+- **matplotlib** - Plotting
+- **seaborn** - Statistical visualization
+- **scipy** - Scientific computing (specifically scipy.stats)
 
-**Key features:**
-- Compares multiple candidate distributions for ART duration
-- Visualizes discontinuation patterns
-- Examines connection to post-2030 HIV incidence increase
-- Tests hypothesis that improved adherence over time should reduce cycling
+All dependencies are listed in [requirements.txt](requirements.txt).
 
-**Configuration:**
-- N_AGENTS: 100,000
-- START_YEAR: 1990
-- STOP_YEAR: 2050
+## Running the Analysis
 
-**Author:** Jamie Cohen (December 2025)
+### Population-Level Valuation
 
-#### [recreate_zaf_forecast_with_lbp.py](recreate_zaf_forecast_with_lbp.py)
-**Purpose:** Compare HIV forecast projections between external sources and LBP simulation baseline.
+Evaluates LBP intervention impact at the population level (100,000 agents) from 1990-2050.
 
-**What it does:**
-1. Extracts approximate values from original ZAF (South Africa) subplot showing:
-   - AVENIR scenario (green line): 210k→140k infections from 2015→2050
-   - IHME scenario (orange line): 350k→260k infections from 2015→2050
-2. Loads LBP simulation data (baseline/"No LBP" scenario)
-3. Creates comparative figure showing:
-   - External forecast scenarios (AVENIR, IHME)
-   - LBP simulation baseline
-   - Uncertainty ranges
-
-**Use case:** Validate that the simulation baseline aligns with published HIV forecasts for South Africa.
-
-**Data source:** `results/lbp_population_valuation_results_uncertainty.obj`
-
----
-
-### Utility Scripts
-
-#### [copy_html_to_output.py](copy_html_to_output.py)
-**Purpose:** Post-render utility to organize HTML output files.
-
-**What it does:**
-- Finds the most recent output directory via marker file (`.html_destination.txt`)
-- Copies `lbp_valuation_population.html` to the dated output folder
-- Ensures all outputs (figures, CSVs, HTML) are in one location
-
-**Workflow integration:**
-- Called after Quarto rendering completes
-- Part of `render_lbp_analysis.sh` pipeline
-
----
-
-### Test Scripts
-
-#### [test/test_nugent_intervention.py](test/test_nugent_intervention.py)
-**Purpose:** Test the Nugent score intervention and CarePathway framework (major new feature).
-
-**Key features:**
-1. **CarePathway framework** - Manages care-seeking behavior separately from interventions
-2. **Dynamic pathway modification** - Demonstrates adding interventions mid-simulation (e.g., LBP starting in 2033)
-3. **Multiple eligibility routes** - Shows dual pathways to treatment
-
-**Workflow example:**
-- 1990-2032: Pathways do Nugent → MTZ
-- 2033+: Pathways do Nugent → MTZ → LBP (with dual eligibility)
-  - **Route 1:** All women after MTZ treatment (sequential)
-  - **Route 2:** Pregnant women with INTERMEDIATE Nugent (direct access)
-
-**Care pathways tested:**
-- **Symptomatic screening pathway:** 7.5% coverage for women with symptomatic BV
-- **Pregnancy screening pathway:** 75% coverage for pregnant women at 3rd month
+```bash
+python run_lbp_valuation_population.py --n-seeds 25
+```
 
 **Outputs:**
-- `test/results_nugent/intervention_timeseries.png` - Shows Nugent tests, outcomes (Normal/Intermediate/BV), MTZ treatments, and LBP treatments over time
-- `test/results_nugent/nugent_by_cst.png` - Breakdown of Nugent scores by CST (community state type)
-- Analysis results saved as `.obj` files
+- `results/YYYYMMDD/lbp_population_valuation_results_uncertainty.obj` - Main results
+- `results/YYYYMMDD/lbp_stability_sensitivity_results_uncertainty.obj` - Stability sensitivity
+- `results/YYYYMMDD/lbp_intro_year_sensitivity_results_uncertainty.obj` - Introduction year sensitivity
+- `results/YYYYMMDD/lbp_prenatal_no_bv_sensitivity_results_uncertainty.obj` - Prenatal LBP sensitivity
+- `results/YYYYMMDD/lbp_improved_mtz_sensitivity_results_uncertainty.obj` - Improved MTZ sensitivity
+- `results/YYYYMMDD/lbp_cst4_responder_sensitivity_results_uncertainty.obj` - CST4 responder sensitivity
+- `results/YYYYMMDD/lbp_non_bv_vds_sensitivity_results_uncertainty.obj` - Non-BV VDS sensitivity
 
-**Technical details:**
-- Uses `NugentScore` IntEnum with three categories: NORMAL (0), INTERMEDIATE (1), BV (2)
-- Demonstrates lambda functions for complex eligibility criteria
-- Shows pattern for dynamic intervention addition via `sim_args["interventions"].append()`
+**Command-line options:**
+- `--n-seeds N` - Number of random seeds for uncertainty quantification (default: 25)
+- `--n-workers N` - Number of parallel workers (default: available CPUs)
+- `--output-dir DIR` - Custom output directory
 
-**Configuration:**
-- N_AGENTS: 10,000 (smaller for testing)
-- START_YEAR: 1990
-- STOP_YEAR: 2035 (extended to test LBP introduction in 2033)
+### RCT-Based Valuation
 
-**Usage:**
-```python
-# Run with pathways enabled
-python test/test_nugent_intervention.py
+Simulates an RCT-style cohort of women with BV (50,000 agents) from 1990-2027.
+
+```bash
+python run_lbp_valuation_rct.py --n-seeds 25
 ```
+
+**Outputs:**
+- `results/YYYYMMDD/lbp_rct_valuation_results_uncertainty.obj` - Main RCT results
+- `results/YYYYMMDD/lbp_rct_valuation_results_uncertainty_nugent_sensitivity.obj` - Nugent sensitivity (if `--nugent-sensitivity` flag used)
+
+**Command-line options:**
+- `--n-seeds N` - Number of random seeds (default: 25)
+- `--n-workers N` - Number of parallel workers (default: available CPUs)
+- `--nugent-sensitivity` - Run additional Nugent score sensitivity analysis
+- `--output-dir DIR` - Custom output directory
+
+## Analyzing Results with Quarto
+
+The [lbp_valuation_population.qmd](lbp_valuation_population.qmd) Quarto document provides comprehensive analysis and visualization of the simulation results.
+
+### Option 1: Use Pre-computed Results (Quick Start)
+
+The repository includes pre-computed simulation results in the `results/` directory. You can render the analysis immediately without running simulations:
+
+```bash
+# Install Quarto: https://quarto.org/docs/get-started/
+quarto render lbp_valuation_population.qmd
+```
+
+### Option 2: Generate Fresh Results
+
+To run new simulations with different parameters:
+
+1. Run both valuation scripts:
+   ```bash
+   python run_lbp_valuation_population.py --n-seeds 25
+   python run_lbp_valuation_rct.py --n-seeds 25 --nugent-sensitivity
+   ```
+
+2. Render the Quarto document:
+   ```bash
+   quarto render lbp_valuation_population.qmd
+   ```
+
+**Generated output:**
+- HTML report with interactive figures
+- PNG figures in the output directory
+- CSV exports of key results
+
+## Reproducing Published Figures
+
+All figures can be reproduced from the Quarto analysis document after running the simulation scripts.
+
+**Complete workflow:**
+
+```bash
+# Step 1: Run population-level valuation
+python run_lbp_valuation_population.py --n-seeds 25
+
+# Step 2: Run RCT valuation
+python run_lbp_valuation_rct.py --n-seeds 25 --nugent-sensitivity
+
+# Step 3: Render analysis document
+quarto render lbp_valuation_population.qmd
+
+# Figures will be in results/YYYYMMDD/ directory
+```
+
+**Key figures:**
+- **Figure 1: Population-Level LBP Impact** - Generated from population valuation results
+- **Figure 2: RCT Cohort Analysis** - Generated from RCT valuation results
+- **Figure 3: Sensitivity Analyses** - Generated from sensitivity analysis result files
+
+## Model Description
+
+This repository contains an agent-based model that integrates HIV transmission, bacterial vaginosis (BV) dynamics, and pregnancy outcomes for South Africa. The model simulates HIV acquisition and progression, BV infection characterized by community state types (CSTs), and pregnancy events including preterm birth risk. It is calibrated to South African demographic and epidemiological data from 1990-2020.
+
+The model evaluates the health impact of lactobacillus-based probiotics (LBP) as an intervention to prevent BV-associated adverse pregnancy outcomes. LBP treatment is modeled to stabilize CST composition and reduce preterm birth risk through responder dynamics that account for heterogeneous treatment response. Both population-level and RCT-based (randomized controlled trial) analyses are included to assess intervention efficacy under different implementation scenarios.
+
+Calibration uses multi-dimensional targets including HIV prevalence, BV prevalence, and preterm birth rates. The model incorporates uncertainty quantification through stochastic simulations with multiple random seeds and sensitivity analyses across key parameter dimensions including LBP efficacy, treatment duration, CST stability, and introduction year.
+
+## Citation
+
+Citation information will be added upon publication.
+
+## Contact
+
+For questions or issues, please open an issue on the GitHub repository or contact [contact information to be added].
 
 ---
 
-### Core Module Updates
-
-#### [interventions.py](interventions.py) *(significantly modified)*
-**Major additions:**
-1. **NugentScore IntEnum class** - Defines three Nugent score categories (NORMAL, INTERMEDIATE, BV)
-2. **CarePathway class** - New intervention framework that:
-   - Orchestrates care-seeking behavior
-   - Manages eligibility screening (e.g., symptomatic women, pregnant women)
-   - Stores agents seeking care at each timestep
-   - Enables different coverage rates for different populations
-3. **nugent intervention** - Assigns Nugent scores based on CST, tracks outcomes in dictionary
-4. **Updated treat_BV and lbp_treatment** - Now work with CarePathway framework
-5. **make_intvs() function updated** - Supports `use_pathways` parameter for new architecture
-
-**Backward compatibility:** Legacy mode (direct eligibility) still supported when `use_pathways=False`
-
-#### [model.py](model.py) *(modified)*
-**Changes:**
-- Added `use_pathways` parameter to `make_sim_components()`
-- Passes parameter through to `make_intvs()`
-- Enables switching between legacy and pathway-based architectures
-
----
-
-## Architecture Overview
-
-### CarePathway Framework (New)
-The CarePathway framework separates **care-seeking behavior** from **intervention logic**:
-
-**Old approach:**
-```python
-treat_BV(pars=dict(p_seek_care=0.075))  # Care-seeking mixed with treatment
-```
-
-**New approach:**
-```python
-# Define care pathway with specific coverage
-symptomatic_pathway = CarePathway(
-    pars=dict(p_seek_care=ss.bernoulli(p=0.075)),
-    eligibility=lambda sim: (sim.diseases.bv.symptomatic == True).uids
-)
-
-# Intervention checks pathway for eligible agents
-nugent_intv = nugent(pathways=["symptomatic_screening"])
-```
-
-**Benefits:**
-- Different coverage rates for different populations (7.5% symptomatic vs 75% pregnant)
-- Single intervention can serve multiple pathways
-- Dynamic pathway modification mid-simulation
-- Cleaner separation of concerns
-
-### File Organization
-- **Root directory:** Main analysis scripts, model components, calibration
-- **test/** - Test scripts, validation outputs, diagnostic plots
-- **test/results_nugent/** - Nugent intervention test outputs
-- **results/** - Simulation results (`.obj` files, CSVs)
-- **data/** - Input data (CSVs for demographics, prevalence, etc.)
+**Developed using:**
+- [Starsim](https://starsim.org/) - Agent-based modeling framework
+- [Sciris](https://sciris.org/) - Scientific computing utilities

@@ -1,0 +1,2 @@
+Copy lbp_valuation_population.html here after rendering completes
+Output directory: /Users/jamiecohen/GIT/hiv_vmb_southafrica/results/20260109

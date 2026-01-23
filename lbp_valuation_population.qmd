@@ -75,13 +75,13 @@ The Live Biotherapeutic Product (LBP) is a vaginal microbiome intervention desig
 **Sensitivity Analyses** - Impact of varying key assumptions:
 
 - **Stability Sensitivity**: 1.0 (no stability benefit) vs 0.1 (baseline) - Tests whether LBP-induced CST I is more stable than endemic CST I
-- **Introduction Year Sensitivity**: 2033 vs 2040 introduction year for the optimal LBP scenario (80% efficacy, 18m duration), quantifying the opportunity cost of a 7-year delay
+- **Introduction Year Sensitivity**: 2035 vs 2040 introduction year for the optimal LBP scenario (80% efficacy, 18m duration), quantifying the opportunity cost of a 5-year delay
 - **Prenatal LBP (No BV Required) Sensitivity**: Examines expanded access via routine prenatal screening (all pregnant women, not just symptomatic) and providing LBP to women with INTERMEDIATE/NORMAL Nugent scores in addition to the standard post-MTZ pathway
 - **Total sensitivity scenarios**: 4 stability scenarios (50%/80% efficacy × 6m/18m duration) + 2 introduction year scenarios + 2 prenatal LBP scenarios (50%/80% efficacy × 12m duration)
 
 **Simulation Settings:**
 
-- **Period**: 1990-2050 (intervention starts in 2033)
+- **Period**: 1990-2050 (intervention starts in 2035)
 - **Population**: 100,000 agents representative of South Africa
 - **Uncertainty quantification**: 50 random seeds per scenario with results reported as median [5th-95th percentile] (90% UI)
 - **Target population**:
@@ -116,7 +116,7 @@ sns.set_palette("husl")
 # RESULTS_DIR: Where to read input simulation results from
 # Set to a specific dated folder to analyze existing results
 # Example: "results/20251218" to read from that date's results
-RESULTS_DIR_NAME = "20260109"  # Leave empty to use OUTPUT_DIR, or specify like "20251218"
+RESULTS_DIR_NAME = ""  # Leave empty to use OUTPUT_DIR, or specify like "20251218"
 
 # OUTPUT_DIR: Where to save new figures and analyses
 # Set a custom suffix to differentiate analysis runs
@@ -161,7 +161,7 @@ scenario_params.duration_levels = [6, 12, 18]
 scenario_params.duration_std = 4
 scenario_params.duration_threshold = 12
 scenario_params.stability = 0.1
-scenario_params.intro_year = 2033
+scenario_params.intro_year = 2035
 ```
 
 ## Model Parameters
@@ -3164,7 +3164,7 @@ ax = axes[0]
 sns.heatmap(hiv_averted_pivot, annot=hiv_averted_annot, fmt='', cmap='Blues', ax=ax,
             cbar_kws={'label': 'HIV Infections Averted (absolute)', 'format': plt.matplotlib.ticker.FuncFormatter(lambda x, p: f'{int(x):,}')},
             annot_kws={'fontsize': 9, 'fontweight': 'bold', 'color': 'black'})
-ax.set_title('HIV Infections Averted (2033-2050)\n[median (5th-95th)]', fontsize=14, fontweight='bold')
+ax.set_title('HIV Infections Averted (2035-2050)\n[median (5th-95th)]', fontsize=14, fontweight='bold')
 ax.set_xlabel('LBP Efficacy (%)', fontsize=12, fontweight='bold')
 ax.set_ylabel('Mean Duration (months)', fontsize=12, fontweight='bold')
 
@@ -3256,7 +3256,7 @@ ax = axes[0]
 sns.heatmap(ptb_averted_pivot, annot=ptb_averted_annot, fmt='', cmap='Blues', ax=ax,
             cbar_kws={'label': 'PTBs Averted (absolute)', 'format': plt.matplotlib.ticker.FuncFormatter(lambda x, p: f'{int(x):,}')},
             annot_kws={'fontsize': 9, 'fontweight': 'bold', 'color': 'black'})
-ax.set_title('Preterm Births Averted (2033-2050)\n[median (5th-95th)]', fontsize=14, fontweight='bold')
+ax.set_title('Preterm Births Averted (2035-2050)\n[median (5th-95th)]', fontsize=14, fontweight='bold')
 ax.set_xlabel('LBP Efficacy (%)', fontsize=12, fontweight='bold')
 ax.set_ylabel('Mean Duration (months)', fontsize=12, fontweight='bold')
 
@@ -3296,7 +3296,7 @@ plt.show()
 
 ```{python}
 #| label: fig-hiv-ptb-trajectories
-#| fig-cap: "Cumulative HIV infections and ptbs over time (2033-2050) for all LBP intervention scenarios"
+#| fig-cap: "Cumulative HIV infections and ptbs over time (2035-2050) for all LBP intervention scenarios"
 #| fig-width: 14
 #| fig-height: 6
 
@@ -3764,7 +3764,7 @@ plt.show()
 
 ```{python}
 #| label: fig-age-stratified-hiv
-#| fig-cap: "HIV infections by age group across scenarios (2033-2050)"
+#| fig-cap: "HIV infections by age group across scenarios (2035-2050)"
 #| fig-width: 16
 #| fig-height: 8
 
@@ -3841,7 +3841,7 @@ legend_elements = [
     Patch(facecolor='#1f77b4', label='80% Efficacy', alpha=0.7)
 ]
 
-plt.suptitle('Age-Stratified HIV Infections: LBP vs Baseline (2033-2050)',
+plt.suptitle('Age-Stratified HIV Infections: LBP vs Baseline (2035-2050)',
              fontsize=14, fontweight='bold', y=0.995)
 plt.tight_layout()
 plt.savefig(OUTPUT_DIR / 'lbp_age_stratified_hiv.png', dpi=150, bbox_inches='tight')
@@ -3980,8 +3980,8 @@ plt.show()
 
 **HIV Infections Averted Time Series Interpretation:**
 
-- **Post-intervention dynamics (2033+):**
-  - Immediate impact: Infections averted rise quickly after LBP introduction in 2033
+- **Post-intervention dynamics (2035+):**
+  - Immediate impact: Infections averted rise quickly after LBP introduction in 2035
   - Peak prevention: Maximum infections averted typically reached within 2-5 years post-introduction
   - Long-term patterns: Sustained prevention maintained through 2050 for higher efficacy/duration scenarios
 - **Duration is the primary driver:** Duration has a much larger impact on HIV prevention than efficacy
@@ -4519,7 +4519,7 @@ plt.show()
 
 # Sensitivity Analyses
 
-The following sections examine how variations in key LBP parameters affect health outcomes relative to the baseline assumptions (stability = 0.1, introduction year = 2033, prenatal LBP requires BV).
+The following sections examine how variations in key LBP parameters affect health outcomes relative to the baseline assumptions (stability = 0.1, introduction year = 2035, prenatal LBP requires BV).
 
 
 ## Stability Parameter Sensitivity
@@ -4650,7 +4650,7 @@ stability_display_df = stability_comparison_df[['Efficacy', 'Duration', 'Impact 
 print("\n" + "="*100)
 print("STABILITY SENSITIVITY: Impact Loss When Removing Stability Benefit")
 print("="*100)
-print("\nComparison of cumulative outcomes (2033-2050):")
+print("\nComparison of cumulative outcomes (2035-2050):")
 display(stability_display_df)
 print("\n" + "="*100)
 ```
@@ -4694,7 +4694,7 @@ bars2 = ax1.bar(x + width/2, stability_comparison_df['_sensitivity_hiv_median'],
                 error_kw={'elinewidth': 1.5, 'capsize': 3, 'capthick': 1.5, 'alpha': 0.7})
 
 ax1.set_ylabel('HIV Infections Averted', fontsize=11, fontweight='bold')
-ax1.set_title('HIV Infections Averted (2033-2050)', fontsize=12, fontweight='bold')
+ax1.set_title('HIV Infections Averted (2035-2050)', fontsize=12, fontweight='bold')
 ax1.set_xticks(x)
 ax1.set_xticklabels(labels, rotation=45, ha='right')
 ax1.legend(loc='upper left', fontsize=9)
@@ -4721,7 +4721,7 @@ bars4 = ax2.bar(x + width/2, stability_comparison_df['_sensitivity_ptb_median'],
                 error_kw={'elinewidth': 1.5, 'capsize': 3, 'capthick': 1.5, 'alpha': 0.7})
 
 ax2.set_ylabel('Preterm Births Averted', fontsize=11, fontweight='bold')
-ax2.set_title('Preterm Births Averted (2033-2050)', fontsize=12, fontweight='bold')
+ax2.set_title('Preterm Births Averted (2035-2050)', fontsize=12, fontweight='bold')
 ax2.set_xticks(x)
 ax2.set_xticklabels(labels, rotation=45, ha='right')
 ax2.legend(loc='upper left', fontsize=9)
@@ -4750,7 +4750,7 @@ plt.show()
 
 ## Introduction Year Sensitivity
 
-This analysis examines how delaying LBP introduction from 2033 (baseline) to 2040 affects the absolute number of health outcomes averted. We focus on the optimal scenario (80% efficacy, 18-month duration) to understand the opportunity cost of delayed implementation.
+This analysis examines how delaying LBP introduction from 2035 (baseline) to 2040 affects the absolute number of health outcomes averted. We focus on the optimal scenario (80% efficacy, 18-month duration) to understand the opportunity cost of delayed implementation.
 
 ```{python}
 #| label: load-intro-year-results
@@ -4773,10 +4773,10 @@ print(f"Loaded {len(intro_year_sims)} scenarios (with {len(SEED_LIST)} seeds): {
 #| echo: false
 
 # Get baseline (no LBP) values from main analysis
-baseline_2033_idx = sc.findfirst(baseline_sim.t.yearvec, 2033)
+baseline_2035_idx = sc.findfirst(baseline_sim.t.yearvec, 2035)
 
-baseline_hiv_2033 = np.sum(baseline_sim.results.new_hiv_infections_median[baseline_2033_idx:])
-baseline_ptb_2033 = np.sum(baseline_sim.results.new_ptbs_median[baseline_2033_idx:])
+baseline_hiv_2035 = np.sum(baseline_sim.results.new_hiv_infections_median[baseline_2035_idx:])
+baseline_ptb_2035 = np.sum(baseline_sim.results.new_ptbs_median[baseline_2035_idx:])
 
 # Calculate infections/PTBs averted for each introduction year with uncertainty
 from collections import defaultdict
@@ -4796,12 +4796,12 @@ for intro_year in sorted(grouped_by_year.keys()):
 
     for sim in sims_for_year:
 
-        total_hiv = np.sum(sim.new_hiv_infections[baseline_2033_idx:])
-        total_ptb = np.sum(sim.new_ptbs[baseline_2033_idx:])
+        total_hiv = np.sum(sim.new_hiv_infections[baseline_2035_idx:])
+        total_ptb = np.sum(sim.new_ptbs[baseline_2035_idx:])
 
         # Compare to corresponding baseline period
-        baseline_hiv = baseline_hiv_2033
-        baseline_ptb = baseline_ptb_2033
+        baseline_hiv = baseline_hiv_2035
+        baseline_ptb = baseline_ptb_2035
         
         hiv_averted_seeds.append(baseline_hiv - total_hiv)
         ptb_averted_seeds.append(baseline_ptb - total_ptb)
@@ -4816,8 +4816,8 @@ for intro_year in sorted(grouped_by_year.keys()):
     ptb_averted_p95 = np.percentile(ptb_averted_seeds, 75)
 
     # Store baseline for reduction calculation
-    baseline_hiv = baseline_hiv_2033 
-    baseline_ptb = baseline_ptb_2033
+    baseline_hiv = baseline_hiv_2035 
+    baseline_ptb = baseline_ptb_2035
 
     intro_year_comparison.append({
         'Introduction Year': int(intro_year),
@@ -4831,7 +4831,7 @@ for intro_year in sorted(grouped_by_year.keys()):
 
 intro_year_comp_df = pd.DataFrame(intro_year_comparison)
 
-# Calculate the impact loss from delaying (2033 impact - 2040 impact)
+# Calculate the impact loss from delaying (2035 impact - 2040 impact)
 delay_hiv_loss = intro_year_comp_df.loc[0, '_hiv_averted_median'] - intro_year_comp_df.loc[1, '_hiv_averted_median']
 delay_ptb_loss = intro_year_comp_df.loc[0, '_ptb_averted_median'] - intro_year_comp_df.loc[1, '_ptb_averted_median']
 
@@ -4844,7 +4844,7 @@ print(f"\nOutcomes averted (vs no LBP, from introduction year through 2050):")
 display(intro_year_display_df)
 
 print(f"\n{'='*100}")
-print(f"\nImpact LOST from 7-year delay (2033 vs 2040 introduction):")
+print(f"\nImpact LOST from 5-year delay (2035 vs 2040 introduction):")
 print(f"  • Additional {int(delay_hiv_loss):,} HIV infections that could have been prevented")
 print(f"    ({delay_hiv_loss/intro_year_comp_df.loc[0, '_hiv_averted_median']*100:.1f}% reduction in total HIV impact)")
 print(f"  • Additional {int(delay_ptb_loss):,} preterm births that could have been prevented")
@@ -4854,9 +4854,9 @@ print(f"{'='*100}\n")
 
 **Key Findings:**
 
-- **Significant opportunity cost of delay**: Delaying LBP introduction from 2033 to 2040 results in tens of thousands of additional HIV infections and preterm births that could have been prevented (see quantitative results above)
+- **Significant opportunity cost of delay**: Delaying LBP introduction from 2035 to 2040 results in tens of thousands of additional HIV infections and preterm births that could have been prevented (see quantitative results above)
 
-- **Window of opportunity shrinks with delay**: Earlier introduction (2033) provides 17 years of impact through 2050, while delayed introduction (2040) provides only 10 years, resulting in substantially fewer cumulative health benefits despite similar percentage reductions
+- **Window of opportunity shrinks with delay**: Earlier introduction (2035) provides 15 years of impact through 2050, while delayed introduction (2040) provides only 10 years, resulting in substantially fewer cumulative health benefits despite similar percentage reductions
 
 - **Both outcomes equally affected by timing**: The 7-year delay reduces both HIV and PTB prevention proportionally, highlighting the importance of timely implementation for maximizing population health benefits
 
@@ -5041,14 +5041,14 @@ comparison_display_df = comparison_df[['Efficacy', 'Duration', 'Additional HIV I
 print("\n" + "="*100)
 print("PRENATAL LBP SENSITIVITY: Additional Impact Beyond Standard LBP")
 print("="*100)
-print("\nComparison of cumulative outcomes (2033-2050):")
+print("\nComparison of cumulative outcomes (2035-2050):")
 display(comparison_display_df)
 print("\n" + "="*100)
 ```
 
 ```{python}
 #| label: fig-prenatal-lbp-comparison
-#| fig-cap: "Additional health impact of Prenatal LBP compared to Standard LBP (2033-2050)"
+#| fig-cap: "Additional health impact of Prenatal LBP compared to Standard LBP (2035-2050)"
 #| fig-width: 14
 #| fig-height: 6
 
@@ -5086,7 +5086,7 @@ bars2 = ax1.bar(x + width/2, comparison_df['_prenatal_hiv_median'], width,
 
 ax1.set_xlabel('LBP Scenario', fontsize=11, fontweight='bold')
 ax1.set_ylabel('Cumulative HIV Infections Averted', fontsize=11, fontweight='bold')
-ax1.set_title('HIV Infections Averted (2033-2050)\n[bars: median, error bars: 5th-95th percentile (90% UI)]', fontsize=12, fontweight='bold')
+ax1.set_title('HIV Infections Averted (2035-2050)\n[bars: median, error bars: 5th-95th percentile (90% UI)]', fontsize=12, fontweight='bold')
 ax1.set_xticks(x)
 ax1.set_xticklabels(labels, rotation=45, ha='right')
 ax1.legend(loc='upper left', fontsize=9)
@@ -5115,7 +5115,7 @@ bars4 = ax2.bar(x + width/2, comparison_df['_prenatal_ptb_median'], width,
 
 ax2.set_xlabel('LBP Scenario', fontsize=11, fontweight='bold')
 ax2.set_ylabel('Cumulative PTBs Averted', fontsize=11, fontweight='bold')
-ax2.set_title('Preterm Births Averted (2033-2050)\n[bars: median, error bars: 5th-95th percentile (90% UI)]', fontsize=12, fontweight='bold')
+ax2.set_title('Preterm Births Averted (2035-2050)\n[bars: median, error bars: 5th-95th percentile (90% UI)]', fontsize=12, fontweight='bold')
 ax2.set_xticks(x)
 ax2.set_xticklabels(labels, rotation=45, ha='right')
 ax2.legend(loc='upper left', fontsize=9)
@@ -5262,7 +5262,7 @@ summary_table = pd.DataFrame(summary_data)
 print("\n" + "="*100)
 print("ADDITIONAL IMPACT FROM PRENATAL LBP (NO BV REQUIRED)")
 print("="*100)
-print("\nAdditional health outcomes averted compared to Standard LBP (2033-2050):")
+print("\nAdditional health outcomes averted compared to Standard LBP (2035-2050):")
 display(summary_table)
 print("\n" + "="*100)
 ```
@@ -5273,13 +5273,13 @@ print("\n" + "="*100)
 
 ## Improved MTZ Sensitivity
 
-This analysis tests the impact of an improved metronidazole formulation with higher response rates for durable CST3 agents (92% vs baseline 82%). The improved MTZ replaces standard MTZ starting in 2033, allowing us to separate the impact of improved pre-treatment from LBP.
+This analysis tests the impact of an improved metronidazole formulation with higher response rates for durable CST3 agents (92% vs baseline 82%). The improved MTZ replaces standard MTZ starting in 2035, allowing us to separate the impact of improved pre-treatment from LBP.
 
 We compare four scenarios:
 1. **Baseline MTZ (No LBP)**: Standard MTZ (82% response) only
-2. **Baseline MTZ + LBP**: Standard MTZ (82%) + LBP from 2033
-3. **Improved MTZ (No LBP)**: Standard MTZ until 2033 → Improved MTZ (92%) from 2033
-4. **Improved MTZ + LBP**: Standard MTZ until 2033 → Improved MTZ (92%) + LBP from 2033
+2. **Baseline MTZ + LBP**: Standard MTZ (82%) + LBP from 2035
+3. **Improved MTZ (No LBP)**: Standard MTZ until 2035 → Improved MTZ (92%) from 2035
+4. **Improved MTZ + LBP**: Standard MTZ until 2035 → Improved MTZ (92%) + LBP from 2035
 
 ```{python}
 #| label: load-improved-mtz-results
@@ -5294,7 +5294,7 @@ improved_mtz_sims = [SensitivitySimResult(r) for r in improved_mtz_extracted_res
 
 print(f"Loaded {len(improved_mtz_sims)} improved MTZ sensitivity simulations")
 print(f"Baseline: 82% durable_cst3 responder rate")
-print(f"Improved: 92% durable_cst3 responder rate (starting 2033)")
+print(f"Improved: 92% durable_cst3 responder rate (starting 2035)")
 ```
 
 ### Absolute HIV Infections and PTBs: Separating Improved MTZ from LBP Impact
@@ -5324,9 +5324,9 @@ improved_mtz_with_lbp = [s for s in improved_mtz_sims if s.label != "No LBP" and
                          s.meta.duration == optimal_dur]
 
 # Prepare data for plotting
-year_idx = baseline_mtz_no_lbp[0].year_idx_intervention  # 2033
+year_idx = baseline_mtz_no_lbp[0].year_idx_intervention  # 2035
 
-# Calculate cumulative HIV infections and PTBs from 2033-2050 for each seed
+# Calculate cumulative HIV infections and PTBs from 2035-2050 for each seed
 data_list = []
 
 for scenario_name, scenario_sims in [
@@ -5383,7 +5383,7 @@ ax1.errorbar(x_pos, medians, yerr=errors, fmt='none', color='black',
              capsize=5, capthick=2, linewidth=1.5)
 
 ax1.set_xlabel('Scenario', fontsize=12, fontweight='bold')
-ax1.set_ylabel('Total HIV Infections (2033-2050)', fontsize=12, fontweight='bold')
+ax1.set_ylabel('Total HIV Infections (2035-2050)', fontsize=12, fontweight='bold')
 ax1.set_title('Impact of Improved MTZ and LBP on HIV Infections', fontsize=13, fontweight='bold')
 ax1.set_xticks(x_pos)
 ax1.set_xticklabels(scenario_order, fontsize=10)
@@ -5411,7 +5411,7 @@ ax2.errorbar(x_pos, medians_ptb, yerr=errors_ptb, fmt='none', color='black',
              capsize=5, capthick=2, linewidth=1.5)
 
 ax2.set_xlabel('Scenario', fontsize=12, fontweight='bold')
-ax2.set_ylabel('Total PTBs (2033-2050)', fontsize=12, fontweight='bold')
+ax2.set_ylabel('Total PTBs (2035-2050)', fontsize=12, fontweight='bold')
 ax2.set_title('Impact of Improved MTZ and LBP on Preterm Births', fontsize=13, fontweight='bold')
 ax2.set_xticks(x_pos)
 ax2.set_xticklabels(scenario_order, fontsize=10)
@@ -5428,7 +5428,7 @@ plt.savefig(OUTPUT_DIR / 'improved_mtz_absolute_comparison.png', dpi=300, bbox_i
 plt.show()
 
 # Print summary statistics
-print("\nSummary: HIV Infections (2033-2050)")
+print("\nSummary: HIV Infections (2035-2050)")
 print("=" * 60)
 for scenario in scenario_order:
     scenario_data = df_comparison[df_comparison['Scenario'] == scenario]['HIV Infections']
@@ -5437,7 +5437,7 @@ for scenario in scenario_order:
     p95_val = scenario_data.quantile(0.95)
     print(f"{scenario:30s}: {int(median_val):>7,} ({int(p5_val):>7,} - {int(p95_val):>7,})")
 
-print("\nSummary: PTBs (2033-2050)")
+print("\nSummary: PTBs (2035-2050)")
 print("=" * 60)
 for scenario in scenario_order:
     scenario_data = df_comparison[df_comparison['Scenario'] == scenario]['PTBs']
@@ -5534,7 +5534,7 @@ if has_cst4_results:
                                       if s.label == target_label]
         print(f"CST4 rate {label}: found {len(cst4_scenarios[label])} scenarios")
 
-    # Calculate cumulative outcomes from 2033-2050
+    # Calculate cumulative outcomes from 2035-2050
     year_idx = baseline_no_lbp[0].year_idx_intervention
 
     # Get baseline values
@@ -5588,7 +5588,7 @@ if has_cst4_results:
                  f'{int(val):,}', ha='center', va='bottom', fontsize=9, fontweight='bold')
 
     ax1.set_xlabel('Percent of MTZ non-responders who respond to LBP', fontsize=11, fontweight='bold')
-    ax1.set_ylabel('HIV Infections Averted (2033-2050)', fontsize=11, fontweight='bold')
+    ax1.set_ylabel('HIV Infections Averted (2035-2050)', fontsize=11, fontweight='bold')
     ax1.set_title('Impact of LBP response in MTZ Non-Responders on HIV Prevention', fontsize=12, fontweight='bold')
     ax1.set_xticks(x_pos)
     ax1.set_xticklabels(cst4_labels, fontsize=10)
@@ -5615,7 +5615,7 @@ if has_cst4_results:
                  f'{int(val):,}', ha='center', va='bottom', fontsize=9, fontweight='bold')
 
     ax2.set_xlabel('Percent of MTZ non-responders who respond to LBP', fontsize=11, fontweight='bold')
-    ax2.set_ylabel('PTBs Averted (2033-2050)', fontsize=11, fontweight='bold')
+    ax2.set_ylabel('PTBs Averted (2035-2050)', fontsize=11, fontweight='bold')
     ax2.set_title('Impact of LBP response in MTZ Non-Responders on PTB Prevention', fontsize=12, fontweight='bold')
     ax2.set_xticks(x_pos)
     ax2.set_xticklabels(cst4_labels, fontsize=10)
@@ -5631,7 +5631,7 @@ if has_cst4_results:
     print("\n" + "="*80)
     print("CST4 RESPONDER RATE SENSITIVITY SUMMARY")
     print("="*80)
-    print("\nCumulative outcomes (2033-2050) compared to No LBP baseline:\n")
+    print("\nCumulative outcomes (2035-2050) compared to No LBP baseline:\n")
 
     for label in cst4_labels:
         subset = df_cst4[df_cst4['CST4 Responder Rate'] == label]
@@ -5794,6 +5794,326 @@ The CST4 responder sensitivity analysis reveals:
 
 ---
 
+## Non-BV Vaginal Discharge Symptoms (VDS) Sensitivity Analysis
+
+This analysis examines the impact of syndromic management coverage by varying the prevalence of non-BV vaginal discharge symptoms. Women with VDS (not caused by BV) may also seek care and receive MTZ treatment syndromically. After the LBP introduction, these women would also receive LBP following MTZ.
+
+### Load Non-BV VDS Sensitivity Results
+
+```{python}
+#| label: load-non-bv-vds-results
+#| echo: false
+
+# Load pre-computed non-BV VDS sensitivity results
+NON_BV_VDS_RESULTS_FILE = RESULTS_DIR / "lbp_non_bv_vds_sensitivity_results_uncertainty.obj"
+
+try:
+    vds_extracted_results = sc.loadobj(NON_BV_VDS_RESULTS_FILE)
+    vds_sims = [SensitivitySimResult(r) for r in vds_extracted_results]
+    has_vds_results = True
+    print(f"Loaded {len(vds_sims)} non-BV VDS sensitivity simulations")
+    print(f"Testing VDS prevalence rates: 10%, 20% (baseline), 30%")
+except FileNotFoundError:
+    print(f"Non-BV VDS results not found at {NON_BV_VDS_RESULTS_FILE}")
+    print("Run: python run_lbp_valuation_population.py --run-non-bv-vds")
+    has_vds_results = False
+```
+
+### HIV Infections and PTBs Averted: Impact of Non-BV VDS Prevalence
+
+These plots show how the number of HIV infections and PTBs averted changes as we vary the prevalence of non-BV vaginal discharge symptoms in women aged 15-49.
+
+```{python}
+#| label: fig-non-bv-vds-impact
+#| echo: false
+#| fig-width: 14
+#| fig-height: 6
+
+if has_vds_results:
+    # Define VDS rates and their labels
+    vds_rates = [0.10, 0.20, 0.30]
+    vds_labels = ['10%', '20% (Baseline)', '30%']
+
+    # Get baseline (No LBP) results
+    baseline_no_lbp = [s for s in vds_sims if s.label == "No LBP"]
+    print(f"Found {len(baseline_no_lbp)} baseline (No LBP) scenarios")
+
+    # Get LBP results for each VDS rate based on label string
+    vds_scenarios = {}
+    for rate, label in zip(vds_rates, vds_labels):
+        if rate == 0.20:
+            # Baseline VDS=20% scenarios: label is "Eff=80%, Mean Dur=12m" (no VDS mention)
+            vds_scenarios[label] = [s for s in vds_sims
+                                    if s.label == "Eff=80%, Mean Dur=12m"]
+        else:
+            # Other VDS rates: label includes "VDS=XX%"
+            rate_pct = int(rate * 100)
+            target_label = f"Eff=80%, Mean Dur=12m, VDS={rate_pct}%"
+            vds_scenarios[label] = [s for s in vds_sims
+                                    if s.label == target_label]
+        print(f"VDS prevalence {label}: found {len(vds_scenarios[label])} scenarios")
+
+    # Calculate cumulative outcomes from 2035-2050
+    year_idx = baseline_no_lbp[0].year_idx_intervention
+
+    # Get baseline values
+    baseline_hiv = [np.sum(s.new_hiv_infections[year_idx:]) for s in baseline_no_lbp]
+    baseline_ptb = [np.sum(s.new_ptbs[year_idx:]) for s in baseline_no_lbp]
+    baseline_hiv_median = np.median(baseline_hiv)
+    baseline_ptb_median = np.median(baseline_ptb)
+
+    # Calculate averted for each VDS rate
+    data_list = []
+    for label in vds_labels:
+        scenario_sims = vds_scenarios[label]
+        for sim in scenario_sims:
+            hiv_total = np.sum(sim.new_hiv_infections[year_idx:])
+            ptb_total = np.sum(sim.new_ptbs[year_idx:])
+            seed = sim.meta.seed
+
+            # Get corresponding baseline for this seed
+            baseline_hiv_seed = baseline_hiv[seed]
+            baseline_ptb_seed = baseline_ptb[seed]
+
+            data_list.append({
+                'VDS Prevalence': label,
+                'HIV Averted': baseline_hiv_seed - hiv_total,
+                'PTBs Averted': baseline_ptb_seed - ptb_total,
+                'Seed': seed
+            })
+
+    df_vds = pd.DataFrame(data_list)
+
+    # Create figure
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
+
+    # Plot HIV averted
+    hiv_summary = df_vds.groupby('VDS Prevalence')['HIV Averted'].agg([
+        ('median', 'median'),
+        ('p5', lambda x: np.percentile(x, 5)),
+        ('p95', lambda x: np.percentile(x, 95))
+    ]).reindex(vds_labels)
+
+    x_pos = np.arange(len(vds_labels))
+    ax1.bar(x_pos, hiv_summary['median'], color='#4472C4', alpha=0.7, label='Median')
+    ax1.errorbar(x_pos, hiv_summary['median'],
+                 yerr=[hiv_summary['median'] - hiv_summary['p5'],
+                       hiv_summary['p95'] - hiv_summary['median']],
+                 fmt='none', ecolor='black', capsize=5, capthick=2, alpha=0.7)
+
+    # Add value labels
+    for i, val in enumerate(hiv_summary['median']):
+        ax1.text(i, val + (hiv_summary['p95'].iloc[i] - hiv_summary['median'].iloc[i]) + 50,
+                 f'{int(val):,}', ha='center', va='bottom', fontsize=9, fontweight='bold')
+
+    ax1.set_xlabel('Non-BV VDS Prevalence in Women 15-49', fontsize=11, fontweight='bold')
+    ax1.set_ylabel('HIV Infections Averted (2035-2050)', fontsize=11, fontweight='bold')
+    ax1.set_title('Impact of VDS Prevalence on HIV Prevention', fontsize=12, fontweight='bold')
+    ax1.set_xticks(x_pos)
+    ax1.set_xticklabels(vds_labels, fontsize=10)
+    ax1.yaxis.set_major_formatter(plt.matplotlib.ticker.FuncFormatter(lambda x, p: f'{int(x):,}'))
+    ax1.grid(axis='y', alpha=0.3)
+    ax1.axhline(y=0, color='black', linestyle='-', linewidth=0.8)
+
+    # Plot PTBs averted
+    ptb_summary = df_vds.groupby('VDS Prevalence')['PTBs Averted'].agg([
+        ('median', 'median'),
+        ('p5', lambda x: np.percentile(x, 5)),
+        ('p95', lambda x: np.percentile(x, 95))
+    ]).reindex(vds_labels)
+
+    ax2.bar(x_pos, ptb_summary['median'], color='#70AD47', alpha=0.7, label='Median')
+    ax2.errorbar(x_pos, ptb_summary['median'],
+                 yerr=[ptb_summary['median'] - ptb_summary['p5'],
+                       ptb_summary['p95'] - ptb_summary['median']],
+                 fmt='none', ecolor='black', capsize=5, capthick=2, alpha=0.7)
+
+    # Add value labels
+    for i, val in enumerate(ptb_summary['median']):
+        ax2.text(i, val + (ptb_summary['p95'].iloc[i] - ptb_summary['median'].iloc[i]) + 20,
+                 f'{int(val):,}', ha='center', va='bottom', fontsize=9, fontweight='bold')
+
+    ax2.set_xlabel('Non-BV VDS Prevalence in Women 15-49', fontsize=11, fontweight='bold')
+    ax2.set_ylabel('PTBs Averted (2035-2050)', fontsize=11, fontweight='bold')
+    ax2.set_title('Impact of VDS Prevalence on PTB Prevention', fontsize=12, fontweight='bold')
+    ax2.set_xticks(x_pos)
+    ax2.set_xticklabels(vds_labels, fontsize=10)
+    ax2.yaxis.set_major_formatter(plt.matplotlib.ticker.FuncFormatter(lambda x, p: f'{int(x):,}'))
+    ax2.grid(axis='y', alpha=0.3)
+    ax2.axhline(y=0, color='black', linestyle='-', linewidth=0.8)
+
+    plt.tight_layout()
+    plt.savefig(OUTPUT_DIR / 'lbp_non_bv_vds_impact.png', dpi=150, bbox_inches='tight')
+    plt.show()
+
+    # Print summary statistics
+    print("\n" + "="*80)
+    print("NON-BV VDS PREVALENCE SENSITIVITY SUMMARY")
+    print("="*80)
+    print("\nCumulative outcomes (2035-2050) compared to No LBP baseline:\n")
+
+    for label in vds_labels:
+        subset = df_vds[df_vds['VDS Prevalence'] == label]
+        hiv_med = subset['HIV Averted'].median()
+        hiv_p5 = subset['HIV Averted'].quantile(0.05)
+        hiv_p95 = subset['HIV Averted'].quantile(0.95)
+        ptb_med = subset['PTBs Averted'].median()
+        ptb_p5 = subset['PTBs Averted'].quantile(0.05)
+        ptb_p95 = subset['PTBs Averted'].quantile(0.95)
+
+        print(f"{label}:")
+        print(f"  HIV averted: {int(hiv_med):>7,} ({int(hiv_p5):>7,} - {int(hiv_p95):>7,})")
+        print(f"  PTBs averted: {int(ptb_med):>6,} ({int(ptb_p5):>6,} - {int(ptb_p95):>6,})")
+
+else:
+    print("Non-BV VDS results not available. Skipping visualization.")
+```
+
+### Number Needed to Treat: Non-BV VDS Prevalence Sensitivity
+
+This figure shows how the number needed to treat (NNT) changes across different non-BV VDS prevalence rates.
+
+```{python}
+#| label: fig-non-bv-vds-nnt
+#| echo: false
+#| fig-width: 14
+#| fig-height: 6
+
+if has_vds_results:
+    # Calculate NNT for each VDS rate
+    nnt_data_list = []
+
+    for label in vds_labels:
+        scenario_sims = vds_scenarios[label]
+        for sim in scenario_sims:
+            hiv_total = np.sum(sim.new_hiv_infections[year_idx:])
+            ptb_total = np.sum(sim.new_ptbs[year_idx:])
+
+            # Get treatments delivered (MTZ + LBP to match main analysis)
+            lbp_tx = np.sum(sim.lbp_treatments[year_idx:]) if sim.lbp_treatments is not None else 0
+            mtz_tx = np.sum(sim.mtz_treatments[year_idx:]) if sim.mtz_treatments is not None else 0
+            total_treatments = mtz_tx + lbp_tx
+
+            seed = sim.meta.seed
+
+            # Get corresponding baseline for this seed
+            baseline_hiv_seed = baseline_hiv[seed]
+            baseline_ptb_seed = baseline_ptb[seed]
+
+            # Calculate NNT (avoid division by zero)
+            hiv_averted = baseline_hiv_seed - hiv_total
+            ptb_averted = baseline_ptb_seed - ptb_total
+
+            nnt_hiv = total_treatments / hiv_averted if hiv_averted > 0 else np.inf
+            nnt_ptb = total_treatments / ptb_averted if ptb_averted > 0 else np.inf
+
+            nnt_data_list.append({
+                'VDS Prevalence': label,
+                'NNT HIV': nnt_hiv,
+                'NNT PTB': nnt_ptb,
+                'Seed': seed,
+                'Total Treatments': total_treatments
+            })
+
+    df_nnt_vds = pd.DataFrame(nnt_data_list)
+
+    # Calculate summary statistics
+    nnt_hiv_summary = df_nnt_vds.groupby('VDS Prevalence')['NNT HIV'].agg([
+        ('median', 'median'),
+        ('p5', lambda x: np.percentile(x, 5)),
+        ('p95', lambda x: np.percentile(x, 95))
+    ]).reindex(vds_labels)
+
+    nnt_ptb_summary = df_nnt_vds.groupby('VDS Prevalence')['NNT PTB'].agg([
+        ('median', 'median'),
+        ('p5', lambda x: np.percentile(x, 5)),
+        ('p95', lambda x: np.percentile(x, 95))
+    ]).reindex(vds_labels)
+
+    # Create figure
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
+
+    # Plot NNT for HIV
+    x_pos = np.arange(len(vds_labels))
+    ax1.bar(x_pos, nnt_hiv_summary['median'], color='#4472C4', alpha=0.7)
+    ax1.errorbar(x_pos, nnt_hiv_summary['median'],
+                 yerr=[nnt_hiv_summary['median'] - nnt_hiv_summary['p5'],
+                       nnt_hiv_summary['p95'] - nnt_hiv_summary['median']],
+                 fmt='none', ecolor='black', capsize=5, capthick=2, alpha=0.7)
+
+    # Add value labels
+    for i, val in enumerate(nnt_hiv_summary['median']):
+        ax1.text(i, val + (nnt_hiv_summary['p95'].iloc[i] - nnt_hiv_summary['median'].iloc[i]) + 5,
+                 f'{int(val):,}', ha='center', va='bottom', fontsize=9, fontweight='bold')
+
+    ax1.set_xlabel('Non-BV VDS Prevalence in Women 15-49', fontsize=11, fontweight='bold')
+    ax1.set_ylabel('Number Needed to Treat', fontsize=11, fontweight='bold')
+    ax1.set_title('NNT to Prevent One HIV Infection', fontsize=12, fontweight='bold')
+    ax1.set_xticks(x_pos)
+    ax1.set_xticklabels(vds_labels, fontsize=10)
+    ax1.yaxis.set_major_formatter(plt.matplotlib.ticker.FuncFormatter(lambda x, p: f'{int(x):,}'))
+    ax1.grid(axis='y', alpha=0.3)
+
+    # Plot NNT for PTB
+    ax2.bar(x_pos, nnt_ptb_summary['median'], color='#70AD47', alpha=0.7)
+    ax2.errorbar(x_pos, nnt_ptb_summary['median'],
+                 yerr=[nnt_ptb_summary['median'] - nnt_ptb_summary['p5'],
+                       nnt_ptb_summary['p95'] - nnt_ptb_summary['median']],
+                 fmt='none', ecolor='black', capsize=5, capthick=2, alpha=0.7)
+
+    # Add value labels
+    for i, val in enumerate(nnt_ptb_summary['median']):
+        ax2.text(i, val + (nnt_ptb_summary['p95'].iloc[i] - nnt_ptb_summary['median'].iloc[i]) + 2,
+                 f'{int(val):,}', ha='center', va='bottom', fontsize=9, fontweight='bold')
+
+    ax2.set_xlabel('Non-BV VDS Prevalence in Women 15-49', fontsize=11, fontweight='bold')
+    ax2.set_ylabel('Number Needed to Treat', fontsize=11, fontweight='bold')
+    ax2.set_title('NNT to Prevent One Preterm Birth', fontsize=12, fontweight='bold')
+    ax2.set_xticks(x_pos)
+    ax2.set_xticklabels(vds_labels, fontsize=10)
+    ax2.yaxis.set_major_formatter(plt.matplotlib.ticker.FuncFormatter(lambda x, p: f'{int(x):,}'))
+    ax2.grid(axis='y', alpha=0.3)
+
+    plt.tight_layout()
+    plt.savefig(OUTPUT_DIR / 'lbp_non_bv_vds_nnt.png', dpi=150, bbox_inches='tight')
+    plt.show()
+
+    # Print NNT summary
+    print("\n" + "="*80)
+    print("NNT BY NON-BV VDS PREVALENCE")
+    print("="*80)
+    print("\nNumber needed to treat (lower is better):\n")
+
+    for label in vds_labels:
+        nnt_hiv_med = nnt_hiv_summary.loc[label, 'median']
+        nnt_hiv_p5 = nnt_hiv_summary.loc[label, 'p5']
+        nnt_hiv_p95 = nnt_hiv_summary.loc[label, 'p95']
+        nnt_ptb_med = nnt_ptb_summary.loc[label, 'median']
+        nnt_ptb_p5 = nnt_ptb_summary.loc[label, 'p5']
+        nnt_ptb_p95 = nnt_ptb_summary.loc[label, 'p95']
+
+        print(f"{label}:")
+        print(f"  NNT HIV: {int(nnt_hiv_med):>4,} ({int(nnt_hiv_p5):>4,} - {int(nnt_hiv_p95):>4,})")
+        print(f"  NNT PTB: {int(nnt_ptb_med):>4,} ({int(nnt_ptb_p5):>4,} - {int(nnt_ptb_p95):>4,})")
+
+else:
+    print("Non-BV VDS results not available. Skipping NNT visualization.")
+```
+
+### Interpretation
+
+The non-BV VDS prevalence sensitivity analysis reveals:
+
+1. **Impact on Coverage**: Higher VDS prevalence increases the number of women receiving syndromic management (MTZ + LBP), expanding treatment coverage beyond women with BV.
+
+2. **Public Health Impact**: As VDS prevalence increases from 10% to 30%, more HIV infections and PTBs are averted. This demonstrates that even though these women don't have BV, establishing L. crispatus through LBP still provides protective benefits.
+
+3. **Efficiency Trade-offs**: NNT increases with higher VDS prevalence, indicating that treating more women (including those without BV) requires more treatments per adverse outcome prevented. However, the absolute number of outcomes averted also increases.
+
+4. **Implementation Considerations**: The analysis suggests that syndromic management protocols that cast a wider net (higher effective VDS prevalence through increased care-seeking) can maximize population-level impact, though with higher resource requirements.
+
+---
+
 ## Tornado Diagram: Combined Sensitivity Analysis
 
 This tornado diagram summarizes the impact of all sensitivity analyses. Each bar shows the change in health outcomes when varying a single parameter while keeping all others at their baseline values. The comparison is made between the sensitivity scenario and its matched baseline (same efficacy/duration).
@@ -5889,68 +6209,68 @@ for eff in stability_efficacy_levels:
                 'PTB_Impact_P95': ptb_impact_p95,
             })
 
-# 2. Introduction Year Sensitivity (2033 vs 2040) - only for optimal scenario
+# 2. Introduction Year Sensitivity (2035 vs 2040) - only for optimal scenario
 if len(intro_year_sims) > 0:
     # Filter for LBP scenarios only (exclude "No LBP" baselines)
-    intro_2033 = [s for s in intro_year_sims if s.meta.intro_year == 2033 and s.label != "No LBP"]
+    intro_2035 = [s for s in intro_year_sims if s.meta.intro_year == 2035 and s.label != "No LBP"]
     intro_2040 = [s for s in intro_year_sims if s.meta.intro_year == 2040 and s.label != "No LBP"]
 
-    if len(intro_2033) > 0 and len(intro_2040) > 0:
+    if len(intro_2035) > 0 and len(intro_2040) > 0:
         # For intro_year sensitivity: Compare opportunity cost of delaying LBP introduction
-        # Prenatal MTZ starts in 2033 for ALL scenarios (constant background intervention)
-        # Only LBP timing varies (2033 vs 2040), isolating the LBP delay effect
-        # All scenarios measured over the same 2033-2050 period
+        # Prenatal MTZ starts in 2035 for ALL scenarios (constant background intervention)
+        # Only LBP timing varies (2035 vs 2040), isolating the LBP delay effect
+        # All scenarios measured over the same 2035-2050 period
 
-        # Get "No LBP with prenatal MTZ from 2033" baseline for calculating averted infections
+        # Get "No LBP with prenatal MTZ from 2035" baseline for calculating averted infections
         # Need to use raw intro_year_sims to get individual seeds
         # Baselines have efficacy=0 and duration=0
-        no_lbp_2033 = [r for r in intro_year_sims if (
+        no_lbp_2035 = [r for r in intro_year_sims if (
             r.label == "No LBP" and
-            r.meta.intro_year == 2033
+            r.meta.intro_year == 2035
         )]
 
-        intro_2033_averted_seeds = []
+        intro_2035_averted_seeds = []
         intro_2040_averted_seeds = []
-        intro_2033_ptb_averted_seeds = []
+        intro_2035_ptb_averted_seeds = []
         intro_2040_ptb_averted_seeds = []
 
-        for i in range(min(len(intro_2033), len(intro_2040), len(no_lbp_2033))):
-            # Use 2033 as the reference year for all scenarios (start of analysis period)
-            year_idx = intro_2033[i].year_idx_intervention  # Points to 2033
+        for i in range(min(len(intro_2035), len(intro_2040), len(no_lbp_2035))):
+            # Use 2035 as the reference year for all scenarios (start of analysis period)
+            year_idx = intro_2035[i].year_idx_intervention  # Points to 2035
 
-            # All scenarios measured over the same 2033-2050 period:
-            # - Baseline: Prenatal MTZ from 2033, no LBP
-            # - Intro 2033: Prenatal MTZ from 2033, LBP from 2033
-            # - Intro 2040: Prenatal MTZ from 2033, LBP from 2040
-            # This isolates the opportunity cost of delaying LBP by 7 years
+            # All scenarios measured over the same 2035-2050 period:
+            # - Baseline: Prenatal MTZ from 2035, no LBP
+            # - Intro 2035: Prenatal MTZ from 2035, LBP from 2035
+            # - Intro 2040: Prenatal MTZ from 2035, LBP from 2040
+            # This isolates the opportunity cost of delaying LBP by 5 years
 
-            # No LBP baseline (prenatal MTZ from 2033, no LBP)
-            no_lbp_hiv = np.sum(no_lbp_2033[i].new_hiv_infections[year_idx:])
-            no_lbp_ptb = np.sum(no_lbp_2033[i].new_ptbs[year_idx:])
+            # No LBP baseline (prenatal MTZ from 2035, no LBP)
+            no_lbp_hiv = np.sum(no_lbp_2035[i].new_hiv_infections[year_idx:])
+            no_lbp_ptb = np.sum(no_lbp_2035[i].new_ptbs[year_idx:])
 
-            # Intro 2033: Prenatal MTZ from 2033, LBP from 2033
-            intro_2033_hiv = np.sum(intro_2033[i].new_hiv_infections[year_idx:])
-            intro_2033_ptb = np.sum(intro_2033[i].new_ptbs[year_idx:])
-            intro_2033_averted_seeds.append(no_lbp_hiv - intro_2033_hiv)
-            intro_2033_ptb_averted_seeds.append(no_lbp_ptb - intro_2033_ptb)
+            # Intro 2035: Prenatal MTZ from 2035, LBP from 2035
+            intro_2035_hiv = np.sum(intro_2035[i].new_hiv_infections[year_idx:])
+            intro_2035_ptb = np.sum(intro_2035[i].new_ptbs[year_idx:])
+            intro_2035_averted_seeds.append(no_lbp_hiv - intro_2035_hiv)
+            intro_2035_ptb_averted_seeds.append(no_lbp_ptb - intro_2035_ptb)
 
-            # Intro 2040: Prenatal MTZ from 2033, LBP from 2040
-            # By measuring 2033-2050, we capture the full opportunity cost of the 7-year delay
+            # Intro 2040: Prenatal MTZ from 2035, LBP from 2040
+            # By measuring 2035-2050, we capture the full opportunity cost of the 5-year delay
             intro_2040_hiv = np.sum(intro_2040[i].new_hiv_infections[year_idx:])
             intro_2040_ptb = np.sum(intro_2040[i].new_ptbs[year_idx:])
             intro_2040_averted_seeds.append(no_lbp_hiv - intro_2040_hiv)
             intro_2040_ptb_averted_seeds.append(no_lbp_ptb - intro_2040_ptb)
 
         # Calculate medians
-        intro_2033_hiv_averted = np.percentile(intro_2033_averted_seeds, 50)
+        intro_2035_hiv_averted = np.percentile(intro_2035_averted_seeds, 50)
         intro_2040_hiv_averted = np.percentile(intro_2040_averted_seeds, 50)
-        intro_2033_ptb_averted = np.percentile(intro_2033_ptb_averted_seeds, 50)
+        intro_2035_ptb_averted = np.percentile(intro_2035_ptb_averted_seeds, 50)
         intro_2040_ptb_averted = np.percentile(intro_2040_ptb_averted_seeds, 50)
 
         # Impact: difference in infections averted
         # intro_2040 averts FEWER (because it starts later), so impact should be negative
-        hiv_impact_seeds = np.array(intro_2040_averted_seeds) - np.array(intro_2033_averted_seeds)
-        ptb_impact_seeds = np.array(intro_2040_ptb_averted_seeds) - np.array(intro_2033_ptb_averted_seeds)
+        hiv_impact_seeds = np.array(intro_2040_averted_seeds) - np.array(intro_2035_averted_seeds)
+        ptb_impact_seeds = np.array(intro_2040_ptb_averted_seeds) - np.array(intro_2035_ptb_averted_seeds)
         hiv_impact_median = np.percentile(hiv_impact_seeds, 50)
         ptb_impact_median = np.percentile(ptb_impact_seeds, 50)
 
@@ -5962,21 +6282,21 @@ if len(intro_year_sims) > 0:
 
         # For introduction year tornado:
         # - Now using infections averted (consistent with other sensitivities)
-        # - Baseline = intro_2033 infections averted
+        # - Baseline = intro_2035 infections averted
         # - Sensitivity = intro_2040 infections averted (lower due to delayed start)
-        # - Impact = intro_2040_averted - intro_2033_averted (should be negative)
+        # - Impact = intro_2040_averted - intro_2035_averted (should be negative)
         # - Negative impact = fewer infections averted = worse (orange bar) ✓
         tornado_data.append({
             'Parameter': 'Introduction Year',
             'Scenario': '80% eff, 12m dur',
-            'Baseline_Value': '2033',
+            'Baseline_Value': '2035',
             'Sensitivity_Value': 'Delay to 2040',
-            'HIV_Baseline': intro_2033_hiv_averted,  # Infections averted with 2033 intro
+            'HIV_Baseline': intro_2035_hiv_averted,  # Infections averted with 2035 intro
             'HIV_Sensitivity': intro_2040_hiv_averted,  # Infections averted with 2040 intro (lower)
             'HIV_Impact': hiv_impact_median,  # Reduction in infections averted (should be negative)
             'HIV_Impact_P5': hiv_impact_p5,
             'HIV_Impact_P95': hiv_impact_p95,
-            'PTB_Baseline': intro_2033_ptb_averted,  # PTBs averted with 2033 intro
+            'PTB_Baseline': intro_2035_ptb_averted,  # PTBs averted with 2035 intro
             'PTB_Sensitivity': intro_2040_ptb_averted,  # PTBs averted with 2040 intro (lower)
             'PTB_Impact': ptb_impact_median,  # Reduction in PTBs averted (should be negative)
             'PTB_Impact_P5': ptb_impact_p5,
@@ -6198,6 +6518,75 @@ if has_cst4_results:
                     'PTB_Impact_P95': ptb_impact_p95,
                 })
 
+# Non-BV VDS Sensitivity (10% and 30% vs 20% baseline)
+if has_vds_results:
+    # Get baseline (20% VDS) - label is "Eff=80%, Mean Dur=12m" (no VDS mention)
+    baseline_vds = [s for s in vds_sims if s.label == "Eff=80%, Mean Dur=12m"]
+    no_lbp_vds = [s for s in vds_sims if s.label == "No LBP"]
+
+    # Get 10% and 30% VDS scenarios
+    for vds_rate in [0.1, 0.3]:
+        vds_rate_pct = int(vds_rate * 100)
+        vds_rate_label = f'{vds_rate_pct}%'
+        sensitivity_vds = [s for s in vds_sims if s.label == f"Eff=80%, Mean Dur=12m, VDS={vds_rate_pct}%"]
+
+        if len(sensitivity_vds) > 0 and len(baseline_vds) > 0 and len(no_lbp_vds) > 0:
+            baseline_hiv_seeds = []
+            sensitivity_hiv_seeds = []
+            baseline_ptb_seeds = []
+            sensitivity_ptb_seeds = []
+
+            n_iterations = min(len(baseline_vds), len(sensitivity_vds), len(no_lbp_vds))
+            print(f"  Non-BV VDS {vds_rate_label} sensitivity: baseline={len(baseline_vds)}, sensitivity={len(sensitivity_vds)}, no_lbp={len(no_lbp_vds)}, iterations={n_iterations}")
+
+            for i in range(n_iterations):
+                year_idx = baseline_vds[i].year_idx_intervention
+
+                no_lbp_hiv = np.sum(no_lbp_vds[i].new_hiv_infections[year_idx:])
+                baseline_hiv = np.sum(baseline_vds[i].new_hiv_infections[year_idx:])
+                sensitivity_hiv = np.sum(sensitivity_vds[i].new_hiv_infections[year_idx:])
+
+                no_lbp_ptb = np.sum(no_lbp_vds[i].new_ptbs[year_idx:])
+                baseline_ptb = np.sum(baseline_vds[i].new_ptbs[year_idx:])
+                sensitivity_ptb = np.sum(sensitivity_vds[i].new_ptbs[year_idx:])
+
+                baseline_hiv_seeds.append(no_lbp_hiv - baseline_hiv)
+                sensitivity_hiv_seeds.append(no_lbp_hiv - sensitivity_hiv)
+                baseline_ptb_seeds.append(no_lbp_ptb - baseline_ptb)
+                sensitivity_ptb_seeds.append(no_lbp_ptb - sensitivity_ptb)
+
+            if len(baseline_hiv_seeds) > 0:
+                baseline_hiv_averted = np.percentile(baseline_hiv_seeds, 50)
+                sensitivity_hiv_averted = np.percentile(sensitivity_hiv_seeds, 50)
+                baseline_ptb_averted = np.percentile(baseline_ptb_seeds, 50)
+                sensitivity_ptb_averted = np.percentile(sensitivity_ptb_seeds, 50)
+
+                # Calculate impact for each seed to get uncertainty
+                hiv_impact_seeds = np.array(sensitivity_hiv_seeds) - np.array(baseline_hiv_seeds)
+                ptb_impact_seeds = np.array(sensitivity_ptb_seeds) - np.array(baseline_ptb_seeds)
+
+                hiv_impact_p5 = np.percentile(hiv_impact_seeds, 5)
+                hiv_impact_p95 = np.percentile(hiv_impact_seeds, 95)
+                ptb_impact_p5 = np.percentile(ptb_impact_seeds, 5)
+                ptb_impact_p95 = np.percentile(ptb_impact_seeds, 95)
+
+                tornado_data.append({
+                    'Parameter': 'Non-BV VDS Prevalence',
+                    'Scenario': '80% eff, 12m dur',
+                    'Baseline_Value': '20%',
+                    'Sensitivity_Value': vds_rate_label,
+                    'HIV_Baseline': baseline_hiv_averted,
+                    'HIV_Sensitivity': sensitivity_hiv_averted,
+                    'HIV_Impact': sensitivity_hiv_averted - baseline_hiv_averted,
+                    'HIV_Impact_P5': hiv_impact_p5,
+                    'HIV_Impact_P95': hiv_impact_p95,
+                    'PTB_Baseline': baseline_ptb_averted,
+                    'PTB_Sensitivity': sensitivity_ptb_averted,
+                    'PTB_Impact': sensitivity_ptb_averted - baseline_ptb_averted,
+                    'PTB_Impact_P5': ptb_impact_p5,
+                    'PTB_Impact_P95': ptb_impact_p95,
+                })
+
 tornado_df = pd.DataFrame(tornado_data)
 ```
 
@@ -6214,7 +6603,8 @@ param_order = {
     'Prenatal LBP Access': 2,
     'Introduction Year': 3,
     'Improved MTZ': 4,
-    'CST4 Responder Rate': 5
+    'CST4 Responder Rate': 5,
+    'Non-BV VDS Prevalence': 6
 }
 
 # Add sort key based on parameter type and scenario
@@ -6248,7 +6638,7 @@ labels = [f"$\\mathbf{{{row['Parameter']}}}$: {row['Scenario']}\n({row['Baseline
 ax.set_yticks(y_pos)
 ax.set_yticklabels(labels, fontsize=14)
 ax.set_xlabel('Change in HIV Infections Averted (from baseline)', fontsize=16, fontweight='bold')
-ax.set_title('Sensitivity Analysis: Impact on HIV Infections Averted (2033-2050)',
+ax.set_title('Sensitivity Analysis: Impact on HIV Infections Averted (2035-2050)',
               fontsize=18, fontweight='bold')
 ax.axvline(0, color='black', linewidth=2, linestyle='-')
 ax.grid(axis='x', alpha=0.3)
@@ -6316,7 +6706,7 @@ labels = [f"$\\mathbf{{{row['Parameter']}}}$: {row['Scenario']}\n({row['Baseline
 ax.set_yticks(y_pos)
 ax.set_yticklabels(labels, fontsize=14)
 ax.set_xlabel('Change in Preterm Births Averted (from baseline)', fontsize=16, fontweight='bold')
-ax.set_title('Sensitivity Analysis: Impact on Preterm Births Averted (2033-2050)',
+ax.set_title('Sensitivity Analysis: Impact on Preterm Births Averted (2035-2050)',
               fontsize=18, fontweight='bold')
 ax.axvline(0, color='black', linewidth=2, linestyle='-')
 ax.grid(axis='x', alpha=0.3)
@@ -6370,15 +6760,20 @@ This analysis compares the Number Needed to Treat (NNT) across the baseline scen
 # Calculate NNT for scenarios with full treatment data
 nnt_consolidated_data = []
 
-# Define year indices for the analysis period (2033-2050)
+# Define year indices for the analysis period (use intro_year from data)
 sample_result = extracted_results[0]
-year_2033_idx = sc.findfirst(sample_result['yearvec'], 2033)
+# Get intro_year from the first LBP scenario (not baseline)
+lbp_sample = [r for r in extracted_results if r['label'] != 'No LBP'][0]
+intro_year = lbp_sample['metadata']['intro_year']
+year_intro_idx = sc.findfirst(sample_result['yearvec'], intro_year)
 year_2050_idx = sc.findfirst(sample_result['yearvec'], 2050)
 
-# Helper to get baseline results from main analysis (intro_year = 2033)
+print(f"NNT analysis period: {intro_year}-2050 (using intro_year from data)")
+
+# Helper to get baseline results from main analysis
 baseline_results_raw = [r for r in extracted_results if r['label'] == 'No LBP']
 
-# 1. Baseline LBP (80% efficacy, 12 months, stability=0.1, intro_year=2033, standard eligibility)
+# 1. Baseline LBP (80% efficacy, 12 months, standard eligibility)
 baseline_scenario_raw = [r for r in extracted_results if r['label'] != 'No LBP' and
                          r['metadata']['efficacy'] == 0.8 and r['metadata']['duration'] == 12]
 
@@ -6395,14 +6790,14 @@ if len(baseline_scenario_raw) > 0 and len(baseline_results_raw) > 0:
             no_lbp_r = no_lbp_seed[0]
 
             # Calculate outcomes averted
-            hiv_averted = (np.sum(no_lbp_r['new_hiv_infections'][year_2033_idx:year_2050_idx+1]) -
-                          np.sum(baseline_r['new_hiv_infections'][year_2033_idx:year_2050_idx+1]))
-            ptb_averted = (np.sum(no_lbp_r['new_ptbs'][year_2033_idx:year_2050_idx+1]) -
-                          np.sum(baseline_r['new_ptbs'][year_2033_idx:year_2050_idx+1]))
+            hiv_averted = (np.sum(no_lbp_r['new_hiv_infections'][year_intro_idx:year_2050_idx+1]) -
+                          np.sum(baseline_r['new_hiv_infections'][year_intro_idx:year_2050_idx+1]))
+            ptb_averted = (np.sum(no_lbp_r['new_ptbs'][year_intro_idx:year_2050_idx+1]) -
+                          np.sum(baseline_r['new_ptbs'][year_intro_idx:year_2050_idx+1]))
 
             # Total treatments (Mtz + LBP)
-            total_treatments = (np.sum(baseline_r['mtz_treatments'][year_2033_idx:year_2050_idx+1]) +
-                              np.sum(baseline_r['lbp_treatments'][year_2033_idx:year_2050_idx+1]))
+            total_treatments = (np.sum(baseline_r['mtz_treatments'][year_intro_idx:year_2050_idx+1]) +
+                              np.sum(baseline_r['lbp_treatments'][year_intro_idx:year_2050_idx+1]))
 
             if hiv_averted > 0:
                 nnt_hiv_seeds.append(total_treatments / hiv_averted)
@@ -6436,18 +6831,18 @@ if len(prenatal_scenario_raw) > 0 and len(baseline_results_raw) > 0:
             prenatal_r = prenatal_seed[0]
             no_lbp_r = no_lbp_seed[0]
 
-            hiv_averted = (np.sum(no_lbp_r['new_hiv_infections'][year_2033_idx:year_2050_idx+1]) -
-                          np.sum(prenatal_r['new_hiv_infections'][year_2033_idx:year_2050_idx+1]))
-            ptb_averted = (np.sum(no_lbp_r['new_ptbs'][year_2033_idx:year_2050_idx+1]) -
-                          np.sum(prenatal_r['new_ptbs'][year_2033_idx:year_2050_idx+1]))
+            hiv_averted = (np.sum(no_lbp_r['new_hiv_infections'][year_intro_idx:year_2050_idx+1]) -
+                          np.sum(prenatal_r['new_hiv_infections'][year_intro_idx:year_2050_idx+1]))
+            ptb_averted = (np.sum(no_lbp_r['new_ptbs'][year_intro_idx:year_2050_idx+1]) -
+                          np.sum(prenatal_r['new_ptbs'][year_intro_idx:year_2050_idx+1]))
 
             # For prenatal LBP, add all treatment types
             # Note: With pathways, pregnant women treated via "mtz" (not separate intervention)
-            total_treatments = (np.sum(prenatal_r['mtz_treatments'][year_2033_idx:year_2050_idx+1]) +
-                              np.sum(prenatal_r['lbp_treatments'][year_2033_idx:year_2050_idx+1]))
+            total_treatments = (np.sum(prenatal_r['mtz_treatments'][year_intro_idx:year_2050_idx+1]) +
+                              np.sum(prenatal_r['lbp_treatments'][year_intro_idx:year_2050_idx+1]))
 
             if prenatal_r.get('lbp_prenatal_no_bv_treatments') is not None:
-                total_treatments += np.sum(prenatal_r['lbp_prenatal_no_bv_treatments'][year_2033_idx:year_2050_idx+1])
+                total_treatments += np.sum(prenatal_r['lbp_prenatal_no_bv_treatments'][year_intro_idx:year_2050_idx+1])
 
             if hiv_averted > 0:
                 nnt_hiv_seeds.append(total_treatments / hiv_averted)
@@ -6481,14 +6876,14 @@ if len(stability_scenario_raw) > 0 and len(baseline_results_raw) > 0:
             stability_r = stability_seed[0]
             no_lbp_r = no_lbp_seed[0]
 
-            hiv_averted = (np.sum(no_lbp_r['new_hiv_infections'][year_2033_idx:year_2050_idx+1]) -
-                          np.sum(stability_r['new_hiv_infections'][year_2033_idx:year_2050_idx+1]))
-            ptb_averted = (np.sum(no_lbp_r['new_ptbs'][year_2033_idx:year_2050_idx+1]) -
-                          np.sum(stability_r['new_ptbs'][year_2033_idx:year_2050_idx+1]))
+            hiv_averted = (np.sum(no_lbp_r['new_hiv_infections'][year_intro_idx:year_2050_idx+1]) -
+                          np.sum(stability_r['new_hiv_infections'][year_intro_idx:year_2050_idx+1]))
+            ptb_averted = (np.sum(no_lbp_r['new_ptbs'][year_intro_idx:year_2050_idx+1]) -
+                          np.sum(stability_r['new_ptbs'][year_intro_idx:year_2050_idx+1]))
 
             # Total treatments (MTZ + LBP)
-            total_treatments = (np.sum(stability_r['mtz_treatments'][year_2033_idx:year_2050_idx+1]) +
-                              np.sum(stability_r['lbp_treatments'][year_2033_idx:year_2050_idx+1]))
+            total_treatments = (np.sum(stability_r['mtz_treatments'][year_intro_idx:year_2050_idx+1]) +
+                              np.sum(stability_r['lbp_treatments'][year_intro_idx:year_2050_idx+1]))
 
             if hiv_averted > 0:
                 nnt_hiv_seeds.append(total_treatments / hiv_averted)
@@ -6571,18 +6966,18 @@ if len(improved_mtz_scenario_raw) > 0 and len(improved_mtz_no_lbp_raw) > 0:
             improved_r = improved_seed[0]
             no_lbp_improved_r = no_lbp_improved_seed[0]
 
-            hiv_averted = (np.sum(no_lbp_improved_r['new_hiv_infections'][year_2033_idx:year_2050_idx+1]) -
-                          np.sum(improved_r['new_hiv_infections'][year_2033_idx:year_2050_idx+1]))
-            ptb_averted = (np.sum(no_lbp_improved_r['new_ptbs'][year_2033_idx:year_2050_idx+1]) -
-                          np.sum(improved_r['new_ptbs'][year_2033_idx:year_2050_idx+1]))
+            hiv_averted = (np.sum(no_lbp_improved_r['new_hiv_infections'][year_intro_idx:year_2050_idx+1]) -
+                          np.sum(improved_r['new_hiv_infections'][year_intro_idx:year_2050_idx+1]))
+            ptb_averted = (np.sum(no_lbp_improved_r['new_ptbs'][year_intro_idx:year_2050_idx+1]) -
+                          np.sum(improved_r['new_ptbs'][year_intro_idx:year_2050_idx+1]))
 
-            # Total treatments (standard MTZ until 2033 + improved MTZ from 2033 + LBP)
-            total_treatments = (np.sum(improved_r['mtz_treatments'][year_2033_idx:year_2050_idx+1]) +
-                              np.sum(improved_r['lbp_treatments'][year_2033_idx:year_2050_idx+1]))
+            # Total treatments (standard MTZ until 2035 + improved MTZ from 2035 + LBP)
+            total_treatments = (np.sum(improved_r['mtz_treatments'][year_intro_idx:year_2050_idx+1]) +
+                              np.sum(improved_r['lbp_treatments'][year_intro_idx:year_2050_idx+1]))
 
             # Add improved MTZ treatments if they exist
             if improved_r.get('mtz_improved_treatments') is not None:
-                total_treatments += np.sum(improved_r['mtz_improved_treatments'][year_2033_idx:year_2050_idx+1])
+                total_treatments += np.sum(improved_r['mtz_improved_treatments'][year_intro_idx:year_2050_idx+1])
 
             if hiv_averted > 0:
                 nnt_hiv_seeds.append(total_treatments / hiv_averted)
@@ -6634,14 +7029,14 @@ if has_cst4_results:
                     no_lbp_r = no_lbp_seed[0]
 
                     # Calculate averted outcomes
-                    hiv_averted = (np.sum(no_lbp_r['new_hiv_infections'][year_2033_idx:year_2050_idx+1]) -
-                                  np.sum(cst4_sim.new_hiv_infections[year_2033_idx:year_2050_idx+1]))
-                    ptb_averted = (np.sum(no_lbp_r['new_ptbs'][year_2033_idx:year_2050_idx+1]) -
-                                  np.sum(cst4_sim.new_ptbs[year_2033_idx:year_2050_idx+1]))
+                    hiv_averted = (np.sum(no_lbp_r['new_hiv_infections'][year_intro_idx:year_2050_idx+1]) -
+                                  np.sum(cst4_sim.new_hiv_infections[year_intro_idx:year_2050_idx+1]))
+                    ptb_averted = (np.sum(no_lbp_r['new_ptbs'][year_intro_idx:year_2050_idx+1]) -
+                                  np.sum(cst4_sim.new_ptbs[year_intro_idx:year_2050_idx+1]))
 
                     # Total treatments (MTZ + LBP)
-                    lbp_tx = np.sum(cst4_sim.lbp_treatments[year_2033_idx:year_2050_idx+1]) if cst4_sim.lbp_treatments is not None else 0
-                    mtz_tx = np.sum(cst4_sim.mtz_treatments[year_2033_idx:year_2050_idx+1]) if cst4_sim.mtz_treatments is not None else 0
+                    lbp_tx = np.sum(cst4_sim.lbp_treatments[year_intro_idx:year_2050_idx+1]) if cst4_sim.lbp_treatments is not None else 0
+                    mtz_tx = np.sum(cst4_sim.mtz_treatments[year_intro_idx:year_2050_idx+1]) if cst4_sim.mtz_treatments is not None else 0
                     total_treatments = mtz_tx + lbp_tx
 
                     if hiv_averted > 0:
@@ -6652,6 +7047,52 @@ if has_cst4_results:
             if len(nnt_hiv_seeds) > 0:
                 nnt_consolidated_data.append({
                     'Scenario': f'CST4 Response {label}\n(MTZ non-responders)',
+                    'NNT_HIV_Median': np.percentile(nnt_hiv_seeds, 50),
+                    'NNT_HIV_P5': np.percentile(nnt_hiv_seeds, 5),
+                    'NNT_HIV_P95': np.percentile(nnt_hiv_seeds, 95),
+                    'NNT_PTB_Median': np.percentile(nnt_ptb_seeds, 50),
+                    'NNT_PTB_P5': np.percentile(nnt_ptb_seeds, 5),
+                    'NNT_PTB_P95': np.percentile(nnt_ptb_seeds, 95),
+                })
+
+# 7. Non-BV VDS Prevalence (10% and 30%)
+if has_vds_results:
+    for vds_rate in [0.1, 0.3]:
+        vds_rate_pct = int(vds_rate * 100)
+        vds_rate_label = f'{vds_rate_pct}%'
+        # Filter by label string since metadata doesn't include p_non_bv_vds
+        target_label = f"Eff=80%, Mean Dur=12m, VDS={vds_rate_pct}%"
+        vds_scenario_raw = [r for r in vds_extracted_results if r['label'] == target_label]
+
+        if len(vds_scenario_raw) > 0 and len(baseline_results_raw) > 0:
+            nnt_hiv_seeds = []
+            nnt_ptb_seeds = []
+
+            for seed in range(N_SEEDS):
+                vds_seed = [r for r in vds_scenario_raw if r['metadata']['seed'] == seed]
+                no_lbp_seed = [r for r in baseline_results_raw if r['metadata']['seed'] == seed]
+
+                if len(vds_seed) > 0 and len(no_lbp_seed) > 0:
+                    vds_r = vds_seed[0]
+                    no_lbp_r = no_lbp_seed[0]
+
+                    hiv_averted = (np.sum(no_lbp_r['new_hiv_infections'][year_intro_idx:year_2050_idx+1]) -
+                                  np.sum(vds_r['new_hiv_infections'][year_intro_idx:year_2050_idx+1]))
+                    ptb_averted = (np.sum(no_lbp_r['new_ptbs'][year_intro_idx:year_2050_idx+1]) -
+                                  np.sum(vds_r['new_ptbs'][year_intro_idx:year_2050_idx+1]))
+
+                    # Total treatments (MTZ + LBP)
+                    total_treatments = (np.sum(vds_r['mtz_treatments'][year_intro_idx:year_2050_idx+1]) +
+                                      np.sum(vds_r['lbp_treatments'][year_intro_idx:year_2050_idx+1]))
+
+                    if hiv_averted > 0:
+                        nnt_hiv_seeds.append(total_treatments / hiv_averted)
+                    if ptb_averted > 0:
+                        nnt_ptb_seeds.append(total_treatments / ptb_averted)
+
+            if len(nnt_hiv_seeds) > 0:
+                nnt_consolidated_data.append({
+                    'Scenario': f'Non-BV VDS {vds_rate_label}\n(vs 20% baseline)',
                     'NNT_HIV_Median': np.percentile(nnt_hiv_seeds, 50),
                     'NNT_HIV_P5': np.percentile(nnt_hiv_seeds, 5),
                     'NNT_HIV_P95': np.percentile(nnt_hiv_seeds, 95),
@@ -6735,7 +7176,7 @@ plt.show()
 
 **Key NNT Findings:**
 
-- **Baseline LBP** (80% efficacy, 12-month duration, stability=0.1, intro year 2033): Standard LBP implementation after MTZ treatment for BV demonstrates solid efficiency for both HIV and PTB prevention
+- **Baseline LBP** (80% efficacy, 12-month duration, stability=0.1, intro year 2035): Standard LBP implementation after MTZ treatment for BV demonstrates solid efficiency for both HIV and PTB prevention
 - **Prenatal LBP** (no BV required): Shows lower NNT values compared to baseline by expanding eligibility to pregnant women without BV, making it a more efficient intervention
 - **Stability=1.0** (no LBP benefit on stable CST transitions): Higher NNT values indicate reduced efficiency when LBP doesn't provide additional stability benefits beyond treatment effects
 - **Intro Year 2040** (delayed 7 years): NNT values reflect the treatment efficiency when introduction is delayed, with a shorter timeframe for impact (2040-2050)
@@ -6751,7 +7192,7 @@ plt.show()
 - **Orange bars** (negative values) indicate that changing the parameter decreases health impact
 - **Parameter effects vary by scenario**: The same parameter change (e.g., stability 0.1→1.0) has different absolute impacts depending on the efficacy/duration combination
 - **Most impactful changes**: Prenatal LBP access expansion (blue bars) shows the largest increases in health impact, while removing stability benefit (orange bars) shows the largest decreases in impact
-- **Delayed introduction**: Starting LBP in 2040 instead of 2033 substantially reduces health impact due to the shorter window of intervention
+- **Delayed introduction**: Starting LBP in 2040 instead of 2035 substantially reduces health impact due to the shorter window of intervention
 
 ---
 
