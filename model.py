@@ -7,28 +7,25 @@ import sciris as sc
 import starsim as ss
 import stisim as sti
 import pandas as pd
-import numpy as np
+from bv import BV
 from pregnancy import Pregnancy  # rel_sus_ptb patch for bug
-from connectors import hiv_bv # rel_sus rel_trans patch for bug
+from connectors import hiv_bv  # rel_sus rel_trans patch for bug
 from interventions import make_intvs
-from interventions import hiv_intvs
 from analyzers import calibresults
-import matplotlib
-matplotlib.use("Agg") 
-import matplotlib.pyplot as plt
-time_units = dict(unit='month', dt=1)
+
+time_units = dict(dt=ss.months(1))
 
 
 def make_hiv(hiv_pars=None, time_units=None):
     """Make HIV arguments for sim"""
     hiv_pars = sc.mergedicts(
         dict(
-            beta_m2f=ss.beta(0.04,"month"),
-            beta_m2c=ss.beta(0.2, "month"),
+            beta_m2f=ss.permonth(0.03),
+            beta_m2c=ss.permonth(0.2),
             eff_condom=0.95,
-            rel_init_prev=0.02, 
+            rel_init_prev=0.02,
             dur_on_art=ss.lognorm_ex(ss.years(8), ss.years(5)),
-            **time_units
+            **time_units,
         ),
         hiv_pars,
     )
@@ -38,44 +35,51 @@ def make_hiv(hiv_pars=None, time_units=None):
     )
     return hiv
 
+
 def make_vmb(pars=None, time_units=None):
     """Make VMB arguments for sim"""
     vmb_pars = sc.mergedicts(
         dict(
-            sexual_transmission=True,
-            beta_m2c=0,
-            rel_beta_f2m=2,
-            beta_m2f=ss.beta(0.19,"month"),
-            rr_concurrency=1,
-            beta=dict(structuredsexual=[1, 1], maternal=[0, 0]),
-            p_douching=ss.bernoulli(
-                p=0.35
-            ),  # https://pmc.ncbi.nlm.nih.gov/articles/PMC9635115/#:~:text=Results%3A
-            p_poor_menstrual_hygiene=ss.bernoulli(
-                p=0.32
-            ),  # https://pmc.ncbi.nlm.nih.gov/articles/PMC7158143/
+            p_douching=ss.bernoulli(p=0.0),
+            p_poor_menstrual_hygiene=ss.bernoulli(p=0.0),
             p_circumcised=ss.bernoulli(
                 p=0.45
             ),  # https://pophealthmetrics.biomedcentral.com/articles/10.1186/s12963-016-0073-5/tables/1
-            **time_units
+            durable_cst_distribution=ss.choice([1, 3], p=[0.15, 0.85]),
+            rr_sex=2,
+            p_cst_change=sc.objdict(
+                cst1=0.1,  # Probability of transition from CST 1 to CST 3
+                cst3=0.06,  # Probability of transition from CST 3 to CST 4
+            ),
+            dur2clear=sc.objdict(
+                cst3=ss.uniform(ss.weeks(1), ss.weeks(18)),  #
+                cst4=ss.lognorm_im(
+                    2.03, 1.78
+                ),  # Natural clearance https://www.sciencedirect.com/science/article/abs/pii/S0002937803010421?via%3Dihub
+                male=ss.uniform(ss.weeks(1), ss.weeks(18)),
+            ),
+            **time_units,
         ),
         pars,
     )
-    vmb = sti.BV(pars=vmb_pars)
+    vmb = BV(pars=vmb_pars)
     return vmb
 
+
 def make_sim_components(
-    n_agents=1e4,
+    n_agents=2e4,
     start=1990,
     stop=2030,
     verbose=1 / 12,
     seed=1,
     vmb_pars=None,
     hiv_pars=None,
+    mtz_pars=None,
     nw_pars=None,
-    bv_enabled=False,
-    art_coverage=0.8,
-    mtz_coverage=0.5,
+    connector_pars=None,
+    use_pathways=False,
+    routine_prenatal_start_year=None,
+    p_non_bv_vds=0.2,
 ):
 
     total_pop = {
@@ -97,7 +101,9 @@ def make_sim_components(
     # Demographic modules
     ####################################################################################################################
     fertility_data = pd.read_csv(f"data/asfr.csv")
-    pregnancy = Pregnancy(fertility_rate=fertility_data, **time_units)
+    pregnancy = Pregnancy(
+        fertility_rate=fertility_data, **time_units  # pars=sc.objdict(p_ptb=0.09),
+    )
     death_data = pd.read_csv(f"data/deaths.csv")
     death = ss.Deaths(death_rate=death_data, rate_units=1, **time_units)
     demographics = [pregnancy, death]
@@ -109,63 +115,57 @@ def make_sim_components(
         n_agents,
         age_data=pd.read_csv(f"data/age_dist_{start}.csv", index_col="age")["value"],
     )
-    if bv_enabled and nw_pars is not None:
-        nw_pars_clean = {
-            k.replace("nw_", ""): v for k, v in nw_pars.items() if k.startswith("nw_")
-        }
-    else:
-        nw_pars_clean = {}
 
-    nw_pars = sc.mergedicts(
-        dict(
-            prop_f0=0.8,  
-            prop_f2=0.05,  
-            prop_m0=0.8,  
-            f1_conc=0.07, 
-            f2_conc=0.3, 
-            m1_conc=0.07, 
-            m2_conc=0.4, 
-            p_pair_form=0.5, 
-        ),
-        nw_pars_clean,
-    )
     sexual = sti.StructuredSexual(
         pars=nw_pars,
         condom_data=pd.read_csv(f"data/condom_use.csv"),
-        **time_units
+        **time_units,
     )
-    maternal = ss.MaternalNet( **time_units)
+    maternal = ss.MaternalNet(**time_units)
     networks = [sexual, maternal]
 
     ####################################################################################################################
     # Diseases
     ####################################################################################################################
+    vmb = make_vmb(vmb_pars, time_units)
+    diseases = [vmb]
     hiv = make_hiv(hiv_pars, time_units)
-    diseases = [hiv]
-    if bv_enabled:
-        vmb = make_vmb(vmb_pars, time_units)
-        diseases.append(vmb)
+    diseases.append(hiv)
 
     ####################################################################################################################
     # Connectors
     ####################################################################################################################
     connectors = []
-    if bv_enabled:
-        connector = hiv_bv(hiv_module=hiv, bv_module=vmb, **time_units)
-        connectors.append(connector)
+    connector = hiv_bv(hiv_module=hiv, bv_module=vmb, pars=connector_pars, **time_units)
+    connectors.append(connector)
+
     ####################################################################################################################
     # Interventions and analyzers
     ####################################################################################################################
-    analyzer = []
+    intvs = make_intvs(
+        mtz_pars=mtz_pars,
+        time_units=time_units,
+        year_end=stop,
+        use_pathways=use_pathways,
+        routine_prenatal_start_year=routine_prenatal_start_year,
+        p_non_bv_vds=p_non_bv_vds,
+    )
 
-    if bv_enabled:
-        intvs = make_intvs(art_coverage=art_coverage, time_units=time_units)
-        resultanalyzer = calibresults()
-        analyzer.append(resultanalyzer)
-    else:
-        intvs = hiv_intvs(art_coverage=art_coverage, time_units=time_units)
+    analyzers = [calibresults()]
 
-    return sim_args, demographics, ppl, networks, diseases, intvs, connectors, analyzer
+    sim_args.update(
+        dict(
+            people=ppl,
+            demographics=demographics,
+            diseases=diseases,
+            networks=networks,
+            connectors=connectors,
+            analyzers=analyzers,
+            interventions=intvs,
+        )
+    )
+    return sim_args
+
 
 def make_sim(
     start=1990,
@@ -174,55 +174,81 @@ def make_sim(
     vmb_pars=None,
     hiv_pars=None,
     nw_pars=None,
+    mtz_pars=None,
     verbose=1 / 12,
-    bv_enabled=False,
-    art_coverage=0.9,#7,
-    mtz_coverage=0.5,
+    art_coverage=0.9,  # 7,
 ):
     """Make the sim"""
-    sim_args, demographics, ppl, networks, diseases, intvs, connectors, analyzer = (
-        make_sim_components(
-            start=start,
-            stop=stop,
-            seed=seed,
-            verbose=verbose,
-            vmb_pars=vmb_pars,
-            hiv_pars=hiv_pars,
-            nw_pars=nw_pars,
-            bv_enabled=bv_enabled,
-            art_coverage=art_coverage,
-            mtz_coverage=mtz_coverage,
-        )
+    sim_args = make_sim_components(
+        start=start,
+        stop=stop,
+        seed=seed,
+        verbose=verbose,
+        vmb_pars=vmb_pars,
+        hiv_pars=hiv_pars,
+        nw_pars=nw_pars,
+        mtz_pars=mtz_pars,
+        art_coverage=art_coverage,
     )
     sim = ss.Sim(
         **sim_args,
-        people=ppl,
-        diseases=diseases,
-        networks=networks,
-        demographics=demographics,
-        interventions=intvs,
-        connectors=connectors,
-        analyzers=analyzer,
     )
     return sim
+
 
 def load_calib_pars(calib, i=0):
     row = calib.df.iloc[i].to_dict()
     hiv_pars = {}
     nw_pars = {}
     vmb_pars = {}
+    connector_pars = {}
+    mtz_pars = {}
+    mtz_pars["responders"] = dict(
+        durable_cst1=1,
+        durable_cst3=0.75,
+    )
 
+    p_cst_change = sc.objdict(
+        cst1=0.1,  # Probability of transition from CST 1 to CST 3
+        cst3=0.05,  # Probability of transition from CST 3 to CST 4
+    )
+
+    cst1 = None
     for k, v in row.items():
-        if k == "hiv_beta":
-            hiv_pars["beta_m2f"] = v 
+        if k.startswith("hiv_bv_"):
+            connector_pars[k.replace("hiv_bv_", "")] = v
         elif k.startswith("hiv_"):
             hiv_pars[k.replace("hiv_", "")] = v
         elif k.startswith("nw_"):
-            nw_pars[k.replace("nw_", "")] = v
+            k = k.replace("nw_", "")  # As above
+            nw_pars[k] = v
         elif k.startswith("vmb_"):
-            vmb_pars[k.replace("vmb_", "")] = v
+            key = k.replace("vmb_", "")
+            if key.startswith("p_cst_change_"):
+                cst = key.replace("p_cst_change_", "")
+                p_cst_change[cst] = v
+            elif key == "durable_cst_distribution_cst1":
+                cst1 = v
+            else:
+                vmb_pars[key] = v
+        elif k.startswith("mtz_"):
+            mtz_pars["responders"]["durable_cst3"] = v
 
-    return dict(hiv_pars=hiv_pars, nw_pars=nw_pars, vmb_pars=vmb_pars)
+    if p_cst_change:
+        vmb_pars["p_cst_change"] = p_cst_change
+
+    if cst1 is not None:
+        cst3 = 1 - cst1
+        vmb_pars["durable_cst_distribution"] = ss.choice([1, 3], p=[cst1, cst3])
+
+    return dict(
+        hiv_pars=hiv_pars,
+        nw_pars=nw_pars,
+        vmb_pars=vmb_pars,
+        connector_pars=connector_pars,
+        mtz_pars=mtz_pars,
+    )
+
 
 if __name__ == "__main__":
 
@@ -241,19 +267,25 @@ if __name__ == "__main__":
             calib_pars = load_calib_pars(calib)
             sim = make_sim(seed=seed, start=1990, stop=2030, **calib_pars)
         else:
-            sim = make_sim(seed=seed, start=1990, stop=2030, bv_enabled=True)
+            sim = make_sim(seed=seed, start=1990, stop=2030)
         sim.run()
-        print("Susceptible remaining:", sim.results.hiv['n_susceptible'][-1])
-        print("Prevalence at end:", sim.results.hiv['prevalence_15_49'][-1])
-        df = sim.to_df(resample='year', use_years=True, sep='_')  # Export results aggregated annually for comparability with data
-        
-        rr_bv = df['calibresults_hiv_incidence_bv_pos']/df['calibresults_hiv_incidence_bv_neg']
+        print("Susceptible remaining:", sim.results.hiv["n_susceptible"][-1])
+        print("Prevalence at end:", sim.results.hiv["prevalence_15_49"][-1])
+        df = sim.to_df(
+            resample="year", use_years=True, sep="_"
+        )  # Export results aggregated annually for comparability with data
+
+        rr_bv = (
+            df["calibresults_hiv_incidence_bv_pos"]
+            / df["calibresults_hiv_incidence_bv_neg"]
+        )
         if do_save:
             sc.saveobj("results/hiv_bv_sim.df", df)
 
     if "plot_single" in to_run:
         df = sc.loadobj("results/hiv_bv_sim.df")
         from plot_sims import plot_hiv_sims
+
         plot_hiv_sims(
             df, start_year=1990, end_year=2030, which="single", title="hiv_bv"
         )

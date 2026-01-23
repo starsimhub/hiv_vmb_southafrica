@@ -1,0 +1,29 @@
+# Python Requirements for HIV VMB South Africa Analysis
+# LBP Population-Level Valuation Study
+# Generated: 2025-11-15
+# Python version: 3.13.3
+
+# Core simulation and analysis packages
+starsim==3.0.2
+git+https://github.com/starsimhub/stisim.git@407ba3acb7f7cdb39b7feb4bb9fa82379451f15c
+sciris==3.2.4
+
+# Data manipulation and analysis
+numpy==2.3.3
+pandas==2.3.2
+
+# Visualization
+matplotlib==3.10.6
+seaborn==0.13.2
+
+# Jupyter and notebook support
+jupyter==1.1.1
+jupyterlab==4.4.7
+ipython==9.5.0
+
+# Additional jupyter dependencies
+jupyter-console==6.6.3
+jupyter_client==8.6.3
+jupyter_core==5.8.1
+jupyter_server==2.17.0
+jupyterlab_server==2.27.3
