@@ -198,7 +198,7 @@ Citation information will be added upon publication.
 
 ## Contact
 
-For questions or issues, please open an issue on the GitHub repository or contact [contact information to be added].
+For questions or issues, please open an issue on the GitHub repository or contact Jamie Cohen at jamie.cohen@gatesfoundation.org.
 
 ---
 
