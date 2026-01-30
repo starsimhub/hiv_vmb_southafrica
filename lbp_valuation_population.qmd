@@ -105,6 +105,17 @@ import starsim as ss
 from datetime import datetime
 from pathlib import Path
 
+# Import utility functions for analysis
+from lbp_analysis_utils import (
+    extract_range,
+    create_outcome_heatmaps,
+    calculate_nnt_with_uncertainty,
+    calculate_nnt_from_results,
+    compare_sensitivity_outcomes,
+    plot_comparison_bars,
+    plot_nnt_grouped_bars
+)
+
 # Set plot style
 plt.style.use('default')
 sns.set_palette("husl")
@@ -116,12 +127,12 @@ sns.set_palette("husl")
 # RESULTS_DIR: Where to read input simulation results from
 # Set to a specific dated folder to analyze existing results
 # Example: "results/20251218" to read from that date's results
-RESULTS_DIR_NAME = ""  # Leave empty to use OUTPUT_DIR, or specify like "20251218"
+RESULTS_DIR_NAME = "20260122"  # Leave empty to use OUTPUT_DIR, or specify like "20251218"
 
 # OUTPUT_DIR: Where to save new figures and analyses
 # Set a custom suffix to differentiate analysis runs
 # Example: "final" will create "results/20260107_final/"
-OUTPUT_FOLDER_SUFFIX = ""  # Leave empty for just date, or add custom text
+OUTPUT_FOLDER_SUFFIX = "bv_analysis"  # Leave empty for just date, or add custom text
 
 # Create output folder with date stamp
 current_date = datetime.now().strftime("%Y%m%d")
@@ -340,21 +351,25 @@ def calculate_health_outcomes_with_uncertainty(sims):
             total_hiv = np.sum(sim.results.new_hiv_infections[year_idx:])
             total_ptb = np.sum(sim.results.new_ptbs[year_idx:])
             total_deliveries = np.sum(sim.results.new_deliveries[year_idx:])
+            total_symptomatic_bv = np.sum(sim.results.new_symptomatic[year_idx:])
 
             seed_outcomes.append({
                 'hiv': total_hiv,
                 'ptb': total_ptb,
-                'deliveries': total_deliveries
+                'deliveries': total_deliveries,
+                'symptomatic_bv': total_symptomatic_bv
             })
 
         # Compute percentiles
         hiv_values = [so['hiv'] for so in seed_outcomes]
         ptb_values = [so['ptb'] for so in seed_outcomes]
         delivery_values = [so['deliveries'] for so in seed_outcomes]
+        symptomatic_bv_values = [so['symptomatic_bv'] for so in seed_outcomes]
 
         hiv_median, hiv_p5, hiv_p95 = np.percentile(hiv_values, [50, 5, 95])
         ptb_median, ptb_p5, ptb_p95 = np.percentile(ptb_values, [50, 5, 95])
         delivery_median = np.percentile(delivery_values, 50)
+        symptomatic_bv_median, symptomatic_bv_p5, symptomatic_bv_p95 = np.percentile(symptomatic_bv_values, [50, 5, 95])
 
         # Format label
         if efficacy == 0:
@@ -369,6 +384,7 @@ def calculate_health_outcomes_with_uncertainty(sims):
             'Total HIV Infections': f"{int(hiv_median):,} ({int(hiv_p5):,} - {int(hiv_p95):,})",
             'Total PTBs': f"{int(ptb_median):,} ({int(ptb_p5):,} - {int(ptb_p95):,})",
             'Total Deliveries': int(delivery_median),
+            'Total Symptomatic BV': f"{int(symptomatic_bv_median):,} ({int(symptomatic_bv_p5):,} - {int(symptomatic_bv_p95):,})",
             # Store raw values for reduction calculations
             '_hiv_median': hiv_median,
             '_hiv_p5': hiv_p5,
@@ -376,6 +392,9 @@ def calculate_health_outcomes_with_uncertainty(sims):
             '_ptb_median': ptb_median,
             '_ptb_p5': ptb_p5,
             '_ptb_p95': ptb_p95,
+            '_symptomatic_bv_median': symptomatic_bv_median,
+            '_symptomatic_bv_p5': symptomatic_bv_p5,
+            '_symptomatic_bv_p95': symptomatic_bv_p95,
         })
 
     outcomes_df = pd.DataFrame(results)
@@ -384,6 +403,7 @@ def calculate_health_outcomes_with_uncertainty(sims):
     baseline = outcomes_df[outcomes_df['Efficacy (%)'] == 0].iloc[0]
     baseline_hiv_median = baseline['_hiv_median']
     baseline_ptb_median = baseline['_ptb_median']
+    baseline_symptomatic_bv_median = baseline['_symptomatic_bv_median']
 
     # For each LBP scenario, calculate reduction with uncertainty
     for idx, row in outcomes_df.iterrows():
@@ -403,39 +423,28 @@ def calculate_health_outcomes_with_uncertainty(sims):
 
             outcomes_df.loc[idx, 'PTB Reduction (%)'] = round(ptb_reduction_median, 2)
             outcomes_df.loc[idx, 'PTB Reduction [5th-95th]'] = f"[{round(ptb_reduction_p5, 2)}-{round(ptb_reduction_p95, 2)}]"
+
+            # Symptomatic BV reduction
+            symptomatic_bv_reduction_median = (baseline_symptomatic_bv_median - row['_symptomatic_bv_median']) / baseline_symptomatic_bv_median * 100
+            symptomatic_bv_reduction_p5 = (baseline_symptomatic_bv_median - row['_symptomatic_bv_p95']) / baseline_symptomatic_bv_median * 100
+            symptomatic_bv_reduction_p95 = (baseline_symptomatic_bv_median - row['_symptomatic_bv_p5']) / baseline_symptomatic_bv_median * 100
+
+            outcomes_df.loc[idx, 'Symptomatic BV Reduction (%)'] = round(symptomatic_bv_reduction_median, 2)
+            outcomes_df.loc[idx, 'Symptomatic BV Reduction [5th-95th]'] = f"[{round(symptomatic_bv_reduction_p5, 2)}-{round(symptomatic_bv_reduction_p95, 2)}]"
         else:
             outcomes_df.loc[idx, 'HIV Reduction (%)'] = 0.0
             outcomes_df.loc[idx, 'HIV Reduction [5th-95th]'] = "[0.0-0.0]"
             outcomes_df.loc[idx, 'PTB Reduction (%)'] = 0.0
             outcomes_df.loc[idx, 'PTB Reduction [5th-95th]'] = "[0.0-0.0]"
+            outcomes_df.loc[idx, 'Symptomatic BV Reduction (%)'] = 0.0
+            outcomes_df.loc[idx, 'Symptomatic BV Reduction [5th-95th]'] = "[0.0-0.0]"
 
     # Drop internal columns (but keep the plotting columns)
     outcomes_df = outcomes_df.drop(columns=[c for c in outcomes_df.columns if c.startswith('_')])
 
     return outcomes_df
 
-def extract_range(range_str):
-    """Extract p25 and p75 from '[p25-p75]' format, handling negative numbers"""
-    if pd.isna(range_str) or range_str == '[0.0-0.0]':
-        return None, None
-    range_str = range_str.strip('[]')
-    # Use regex to split on the dash between two numbers (handles negative numbers)
-    import re
-    parts = re.split(r'(?<=\d)-(?=-?\d)', range_str)
-    if len(parts) != 2:
-        # If regex doesn't work, try finding the middle dash
-        # For format like "-5.2--3.1", find the dash that's not at start/after another dash
-        mid_idx = None
-        for i in range(1, len(range_str)):
-            if range_str[i] == '-' and range_str[i-1] != '-':
-                mid_idx = i
-                break
-        if mid_idx:
-            p25 = range_str[:mid_idx]
-            p75 = range_str[mid_idx+1:]
-            return float(p25), float(p75)
-        return None, None
-    return float(parts[0]), float(parts[1])
+# Note: extract_range() is now imported from lbp_analysis_utils
 ```
 
 ```{python}
@@ -696,7 +705,7 @@ print(f"Aggregated RCT results into {len(aggregated_sims_rct)} scenarios")
 #| echo: false
 
 outcomes_df = calculate_health_outcomes_with_uncertainty(sims)
-outcomes_df.to_csv('results/lbp_population_valuation_outcomes_with_uncertainty.csv', index=False)
+outcomes_df.to_csv(OUTPUT_DIR / 'lbp_population_valuation_outcomes_with_uncertainty.csv', index=False)
 ```
 
 ---
@@ -3092,93 +3101,21 @@ else:
 #| fig-width: 16
 #| fig-height: 6
 
-# Prepare data for heatmap - only LBP scenarios (exclude baseline where Efficacy = 0)
-lbp_df = outcomes_df[outcomes_df['Efficacy (%)'] > 0].copy()
-
 # Get baseline for calculating absolute numbers averted
 baseline = outcomes_df[outcomes_df['Efficacy (%)'] == 0].iloc[0]
-baseline_hiv_median = float(baseline['Total HIV Infections'].split(' ')[0].replace(',', ''))
 
-# Calculate HIV averted (baseline - LBP scenario)
-lbp_df['HIV Averted'] = lbp_df['Total HIV Infections'].apply(
-    lambda x: baseline_hiv_median - float(x.split(' ')[0].replace(',', ''))
+# Create HIV heatmaps using utility function
+fig, axes = create_outcome_heatmaps(
+    data_df=outcomes_df,
+    outcome_name='HIV Infections',
+    baseline_row=baseline,
+    total_column='Total HIV Infections',
+    averted_column='HIV Averted',
+    reduction_column='HIV Reduction (%)',
+    reduction_range_column='HIV Reduction [5th-95th]',
+    output_dir=OUTPUT_DIR,
+    filename_prefix='lbp_population_valuation_hiv'
 )
-
-# Create pivot tables
-hiv_averted_pivot = lbp_df.pivot(
-    index='Mean Duration (months)',
-    columns='Efficacy (%)',
-    values='HIV Averted'
-)
-
-hiv_reduction_pivot = lbp_df.pivot(
-    index='Mean Duration (months)',
-    columns='Efficacy (%)',
-    values='HIV Reduction (%)'
-)
-
-# Create annotations for absolute numbers
-hiv_averted_annot = []
-for dur_idx, duration in enumerate(hiv_averted_pivot.index):
-    row_annot = []
-    for eff_idx, efficacy in enumerate(hiv_averted_pivot.columns):
-        row = lbp_df[(lbp_df['Mean Duration (months)'] == duration) &
-                     (lbp_df['Efficacy (%)'] == efficacy)].iloc[0]
-        median_val = row['HIV Averted']
-        # Extract range from Total HIV Infections string
-        total_hiv_str = row['Total HIV Infections']
-        if '(' in total_hiv_str:
-            range_str = total_hiv_str.split('(')[1].rstrip(')')
-            p5_str, p95_str = range_str.split(' - ')
-            baseline_p5 = baseline_hiv_median  # Using baseline median as approximation
-            baseline_p95 = baseline_hiv_median
-            averted_p5 = baseline_hiv_median - float(p95_str.replace(',', ''))
-            averted_p95 = baseline_hiv_median - float(p5_str.replace(',', ''))
-            annot_text = f"{int(median_val):,}\n({int(averted_p5):,}-{int(averted_p95):,})"
-        else:
-            annot_text = f"{int(median_val):,}"
-        row_annot.append(annot_text)
-    hiv_averted_annot.append(row_annot)
-
-# Create annotations for % reduction
-hiv_reduction_annot = []
-for dur_idx, duration in enumerate(hiv_reduction_pivot.index):
-    row_annot = []
-    for eff_idx, efficacy in enumerate(hiv_reduction_pivot.columns):
-        row = lbp_df[(lbp_df['Mean Duration (months)'] == duration) &
-                     (lbp_df['Efficacy (%)'] == efficacy)].iloc[0]
-        median_val = row['HIV Reduction (%)']
-        p5, p95 = extract_range(row['HIV Reduction [5th-95th]'])
-        if p5 is not None:
-            annot_text = f"{median_val:.1f}%\n({p5:.1f}-{p95:.1f})"
-        else:
-            annot_text = f"{median_val:.1f}%"
-        row_annot.append(annot_text)
-    hiv_reduction_annot.append(row_annot)
-
-# Create figure with two side-by-side heatmaps
-fig, axes = plt.subplots(1, 2, figsize=(16, 6))
-
-# HIV Averted (absolute numbers) heatmap
-ax = axes[0]
-sns.heatmap(hiv_averted_pivot, annot=hiv_averted_annot, fmt='', cmap='Blues', ax=ax,
-            cbar_kws={'label': 'HIV Infections Averted (absolute)', 'format': plt.matplotlib.ticker.FuncFormatter(lambda x, p: f'{int(x):,}')},
-            annot_kws={'fontsize': 9, 'fontweight': 'bold', 'color': 'black'})
-ax.set_title('HIV Infections Averted (2035-2050)\n[median (5th-95th)]', fontsize=14, fontweight='bold')
-ax.set_xlabel('LBP Efficacy (%)', fontsize=12, fontweight='bold')
-ax.set_ylabel('Mean Duration (months)', fontsize=12, fontweight='bold')
-
-# HIV Reduction (%) heatmap
-ax = axes[1]
-sns.heatmap(hiv_reduction_pivot, annot=hiv_reduction_annot, fmt='', cmap='RdYlGn', ax=ax,
-            cbar_kws={'label': '% Reduction in HIV Infections'},
-            annot_kws={'fontsize': 9, 'fontweight': 'bold', 'color': 'black'})
-ax.set_title('HIV Reduction (%)\n[median (5th-95th)]', fontsize=14, fontweight='bold')
-ax.set_xlabel('LBP Efficacy (%)', fontsize=12, fontweight='bold')
-ax.set_ylabel('Mean Duration (months)', fontsize=12, fontweight='bold')
-
-plt.tight_layout()
-plt.savefig(OUTPUT_DIR / 'lbp_population_valuation_hiv_heatmap.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -3190,87 +3127,44 @@ plt.show()
 #| fig-width: 16
 #| fig-height: 6
 
-# Get baseline PTB
-baseline_ptb_median = float(baseline['Total PTBs'].split(' ')[0].replace(',', ''))
-
-# Calculate PTB averted (baseline - LBP scenario)
-lbp_df['PTB Averted'] = lbp_df['Total PTBs'].apply(
-    lambda x: baseline_ptb_median - float(x.split(' ')[0].replace(',', ''))
+# Create PTB heatmaps using utility function
+fig, axes = create_outcome_heatmaps(
+    data_df=outcomes_df,
+    outcome_name='Preterm Births',
+    baseline_row=baseline,
+    total_column='Total PTBs',
+    averted_column='PTB Averted',
+    reduction_column='PTB Reduction (%)',
+    reduction_range_column='PTB Reduction [5th-95th]',
+    output_dir=OUTPUT_DIR,
+    filename_prefix='lbp_population_valuation_ptb'
 )
+plt.show()
+```
 
-# Create pivot tables
-ptb_averted_pivot = lbp_df.pivot(
-    index='Mean Duration (months)',
-    columns='Efficacy (%)',
-    values='PTB Averted'
+#### Symptomatic BV Cases Averted and Reduction
+
+```{python}
+#| label: fig-bv-heatmap
+#| fig-cap: "Symptomatic BV cases averted (absolute and %) across efficacy and duration combinations"
+#| fig-width: 16
+#| fig-height: 6
+
+# Create Symptomatic BV heatmaps using utility function
+# Note: include_total_estimate=True shows estimated total BV (symptomatic × 2)
+fig, axes = create_outcome_heatmaps(
+    data_df=outcomes_df,
+    outcome_name='Symptomatic BV',
+    baseline_row=baseline,
+    total_column='Total Symptomatic BV',
+    averted_column='Symptomatic BV Averted',
+    reduction_column='Symptomatic BV Reduction (%)',
+    reduction_range_column='Symptomatic BV Reduction [5th-95th]',
+    output_dir=OUTPUT_DIR,
+    filename_prefix='lbp_population_valuation_bv',
+    include_total_estimate=True,
+    total_multiplier=2
 )
-
-ptb_reduction_pivot = lbp_df.pivot(
-    index='Mean Duration (months)',
-    columns='Efficacy (%)',
-    values='PTB Reduction (%)'
-)
-
-# Create annotations for absolute numbers
-ptb_averted_annot = []
-for dur_idx, duration in enumerate(ptb_averted_pivot.index):
-    row_annot = []
-    for eff_idx, efficacy in enumerate(ptb_averted_pivot.columns):
-        row = lbp_df[(lbp_df['Mean Duration (months)'] == duration) &
-                     (lbp_df['Efficacy (%)'] == efficacy)].iloc[0]
-        median_val = row['PTB Averted']
-        # Extract range from Total PTBs string
-        total_ptb_str = row['Total PTBs']
-        if '(' in total_ptb_str:
-            range_str = total_ptb_str.split('(')[1].rstrip(')')
-            p5_str, p95_str = range_str.split(' - ')
-            averted_p5 = baseline_ptb_median - float(p95_str.replace(',', ''))
-            averted_p95 = baseline_ptb_median - float(p5_str.replace(',', ''))
-            annot_text = f"{int(median_val):,}\n({int(averted_p5):,}-{int(averted_p95):,})"
-        else:
-            annot_text = f"{int(median_val):,}"
-        row_annot.append(annot_text)
-    ptb_averted_annot.append(row_annot)
-
-# Create annotations for % reduction
-ptb_reduction_annot = []
-for dur_idx, duration in enumerate(ptb_reduction_pivot.index):
-    row_annot = []
-    for eff_idx, efficacy in enumerate(ptb_reduction_pivot.columns):
-        row = lbp_df[(lbp_df['Mean Duration (months)'] == duration) &
-                     (lbp_df['Efficacy (%)'] == efficacy)].iloc[0]
-        median_val = row['PTB Reduction (%)']
-        p5, p95 = extract_range(row['PTB Reduction [5th-95th]'])
-        if p5 is not None:
-            annot_text = f"{median_val:.1f}%\n({p5:.1f}-{p95:.1f})"
-        else:
-            annot_text = f"{median_val:.1f}%"
-        row_annot.append(annot_text)
-    ptb_reduction_annot.append(row_annot)
-
-# Create figure with two side-by-side heatmaps
-fig, axes = plt.subplots(1, 2, figsize=(16, 6))
-
-# PTB Averted (absolute numbers) heatmap
-ax = axes[0]
-sns.heatmap(ptb_averted_pivot, annot=ptb_averted_annot, fmt='', cmap='Blues', ax=ax,
-            cbar_kws={'label': 'PTBs Averted (absolute)', 'format': plt.matplotlib.ticker.FuncFormatter(lambda x, p: f'{int(x):,}')},
-            annot_kws={'fontsize': 9, 'fontweight': 'bold', 'color': 'black'})
-ax.set_title('Preterm Births Averted (2035-2050)\n[median (5th-95th)]', fontsize=14, fontweight='bold')
-ax.set_xlabel('LBP Efficacy (%)', fontsize=12, fontweight='bold')
-ax.set_ylabel('Mean Duration (months)', fontsize=12, fontweight='bold')
-
-# PTB Reduction (%) heatmap
-ax = axes[1]
-sns.heatmap(ptb_reduction_pivot, annot=ptb_reduction_annot, fmt='', cmap='RdYlGn', ax=ax,
-            cbar_kws={'label': '% Reduction in Preterm Births'},
-            annot_kws={'fontsize': 9, 'fontweight': 'bold', 'color': 'black'})
-ax.set_title('PTB Reduction (%)\n[median (5th-95th)]', fontsize=14, fontweight='bold')
-ax.set_xlabel('LBP Efficacy (%)', fontsize=12, fontweight='bold')
-ax.set_ylabel('Mean Duration (months)', fontsize=12, fontweight='bold')
-
-plt.tight_layout()
-plt.savefig(OUTPUT_DIR / 'lbp_population_valuation_ptb_heatmap.png', dpi=150, bbox_inches='tight')
 plt.show()
 ```
 
@@ -3286,6 +3180,12 @@ plt.show()
   - At all durations, PTB reduction ranges from ~15% (50% efficacy) to ~19.5% (80%)
   - **Efficacy is the key driver**: Increasing efficacy from 50% to 80% adds ~4.5-5pp of PTB reduction regardless of duration
   - **Duration has minimal effect on PTB**: PTB reductions remain stable across all durations within each efficacy level
+
+- **Symptomatic BV Impact**: LBP achieves substantial reductions in symptomatic BV cases, with both efficacy and duration contributing:
+  - Symptomatic BV cases averted range from the lowest to highest efficacy-duration combinations
+  - **Note**: These represent symptomatic cases only (assuming 50% of BV cases are symptomatic). Estimated total BV cases averted (symptomatic × 2) are shown on the heatmap for reference
+  - The pattern follows a similar trend to HIV, with duration playing a key role in sustained BV prevention
+  - BV reduction serves as a mechanism for both HIV and PTB prevention through maintaining protective CST I microbiome
 
 - **Critical Trade-offs**:
   - **For HIV prevention**: Duration matters far more than efficacy. Even at 50% efficacy, 18m duration achieves 9.59% HIV reduction vs only 2.77% at 80% efficacy with 6m duration
@@ -4183,108 +4083,13 @@ This section calculates the number of treatments (Mtz + LBP) needed to avert one
 #| label: calculate-nnt-data
 #| echo: false
 
-# Calculate NNT with uncertainty across seeds
-from collections import defaultdict
-
-# Group extracted_results by scenario (excluding seed) - work with raw dicts
-grouped_results = defaultdict(list)
-for result in extracted_results:
-    key = (result['metadata']['efficacy'], result['metadata']['duration'])
-    grouped_results[key].append(result)
-
-# Calculate NNT for each seed within each scenario
-nnt_by_scenario = {}
-
-for (efficacy, duration), seed_results in grouped_results.items():
-    if efficacy == 0:
-        continue  # Skip baseline
-
-    # Get baseline seed results
-    baseline_seed_results = grouped_results[(0, 0)]  # baseline has efficacy=0, duration=0
-
-    nnt_hiv_seeds = []
-    nnt_ptb_seeds = []
-
-    # Calculate NNT for each seed
-    for scenario_result in seed_results:
-        scenario_seed = scenario_result['metadata']['seed']
-
-        # Find matching baseline result with same seed
-        matching_baseline = [br for br in baseline_seed_results if br['metadata']['seed'] == scenario_seed]
-
-        if not matching_baseline:
-            print(f"Warning: No matching baseline for seed {scenario_seed}")
-            continue
-
-        baseline_result = matching_baseline[0]
-
-        # Get year index
-        intro_year = scenario_result['metadata']['intro_year']
-        year_idx = sc.findfirst(scenario_result['yearvec'], intro_year)
-
-        # Get outcomes for this seed
-        baseline_hiv = np.sum(baseline_result['new_hiv_infections'][year_idx:])
-        baseline_ptb = np.sum(baseline_result['new_ptbs'][year_idx:])
-
-        scenario_hiv = np.sum(scenario_result['new_hiv_infections'][year_idx:])
-        scenario_ptb = np.sum(scenario_result['new_ptbs'][year_idx:])
-
-        # Get treatments for this seed
-        total_treatments = (np.sum(scenario_result['mtz_treatments'][year_idx:]) +
-                          np.sum(scenario_result['lbp_treatments'][year_idx:]))
-
-        # Calculate averted outcomes
-        hiv_averted = baseline_hiv - scenario_hiv
-        ptb_averted = baseline_ptb - scenario_ptb
-
-        # Calculate NNT for this seed
-        if hiv_averted > 0:
-            nnt_hiv_seeds.append(total_treatments / hiv_averted)
-        if ptb_averted > 0:
-            nnt_ptb_seeds.append(total_treatments / ptb_averted)
-
-    # Compute percentiles
-    nnt_hiv_median = np.percentile(nnt_hiv_seeds, 50)
-    nnt_hiv_p5 = np.percentile(nnt_hiv_seeds, 25)
-    nnt_hiv_p95 = np.percentile(nnt_hiv_seeds, 75)
-
-    nnt_ptb_median = np.percentile(nnt_ptb_seeds, 50)
-    nnt_ptb_p5 = np.percentile(nnt_ptb_seeds, 25)
-    nnt_ptb_p95 = np.percentile(nnt_ptb_seeds, 75)
-
-    nnt_by_scenario[(efficacy, duration)] = {
-        'efficacy': efficacy,
-        'duration': duration,
-        'nnt_hiv_median': nnt_hiv_median,
-        'nnt_hiv_p5': nnt_hiv_p5,
-        'nnt_hiv_p95': nnt_hiv_p95,
-        'nnt_ptb_median': nnt_ptb_median,
-        'nnt_ptb_p5': nnt_ptb_p5,
-        'nnt_ptb_p95': nnt_ptb_p95,
-    }
-
-# Create results dataframe
-nnt_results = []
-for key, values in nnt_by_scenario.items():
-    efficacy, duration = key
-    label = f"Eff={int(efficacy*100)}%, Mean Dur={duration}m"
-
-    nnt_results.append({
-        'Label': label,
-        'Efficacy (%)': int(efficacy * 100),
-        'Duration (months)': int(duration),
-        'NNT for HIV': f"{round(values['nnt_hiv_median'], 1):,} ({round(values['nnt_hiv_p5'], 1):,} - {round(values['nnt_hiv_p95'], 1):,})",
-        'NNT for PTB': f"{round(values['nnt_ptb_median'], 1):,} ({round(values['nnt_ptb_p5'], 1):,} - {round(values['nnt_ptb_p95'], 1):,})",
-        # Store raw values for plotting
-        '_nnt_hiv_median': values['nnt_hiv_median'],
-        '_nnt_hiv_p5': values['nnt_hiv_p5'],
-        '_nnt_hiv_p95': values['nnt_hiv_p95'],
-        '_nnt_ptb_median': values['nnt_ptb_median'],
-        '_nnt_ptb_p5': values['nnt_ptb_p5'],
-        '_nnt_ptb_p95': values['nnt_ptb_p95'],
-    })
-
-nnt_df = pd.DataFrame(nnt_results).sort_values(['Efficacy (%)', 'Duration (months)'])
+# Calculate NNT with uncertainty across seeds using utility function
+nnt_df = calculate_nnt_from_results(
+    extracted_results,
+    outcome_columns=['new_hiv_infections', 'new_ptbs'],
+    treatment_columns=['mtz_treatments', 'lbp_treatments'],
+    percentiles=[25, 50, 75]
+)
 
 # Create display dataframe
 nnt_display_df = nnt_df[['Label', 'NNT for HIV', 'NNT for PTB']].copy()
@@ -4300,98 +4105,14 @@ display(nnt_display_df)
 #| fig-width: 14
 #| fig-height: 6
 
-# Create grouped bar chart with error bars (shared y-axes)
-fig, axes = plt.subplots(1, 2, figsize=(14, 6), sharey=True)
-
-# Color map for efficacy levels
-color_map = {50: '#d62728', 65: '#2ca02c', 80: '#1f77b4'}
-
-# NNT for HIV
-ax = axes[0]
-efficacy_groups = nnt_df.groupby('Efficacy (%)')
-x_labels = []
-x_pos = []
-colors = []
-values = []
-errors_lower = []
-errors_upper = []
-
-pos = 0
-for eff, group in efficacy_groups:
-    for _, row in group.sort_values('Duration (months)').iterrows():
-        median = row['_nnt_hiv_median']
-        p25 = row['_nnt_hiv_p5']
-        p75 = row['_nnt_hiv_p95']
-
-        values.append(median)
-        errors_lower.append(median - p25)  # Distance from median to 25th percentile
-        errors_upper.append(p75 - median)  # Distance from median to 75th percentile
-        colors.append(color_map[eff])
-        x_labels.append(f"{int(row['Duration (months)'])}m")
-        x_pos.append(pos)
-        pos += 1
-    pos += 0.5  # Gap between efficacy groups
-
-# Plot bars with error bars
-ax.bar(x_pos, values, color=colors, alpha=0.7, edgecolor='black',
-       yerr=[errors_lower, errors_upper], capsize=5, error_kw={'linewidth': 1.5, 'ecolor': 'black'})
-ax.set_title('NNT for HIV Infections', fontsize=13, fontweight='bold')
-ax.set_ylabel('MTZ + LBP Treatments per HIV Infection Averted', fontsize=10)
-ax.set_xlabel('Duration', fontsize=10)
-ax.set_xticks(x_pos)
-ax.set_xticklabels(x_labels, rotation=0, ha='center', fontsize=9)
-ax.grid(axis='y', alpha=0.3)
-
-# Add value labels above error bars (median value)
-for i, (x, v, err_upper) in enumerate(zip(x_pos, values, errors_upper)):
-    ax.text(x, v + err_upper + max(values) * 0.02, f'{v:,.0f}',
-            ha='center', va='bottom', fontsize=8, fontweight='bold')
-
-# NNT for PTB
-ax = axes[1]
-values = []
-errors_lower = []
-errors_upper = []
-pos = 0
-for eff, group in efficacy_groups:
-    for _, row in group.sort_values('Duration (months)').iterrows():
-        median = row['_nnt_ptb_median']
-        p25 = row['_nnt_ptb_p5']
-        p75 = row['_nnt_ptb_p95']
-
-        values.append(median)
-        errors_lower.append(median - p25)
-        errors_upper.append(p75 - median)
-        pos += 1
-    pos += 0.5
-
-ax.bar(x_pos, values, color=colors, alpha=0.7, edgecolor='black',
-       yerr=[errors_lower, errors_upper], capsize=5, error_kw={'linewidth': 1.5, 'ecolor': 'black'})
-ax.set_title('NNT for Preterm Births', fontsize=13, fontweight='bold')
-ax.set_ylabel('MTZ + LBP Treatments per PTB Averted', fontsize=10)
-ax.set_xlabel('Duration', fontsize=10)
-ax.set_xticks(x_pos)
-ax.set_xticklabels(x_labels, rotation=0, ha='center', fontsize=9)
-ax.grid(axis='y', alpha=0.3)
-
-# Add value labels above error bars (median value)
-for i, (x, v, err_upper) in enumerate(zip(x_pos, values, errors_upper)):
-    ax.text(x, v + err_upper + max(values) * 0.02, f'{v:,.0f}',
-            ha='center', va='bottom', fontsize=8, fontweight='bold')
-
-# Add efficacy legend
-from matplotlib.patches import Patch
-legend_elements = [
-    Patch(facecolor='#d62728', label='50% Efficacy', alpha=0.7),
-    Patch(facecolor='#2ca02c', label='65% Efficacy', alpha=0.7),
-    Patch(facecolor='#1f77b4', label='80% Efficacy', alpha=0.7)
-]
-fig.legend(handles=legend_elements, loc='upper center', bbox_to_anchor=(0.5, 0.98),
-           ncol=3, fontsize=10, frameon=True)
-
-plt.tight_layout()
-plt.subplots_adjust(top=0.88)
-plt.savefig(OUTPUT_DIR / 'lbp_nnt_comparison.png', dpi=150, bbox_inches='tight')
+# Create grouped bar chart using utility function
+fig, axes = plot_nnt_grouped_bars(
+    nnt_df,
+    outcome_columns=['hiv', 'ptb'],
+    outcome_labels=['HIV Infections', 'Preterm Births'],
+    ylabel_prefix='MTZ + LBP',
+    output_path=OUTPUT_DIR / 'lbp_nnt_comparison.png'
+)
 plt.show()
 ```
 
