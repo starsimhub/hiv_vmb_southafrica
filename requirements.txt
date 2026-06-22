@@ -18,7 +18,7 @@ seaborn==0.13.2
 
 # Jupyter and notebook support
 jupyter==1.1.1
-jupyterlab==4.4.7
+jupyterlab==4.5.9
 ipython==9.5.0
 
 # Additional jupyter dependencies
